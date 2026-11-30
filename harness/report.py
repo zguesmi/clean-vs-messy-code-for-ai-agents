@@ -1,4 +1,4 @@
-"""Read the results CSV and report Clean vs Messy: one chart and a per-Task table.
+"""Read the results CSV and report Clean vs Messy: one chart and per-Task tables.
 
 Usage: python3 -m harness.report [--results PATH] [--chart PATH] [--table PATH]
 
@@ -7,6 +7,7 @@ The chart needs matplotlib: python3 -m pip install --user -r requirements-report
 
 import argparse
 import csv
+import statistics
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,12 @@ class VariantSummary:
     avg_turns: float | None
     turns_count: int
     capped: int
+    avg_input_tokens: float | None
+    input_tokens_count: int
+    avg_files_read: float | None
+    files_read_count: int
+    avg_diff_size: float | None
+    diff_size_count: int
 
     @property
     def success_rate(self) -> float:
@@ -56,6 +63,9 @@ def summarize(runs: list[dict]) -> dict[str, VariantSummary]:
 def _summarize_variant(runs: list[dict]) -> VariantSummary:
     costs = _numbers(runs, "cost_usd")
     turns = _numbers(runs, "turns")
+    input_tokens = _numbers(runs, "input_tokens")
+    files_read = _numbers(runs, "files_read")
+    diff_sizes = _diff_sizes(runs)
     return VariantSummary(
         runs=len(runs),
         passed=sum(_is_true(run["passed"]) for run in runs),
@@ -64,6 +74,12 @@ def _summarize_variant(runs: list[dict]) -> VariantSummary:
         avg_turns=_mean(turns),
         turns_count=len(turns),
         capped=sum(_is_true(run["capped"]) for run in runs),
+        avg_input_tokens=_mean(input_tokens),
+        input_tokens_count=len(input_tokens),
+        avg_files_read=_mean(files_read),
+        files_read_count=len(files_read),
+        avg_diff_size=_mean(diff_sizes),
+        diff_size_count=len(diff_sizes),
     )
 
 
@@ -72,8 +88,24 @@ def _variants(runs: list[dict]) -> list[str]:
 
 
 def _numbers(runs: list[dict], column: str) -> list[float]:
-    """The column's values, skipping the empty ones a fake agent or a timeout leaves."""
-    return [float(run[column]) for run in runs if run[column].strip()]
+    """The column's values, skipping the empty ones a fake agent or a timeout leaves.
+
+    Rows from before a column existed have no value for it, so they are skipped too.
+    """
+    return [float(run[column]) for run in runs if _has_value(run, column)]
+
+
+def _diff_sizes(runs: list[dict]) -> list[float]:
+    """Lines added plus lines removed, for each Run that recorded both."""
+    return [
+        float(run["lines_added"]) + float(run["lines_removed"])
+        for run in runs
+        if _has_value(run, "lines_added") and _has_value(run, "lines_removed")
+    ]
+
+
+def _has_value(run: dict, column: str) -> bool:
+    return bool((run.get(column) or "").strip())
 
 
 def _mean(values: list[float]) -> float | None:
@@ -86,6 +118,33 @@ def _is_true(value: str) -> bool:
 
 def per_task_table(runs: list[dict]) -> str:
     """A markdown table of success rate per Task per variant, with an all-Tasks row."""
+    return _task_table(runs, lambda variant_runs: _success_cell(_summarize_variant(variant_runs)))
+
+
+def spread_table(runs: list[dict], column: str, decimals: int) -> str:
+    """A markdown table of one number column per Task per variant, with an all-Tasks row.
+
+    Each cell is the mean, then min to max, the sample standard deviation and the
+    number of Runs that recorded the column. Empty cells are left out.
+    """
+    return _task_table(runs, lambda variant_runs: _spread_cell(_numbers(variant_runs, column), decimals))
+
+
+def report_tables(runs: list[dict]) -> str:
+    """The per-Task markdown report: success rate, then the spread of cost and turns."""
+    sections = [
+        ("Success rate", per_task_table(runs)),
+        ("Cost per Run in USD", spread_table(runs, "cost_usd", decimals=3)),
+        ("Turns per Run", spread_table(runs, "turns", decimals=1)),
+    ]
+    note = (
+        "Cost and turn cells show the mean, then min to max, the sample standard"
+        " deviation and n, the number of Runs that recorded the value.\n"
+    )
+    return "\n".join(f"## {title}\n\n{table}" for title, table in sections) + "\n" + note
+
+
+def _task_table(runs: list[dict], cell_of) -> str:
     variants = _variants(runs)
     lines = [
         "| Task | " + " | ".join(_label(variant) for variant in variants) + " |",
@@ -94,16 +153,13 @@ def per_task_table(runs: list[dict]) -> str:
     tasks = sorted({run["task"] for run in runs})
     for task in tasks:
         task_runs = [run for run in runs if run["task"] == task]
-        lines.append(_table_row(task, task_runs, variants))
-    lines.append(_table_row("All Tasks", runs, variants))
+        lines.append(_table_row(task, task_runs, variants, cell_of))
+    lines.append(_table_row("All Tasks", runs, variants, cell_of))
     return "\n".join(lines) + "\n"
 
 
-def _table_row(name: str, runs: list[dict], variants: list[str]) -> str:
-    cells = [
-        _success_cell(_summarize_variant([run for run in runs if run["variant"] == variant]))
-        for variant in variants
-    ]
+def _table_row(name: str, runs: list[dict], variants: list[str], cell_of) -> str:
+    cells = [cell_of([run for run in runs if run["variant"] == variant]) for variant in variants]
     return f"| {name} | " + " | ".join(cells) + " |"
 
 
@@ -113,12 +169,26 @@ def _success_cell(summary: VariantSummary) -> str:
     return f"{summary.success_rate:.0%} ({summary.passed}/{summary.runs})"
 
 
+def _spread_cell(values: list[float], decimals: int) -> str:
+    if not values:
+        return "n/a"
+    stdev = f"{statistics.stdev(values):.{decimals}f}" if len(values) >= 2 else "n/a"
+    return (
+        f"{statistics.mean(values):.{decimals}f} ({min(values):.{decimals}f} to {max(values):.{decimals}f},"
+        f" sd {stdev}, n={len(values)})"
+    )
+
+
 def _label(variant: str) -> str:
     return variant.capitalize()
 
 
 def write_chart(runs: list[dict], path: Path) -> None:
-    """One square PNG with three panels: success rate, average cost and average turns."""
+    """One 4:5 PNG with six panels in two rows.
+
+    The top row has success rate, average cost and average turns. The bottom row has
+    average input tokens, average files read and average diff size.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -137,6 +207,12 @@ def write_chart(runs: list[dict], path: Path) -> None:
          lambda s: s.avg_cost, lambda s: s.cost_count, None, lambda v: f"${v:.2f}", None),
         ("Average turns", "per Run, lower is better",
          lambda s: s.avg_turns, lambda s: s.turns_count, None, lambda v: f"{v:.1f}", None),
+        ("Input tokens", "per Run, lower is better",
+         lambda s: s.avg_input_tokens, lambda s: s.input_tokens_count, None, _format_tokens, None),
+        ("Files read", "per Run",
+         lambda s: s.avg_files_read, lambda s: s.files_read_count, None, lambda v: f"{v:.1f}", None),
+        ("Diff size", "lines changed per Run",
+         lambda s: s.avg_diff_size, lambda s: s.diff_size_count, None, lambda v: f"{v:.0f}", None),
     ]
 
     path = Path(path)
@@ -148,33 +224,45 @@ def write_chart(runs: list[dict], path: Path) -> None:
 
 
 def _draw_figure(plt, summary, variants, colors, task_count, panels):
-    figure, axes = plt.subplots(1, 3, figsize=(9, 9), dpi=150)
-    figure.subplots_adjust(left=0.04, right=0.96, top=0.74, bottom=0.24, wspace=0.25)
-    figure.text(0.04, 0.95, "Clean code vs messy code", fontsize=26, weight="bold")
+    figure, axes = plt.subplots(2, 3, figsize=(9, 11.25), dpi=150)
+    figure.subplots_adjust(left=0.04, right=0.96, top=0.79, bottom=0.17, wspace=0.25, hspace=0.75)
+    figure.text(0.04, 0.96, "Clean code vs messy code", fontsize=26, weight="bold")
     figure.text(
-        0.04, 0.915,
+        0.04, 0.935,
         f"Same coding agent, same {task_count} Tasks, two versions\nof one app with identical behavior",
         fontsize=16, color=TEXT_SECONDARY, va="top",
     )
-    for axis, (title, hint, value_of, count_of, detail_of, format_value, fixed_top) in zip(axes, panels):
+    for axis, (title, hint, value_of, count_of, detail_of, format_value, fixed_top) in zip(axes.flat, panels):
         values = [value_of(summary[variant]) for variant in variants]
         counts = [count_of(summary[variant]) for variant in variants]
         _draw_panel(axis, variants, values, counts, colors, format_value, fixed_top)
         if detail_of:
             for position, variant in enumerate(variants):
-                axis.text(position, -0.14, detail_of(summary[variant]), transform=axis.get_xaxis_transform(),
-                          ha="center", va="top", fontsize=12, color=TEXT_SECONDARY)
+                # A fixed offset in points keeps the detail clear of the two-line tick label.
+                axis.annotate(detail_of(summary[variant]), xy=(position, 0), xycoords=axis.get_xaxis_transform(),
+                              xytext=(0, -48), textcoords="offset points",
+                              ha="center", va="top", fontsize=12, color=TEXT_SECONDARY)
         axis.set_title(f"{title}\n", fontsize=17, weight="bold", loc="left")
         axis.text(0, 1.02, hint, transform=axis.transAxes, fontsize=13, color=TEXT_SECONDARY)
     figure.text(
-        0.04, 0.05,
+        0.04, 0.025,
         "n = Runs counted. Capped = Runs stopped at the 40-turn or 15-minute cap.\n"
         "A Run succeeds when the Hidden Tests and the visible tests pass and the agent\n"
-        "stays within its caps. Cost and turns average only the Runs that recorded them,\n"
-        "so a Run killed at the time cap drops out.",
+        "stays within its caps. Each average counts only the Runs that recorded it, so a\n"
+        "Run killed at the time cap drops out of cost, turns, tokens and files read.\n"
+        "Input tokens include cache reads and writes. Diff size is lines added plus removed.",
         fontsize=11, color=TEXT_SECONDARY,
     )
     return figure
+
+
+def _format_tokens(value: float) -> str:
+    # Compare the rounded value, so 999,700 prints as 1.00M and not as 1000k.
+    if round(value / 1000) >= 1000:
+        return f"{value / 1_000_000:.2f}M"
+    if round(value) >= 1000:
+        return f"{value / 1000:.0f}k"
+    return f"{value:.0f}"
 
 
 def _draw_panel(axis, variants, values, counts, colors, format_value, fixed_top) -> None:
@@ -182,7 +270,7 @@ def _draw_panel(axis, variants, values, counts, colors, format_value, fixed_top)
     positions = range(len(variants))
     recorded = [value for value in values if value is not None]
     top = fixed_top or max(recorded, default=0) or 1
-    axis.set_ylim(0, top * 1.15)
+    axis.set_ylim(0, top * 1.3)
     for position, variant, value in zip(positions, variants, values):
         if value is None:
             axis.text(position, top * 0.05, "n/a", ha="center", fontsize=18, color=TEXT_SECONDARY)
@@ -224,7 +312,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"No Runs in {args.results}")
     _warn_if_task_sets_differ(runs)
     write_chart(runs, args.chart)
-    table = per_task_table(runs)
+    table = report_tables(runs)
     args.table.parent.mkdir(parents=True, exist_ok=True)
     args.table.write_text(table)
     print(table, end="")

@@ -1,6 +1,6 @@
 import pytest
 
-from harness.report import DEFAULT_RESULTS_PATH, load_runs, main, per_task_table, summarize
+from harness.report import DEFAULT_RESULTS_PATH, load_runs, main, per_task_table, spread_table, summarize
 
 HEADER = "task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,capped\n"
 
@@ -92,7 +92,7 @@ def test_report_writes_chart_and_table_even_with_no_cost_or_turns(tmp_path):
     main(["--results", str(results), "--chart", str(chart), "--table", str(table)])
 
     assert chart.read_bytes().startswith(b"\x89PNG")
-    assert table.read_text().startswith("| Task | Clean | Messy |")
+    assert table.read_text().startswith("## Success rate\n\n| Task | Clean | Messy |")
 
 
 def test_report_stops_when_the_results_have_no_runs(tmp_path):
@@ -126,3 +126,107 @@ def test_summary_reads_the_published_results_from_before_the_new_columns():
     # The harness appends to this file, so later experiments add rows.
     assert len(runs) >= 30
     assert summary["clean"].runs + summary["messy"].runs == len(runs)
+
+
+NEW_HEADER = (
+    HEADER.strip()
+    + ",input_tokens,output_tokens,cache_read_tokens,cache_write_tokens"
+    + ",files_read,files_changed,lines_added,lines_removed\n"
+)
+
+
+def test_summary_averages_input_tokens_files_read_and_diff_size(tmp_path):
+    path = tmp_path / "results.csv"
+    path.write_text(
+        NEW_HEADER
+        + "01-a,clean,1,true,true,true,0.10,10,20.0,false,400,50,300,20,2,1,3,1\n"
+        + "01-a,clean,2,true,true,true,0.20,12,20.0,false,600,50,300,20,4,2,10,2\n"
+        + "01-a,messy,1,false,false,true,,,,true,,,,,,1,5,1\n"
+    )
+
+    summary = summarize(load_runs(path))
+
+    clean, messy = summary["clean"], summary["messy"]
+    assert (clean.avg_input_tokens, clean.input_tokens_count) == (pytest.approx(500), 2)
+    assert (clean.avg_files_read, clean.files_read_count) == (pytest.approx(3), 2)
+    assert (clean.avg_diff_size, clean.diff_size_count) == (pytest.approx(8), 2)
+    assert (messy.avg_input_tokens, messy.input_tokens_count) == (None, 0)
+    assert (messy.avg_files_read, messy.files_read_count) == (None, 0)
+    assert (messy.avg_diff_size, messy.diff_size_count) == (pytest.approx(6), 1)
+
+
+def test_summary_gives_no_new_averages_for_rows_from_before_the_new_columns(tmp_path):
+    path = _write_csv(tmp_path, ["01-a,clean,1,true,true,true,0.10,10,20.0,false"])
+
+    clean = summarize(load_runs(path))["clean"]
+
+    assert (clean.avg_input_tokens, clean.input_tokens_count) == (None, 0)
+    assert (clean.avg_files_read, clean.files_read_count) == (None, 0)
+    assert (clean.avg_diff_size, clean.diff_size_count) == (None, 0)
+
+
+def test_spread_table_shows_mean_range_and_sample_stdev_per_task_and_variant(tmp_path):
+    path = _write_csv(tmp_path, [
+        "01-a,clean,1,true,true,true,0.10,10,20.0,false",
+        "01-a,clean,2,true,true,true,0.30,20,20.0,false",
+        "01-a,messy,1,false,false,true,0.50,40,90.0,false",
+        "01-a,messy,2,false,false,true,,,,true",
+        "02-b,clean,1,true,true,true,,,,true",
+        "02-b,messy,1,true,true,true,0.20,10,20.0,false",
+    ])
+
+    table = spread_table(load_runs(path), "cost_usd", decimals=3)
+
+    assert table == (
+        "| Task | Clean | Messy |\n"
+        "| --- | --- | --- |\n"
+        "| 01-a | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.500 (0.500 to 0.500, sd n/a, n=1) |\n"
+        "| 02-b | n/a | 0.200 (0.200 to 0.200, sd n/a, n=1) |\n"
+        "| All Tasks | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.350 (0.200 to 0.500, sd 0.212, n=2) |\n"
+    )
+
+
+def test_spread_table_of_turns_uses_one_decimal(tmp_path):
+    path = _write_csv(tmp_path, [
+        "01-a,clean,1,true,true,true,0.10,10,20.0,false",
+        "01-a,clean,2,true,true,true,0.30,13,20.0,false",
+        "01-a,clean,3,true,true,true,0.30,16,20.0,false",
+    ])
+
+    table = spread_table(load_runs(path), "turns", decimals=1)
+
+    assert "| 01-a | 13.0 (10.0 to 16.0, sd 3.0, n=3) |" in table
+
+
+def test_report_table_file_holds_success_cost_and_turns_tables(tmp_path):
+    pytest.importorskip("matplotlib")
+    results = _write_csv(tmp_path, [
+        "01-a,clean,1,true,true,true,0.10,10,20.0,false",
+        "01-a,clean,2,true,true,true,0.30,20,20.0,false",
+        "01-a,messy,1,false,false,true,0.50,40,90.0,false",
+    ])
+    table = tmp_path / "table.md"
+
+    main(["--results", str(results), "--chart", str(tmp_path / "chart.png"), "--table", str(table)])
+
+    text = table.read_text()
+    assert "## Success rate\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 100% (2/2) | 0% (0/1) |" in text
+    assert "## Cost per Run in USD" in text
+    assert "| 01-a | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.500 (0.500 to 0.500, sd n/a, n=1) |" in text
+    assert "## Turns per Run" in text
+    assert "| 01-a | 15.0 (10.0 to 20.0, sd 7.1, n=2) | 40.0 (40.0 to 40.0, sd n/a, n=1) |" in text
+
+
+def test_report_draws_the_chart_from_rows_with_the_new_columns(tmp_path):
+    pytest.importorskip("matplotlib")
+    results = tmp_path / "results.csv"
+    results.write_text(
+        NEW_HEADER
+        + "01-a,clean,1,true,true,true,0.10,10,20.0,false,999700,50,300,20,2,1,3,1\n"
+        + "01-a,messy,1,false,false,true,0.20,12,20.0,false,1500,50,300,20,4,2,10,2\n"
+    )
+    chart = tmp_path / "chart.png"
+
+    main(["--results", str(results), "--chart", str(chart), "--table", str(tmp_path / "t.md")])
+
+    assert chart.read_bytes().startswith(b"\x89PNG")
