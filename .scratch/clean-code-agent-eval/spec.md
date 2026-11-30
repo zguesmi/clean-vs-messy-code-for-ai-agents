@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 ## Problem Statement
 
-I believe codebase cleanliness strongly affects how well coding agents perform, but I have no evidence of my own to back that claim. I want to share a credible, reproducible result on LinkedIn showing how much a messy codebase costs a coding agent in success rate, money, and effort. Existing benchmarks are heavy, rigid, and not designed to isolate code quality as the only variable. I need the simplest possible experiment that still survives scrutiny from technical readers, starting with Claude and later extensible to open-weight models.
+I believe codebase cleanliness strongly affects how well coding agents perform, but I have no evidence of my own to back that claim. I want to share a credible, reproducible result on LinkedIn showing how much a messy codebase costs a coding agent in money and effort. The main measure is cost per Run. Turns and duration support it. Success rate only checks that the agent finished the same work on both variants. The goal is not to make the agent fail: a Task that passes on both variants is a valid data point for the cost comparison. Existing benchmarks are heavy, rigid, and not designed to isolate code quality as the only variable. I need the simplest possible experiment that still survives scrutiny from technical readers, starting with Claude and later extensible to open-weight models.
 
 ## Solution
 
