@@ -4,7 +4,7 @@
 
 **Blocked by:** 04, 05
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] All 30 Runs completed (capped Runs count as completed failures)
 - [x] Results CSV has 30 rows and is committed
@@ -17,3 +17,5 @@ Full run on 2026-11-30: 30 of 30 Runs passed, 0 capped, total cost $2.17. Clean 
 Spot-check not done. No Run failed, so there is no failed Run to inspect. The harness deletes each working copy after its Run, so a passed Run cannot be inspected now either.
 
 Every Task passed on both variants, so pass rate does not separate the variants with these Tasks and this agent.
+
+Closed on 2026-11-30 with the spot-check open, by the owner's decision.
