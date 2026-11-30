@@ -123,6 +123,14 @@ def _tests_pass(workdir: Path, test_dir: str) -> bool:
     return result.returncode == 0
 
 
+def all_tasks() -> list[str]:
+    return _subdirectories(TASKS_DIR)
+
+
+def all_variants() -> list[str]:
+    return _subdirectories(VARIANTS_DIR)
+
+
 def _subdirectories(directory: Path) -> list[str]:
     return sorted(path.name for path in directory.iterdir() if path.is_dir())
 
@@ -132,8 +140,8 @@ def main() -> None:
     agent = parser.add_mutually_exclusive_group()
     agent.add_argument("--agent-command", help="agent command line, with absolute paths; overrides AGENT_COMMAND")
     agent.add_argument("--fake-agent", choices=FAKE_AGENTS, help="use a fake agent instead of AGENT_COMMAND")
-    parser.add_argument("--tasks", nargs="+", default=_subdirectories(TASKS_DIR))
-    parser.add_argument("--variants", nargs="+", default=_subdirectories(VARIANTS_DIR))
+    parser.add_argument("--tasks", nargs="+", default=all_tasks())
+    parser.add_argument("--variants", nargs="+", default=all_variants())
     parser.add_argument("--reps", type=int, default=DEFAULT_REPS)
     parser.add_argument("--out", type=Path, default=DEFAULT_RESULTS_PATH)
     args = parser.parse_args()

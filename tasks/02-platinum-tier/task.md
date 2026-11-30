@@ -1,0 +1,1 @@
+Add a Platinum customer tier above Gold. Platinum customers get 15% off the subtotal and have 90 days to pay. The printed invoice should show the Platinum discount the same way it shows the other tier discounts.

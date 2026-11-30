@@ -143,28 +143,35 @@ class Invoice:
         tl = []
         if self._c is not None and not self._c.tax_exempt:
             rates = self._tt.rates_for(self._c.address)
-            if sub != 0:
-                # The discounts are spread over the tax categories in proportion
-                # to each category's share of the subtotal. The last category
-                # takes what is left, so the shares add up to net.
-                data = {}
-                for cat in TaxCategory:
-                    tmp = ZERO
-                    found = False
-                    for li in self._items:
-                        if li.tax_category is cat:
-                            tmp += li.total
-                            found = True
-                    if found:
-                        data[cat] = tmp
-                left = net
+            # Zero-rated lines keep their full price. The discounts are spread
+            # over the other tax categories in proportion to each category's
+            # share of their subtotal. The last category takes what is left,
+            # so the shares add up.
+            data = {}
+            for cat in TaxCategory:
+                if cat is TaxCategory.ZERO:
+                    continue
+                tmp = ZERO
+                found = False
+                for li in self._items:
+                    if li.tax_category is cat:
+                        tmp += li.total
+                        found = True
+                if found:
+                    data[cat] = tmp
+            sub2 = ZERO
+            for cat in data:
+                sub2 += data[cat]
+            if sub2 != 0:
+                net2 = net - (sub - sub2)
+                left = net2
                 keys = list(data)
                 for i in range(len(keys)):
                     cat = keys[i]
                     if i == len(keys) - 1:
                         base = left
                     else:
-                        base = rnd(net * data[cat] / sub)
+                        base = rnd(net2 * data[cat] / sub2)
                         left = left - base
                     if cat is TaxCategory.STANDARD:
                         rate = rates.standard
@@ -226,7 +233,7 @@ class Invoice:
 
     def late_fee_on(self, day: date) -> Decimal:
         """Late fee owed if the invoice is paid on the given day."""
-        n = (day - self.due_date).days
+        n = (day - self._dt).days - 30
         if n <= 0:
             return ZERO
         return rnd(self.total * LATE_FEE * math.ceil(n / 30))
@@ -234,7 +241,7 @@ class Invoice:
     def amount_due_on(self, day: date) -> Decimal:
         """Total plus any late fee, if the invoice is paid on the given day."""
         total = self.total
-        n = (day - self.due_date).days
+        n = (day - self._dt).days - 30
         if n > 0:
             return total + rnd(total * LATE_FEE * math.ceil(n / 30))
         return total

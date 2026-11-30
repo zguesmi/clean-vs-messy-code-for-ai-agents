@@ -5,9 +5,9 @@ The calculation runs in this order:
 1. The subtotal is the sum of the line totals.
 2. The customer's tier discount comes off the subtotal.
 3. The coupon, if any, comes off what is left.
-4. Tax is charged on what is left after both discounts. The discounts are
-   spread over the tax categories in proportion to each category's share of
-   the subtotal, so every category gets the same share off.
+4. Tax is charged on what is left after both discounts. Zero-rated lines
+   keep their full price. The discounts are spread over the other tax
+   categories in proportion to each category's share of their subtotal.
 """
 
 from collections.abc import Sequence
@@ -101,12 +101,16 @@ def _taxable_amounts(
 ) -> dict[TaxCategory, Decimal]:
     """Split net over the tax categories in proportion to their subtotals.
 
-    Each share is rounded to cents. The last category takes what is left, so
-    the shares always add up to net.
+    Zero-rated lines keep their full price, and the other categories share
+    what is left of net. Each share is rounded to cents. The last category
+    takes what is left, so the shares add up.
     """
+    category_subtotals = _subtotals_by_category(line_items)
+    zero_rated = category_subtotals.pop(TaxCategory.ZERO, ZERO)
+    subtotal -= zero_rated
+    net -= zero_rated
     if subtotal == 0:
         return {}
-    category_subtotals = _subtotals_by_category(line_items)
     taxable_amounts = {}
     remaining = net
     last_category = list(category_subtotals)[-1]

@@ -126,7 +126,7 @@ class Invoice:
 
     def late_fee_on(self, day: date) -> Decimal:
         """Late fee owed if the invoice is paid on the given day."""
-        return payment_terms.late_fee(self.total, self.due_date, day)
+        return payment_terms.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day)
 
     def amount_due_on(self, day: date) -> Decimal:
         """Total plus any late fee, if the invoice is paid on the given day."""

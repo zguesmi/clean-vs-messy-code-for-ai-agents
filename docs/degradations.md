@@ -16,7 +16,7 @@ The Clean Variant has 12 modules, one per concept. The Messy Variant has 3 modul
 
 ## God functions
 
-- `Invoice._calc` in `invoice.py` does the whole totals calculation in one 70-line method: subtotal, tier discount, coupon discount, the split of the net amount over tax categories, and tax per category. In the Clean Variant this is `calculate_totals` plus four helpers in `totals.py` and calls to `tier_discount` and `Coupon.discount_for`.
+- `Invoice._calc` in `invoice.py` does the whole totals calculation in one 76-line method: subtotal, tier discount, coupon discount, the split of the net amount over tax categories, and tax per category. In the Clean Variant this is `calculate_totals` plus four helpers in `totals.py` and calls to `tier_discount` and `Coupon.discount_for`.
 - `render_invoice` in `invoice.py` builds the header, the item rows and the summary in one function. In the Clean Variant the same work is split over eight helper functions in `render.py`.
 
 ## Bad names

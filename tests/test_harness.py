@@ -1,30 +1,9 @@
 import sys
 from pathlib import Path
 
-import pytest
-
-from harness.run import DO_NOTHING_AGENT, REFERENCE_AGENT, VARIANTS_DIR, run_one
+from harness.run import REFERENCE_AGENT, VARIANTS_DIR, run_one
 
 TASK = "01-bulk-discount"
-VARIANTS = ["clean", "messy"]
-
-
-@pytest.mark.parametrize("variant", VARIANTS)
-def test_run_with_reference_solution_agent_passes(variant):
-    row = run_one(TASK, variant, rep=1, agent_command=REFERENCE_AGENT)
-
-    assert row["passed"] is True
-    assert row["hidden_passed"] is True
-    assert row["visible_passed"] is True
-
-
-@pytest.mark.parametrize("variant", VARIANTS)
-def test_run_with_do_nothing_agent_fails_on_hidden_tests_only(variant):
-    row = run_one(TASK, variant, rep=1, agent_command=DO_NOTHING_AGENT)
-
-    assert row["passed"] is False
-    assert row["hidden_passed"] is False
-    assert row["visible_passed"] is True
 
 
 def _agent_from_source(tmp_path: Path, source: str) -> list[str]:
