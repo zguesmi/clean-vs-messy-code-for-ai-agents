@@ -34,6 +34,7 @@ class VariantSummary:
     cost_count: int
     avg_turns: float | None
     turns_count: int
+    capped: int
 
     @property
     def success_rate(self) -> float:
@@ -62,6 +63,7 @@ def _summarize_variant(runs: list[dict]) -> VariantSummary:
         cost_count=len(costs),
         avg_turns=_mean(turns),
         turns_count=len(turns),
+        capped=sum(_is_true(run["capped"]) for run in runs),
     )
 
 
@@ -125,14 +127,16 @@ def write_chart(runs: list[dict], path: Path) -> None:
     variants = list(summary)
     colors = {variant: VARIANT_COLORS.get(variant, OTHER_VARIANT_COLOR) for variant in variants}
     task_count = len({run["task"] for run in runs})
-    # Title, hint, value, n, value label, fixed top of the value axis (None to fit the data).
+    # Title, hint, value, n, smaller detail under n (None for no detail), value label,
+    # fixed top of the value axis (None to fit the data).
     panels = [
         ("Success rate", "higher is better",
-         lambda s: s.success_rate, lambda s: s.runs, lambda v: f"{v:.0%}", 1.0),
+         lambda s: s.success_rate, lambda s: s.runs, lambda s: f"{s.capped} capped",
+         lambda v: f"{v:.0%}", 1.0),
         ("Average cost", "per Run, lower is better",
-         lambda s: s.avg_cost, lambda s: s.cost_count, lambda v: f"${v:.2f}", None),
+         lambda s: s.avg_cost, lambda s: s.cost_count, None, lambda v: f"${v:.2f}", None),
         ("Average turns", "per Run, lower is better",
-         lambda s: s.avg_turns, lambda s: s.turns_count, lambda v: f"{v:.1f}", None),
+         lambda s: s.avg_turns, lambda s: s.turns_count, None, lambda v: f"{v:.1f}", None),
     ]
 
     path = Path(path)
@@ -145,24 +149,29 @@ def write_chart(runs: list[dict], path: Path) -> None:
 
 def _draw_figure(plt, summary, variants, colors, task_count, panels):
     figure, axes = plt.subplots(1, 3, figsize=(9, 9), dpi=150)
-    figure.subplots_adjust(left=0.04, right=0.96, top=0.74, bottom=0.2, wspace=0.25)
+    figure.subplots_adjust(left=0.04, right=0.96, top=0.74, bottom=0.24, wspace=0.25)
     figure.text(0.04, 0.95, "Clean code vs messy code", fontsize=26, weight="bold")
     figure.text(
         0.04, 0.915,
         f"Same coding agent, same {task_count} Tasks, two versions\nof one app with identical behavior",
         fontsize=16, color=TEXT_SECONDARY, va="top",
     )
-    for axis, (title, hint, value_of, count_of, format_value, fixed_top) in zip(axes, panels):
+    for axis, (title, hint, value_of, count_of, detail_of, format_value, fixed_top) in zip(axes, panels):
         values = [value_of(summary[variant]) for variant in variants]
         counts = [count_of(summary[variant]) for variant in variants]
         _draw_panel(axis, variants, values, counts, colors, format_value, fixed_top)
+        if detail_of:
+            for position, variant in enumerate(variants):
+                axis.text(position, -0.14, detail_of(summary[variant]), transform=axis.get_xaxis_transform(),
+                          ha="center", va="top", fontsize=12, color=TEXT_SECONDARY)
         axis.set_title(f"{title}\n", fontsize=17, weight="bold", loc="left")
         axis.text(0, 1.02, hint, transform=axis.transAxes, fontsize=13, color=TEXT_SECONDARY)
     figure.text(
         0.04, 0.05,
-        "n = Runs counted. A Run succeeds when the Hidden Tests and the visible tests pass\n"
-        "and the agent stays within its turn and time caps. Cost and turns average only\n"
-        "the Runs that recorded them.",
+        "n = Runs counted. Capped = Runs stopped at the 40-turn or 15-minute cap.\n"
+        "A Run succeeds when the Hidden Tests and the visible tests pass and the agent\n"
+        "stays within its caps. Cost and turns average only the Runs that recorded them,\n"
+        "so a Run killed at the time cap drops out.",
         fontsize=11, color=TEXT_SECONDARY,
     )
     return figure

@@ -46,6 +46,20 @@ def test_summary_averages_only_recorded_cost_and_turns(tmp_path):
     assert (messy.avg_turns, messy.turns_count) == (None, 0)
 
 
+def test_summary_counts_capped_runs_per_variant(tmp_path):
+    path = _write_csv(tmp_path, [
+        "01-a,clean,1,true,true,true,0.20,12,20.0,false",
+        "01-a,messy,1,false,false,true,,,,true",
+        "01-a,messy,2,false,false,true,0.90,40,300.0,true",
+        "01-a,messy,3,true,true,true,0.40,20,60.0,false",
+    ])
+
+    summary = summarize(load_runs(path))
+
+    assert summary["clean"].capped == 0
+    assert summary["messy"].capped == 2
+
+
 def test_per_task_table_shows_success_rate_per_task_and_variant(tmp_path):
     path = _write_csv(tmp_path, [
         "01-a,clean,1,true,true,true,,,,false",
