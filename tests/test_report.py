@@ -1,6 +1,6 @@
 import pytest
 
-from harness.report import load_runs, main, per_task_table, summarize
+from harness.report import DEFAULT_RESULTS_PATH, load_runs, main, per_task_table, summarize
 
 HEADER = "task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,capped\n"
 
@@ -100,3 +100,29 @@ def test_report_stops_when_the_results_have_no_runs(tmp_path):
 
     with pytest.raises(SystemExit, match="No Runs"):
         main(["--results", str(results), "--chart", str(tmp_path / "c.png"), "--table", str(tmp_path / "t.md")])
+
+
+def test_summary_reads_rows_with_the_token_files_and_diff_columns(tmp_path):
+    path = tmp_path / "results.csv"
+    path.write_text(
+        HEADER.strip()
+        + ",input_tokens,output_tokens,cache_read_tokens,cache_write_tokens"
+        + ",files_read,files_changed,lines_added,lines_removed\n"
+        + "01-a,clean,1,true,true,true,0.10,10,20.0,false,420,50,300,20,2,1,3,1\n"
+        + "01-a,messy,1,false,false,true,,,,true,,,,,,1,3,1\n"
+    )
+
+    summary = summarize(load_runs(path))
+
+    assert summary["clean"].avg_cost == pytest.approx(0.10)
+    assert (summary["messy"].passed, summary["messy"].capped) == (0, 1)
+
+
+def test_summary_reads_the_published_results_from_before_the_new_columns():
+    runs = load_runs(DEFAULT_RESULTS_PATH)
+
+    summary = summarize(runs)
+
+    # The harness appends to this file, so later experiments add rows.
+    assert len(runs) >= 30
+    assert summary["clean"].runs + summary["messy"].runs == len(runs)

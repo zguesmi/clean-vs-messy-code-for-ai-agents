@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from harness.run import REFERENCE_AGENT, VARIANTS_DIR, run_one
+from harness.run import AGENT_COMMAND, REFERENCE_AGENT, VARIANTS_DIR, run_one
 
 TASK = "01-bulk-discount"
 
@@ -45,6 +45,87 @@ def test_cost_turns_and_duration_come_from_the_agent_json(tmp_path):
     assert row["turns"] == 7
     assert row["duration_s"] == 65.432
     assert row["capped"] is False
+
+
+def _stream_printing_agent(tmp_path: Path, lines: list[str]) -> list[str]:
+    return _stub_agent(
+        tmp_path,
+        f"""
+import subprocess
+subprocess.run({REFERENCE_AGENT!r}, check=True)
+for line in {lines!r}:
+    print(line)
+""",
+    )
+
+
+def _tool_use(name: str, file_path: str) -> dict:
+    return {"type": "tool_use", "id": "t", "name": name, "input": {"file_path": file_path}}
+
+
+def _assistant(*content: dict) -> str:
+    return json.dumps({"type": "assistant", "message": {"role": "assistant", "content": list(content)}})
+
+
+def test_tokens_and_files_read_come_from_the_agent_stream(tmp_path):
+    agent = _stream_printing_agent(tmp_path, [
+        json.dumps({"type": "system", "subtype": "init"}),
+        _assistant({"type": "text", "text": "Looking."}, _tool_use("Read", "invoicing/pricing.py")),
+        "not json at all",
+        _assistant(
+            _tool_use("Read", "./invoicing/pricing.py"),
+            _tool_use("Read", "invoicing/discounts.py"),
+            _tool_use("Edit", "invoicing/totals.py"),
+        ),
+        json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}),
+        json.dumps({
+            "type": "result", "subtype": "success", "total_cost_usd": 0.2, "num_turns": 5, "duration_ms": 9000,
+            "usage": {
+                "input_tokens": 100, "output_tokens": 50,
+                "cache_creation_input_tokens": 20, "cache_read_input_tokens": 300,
+            },
+        }),
+    ])
+
+    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+
+    assert row["passed"] is True
+    assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.2, 5, 9.0)
+    assert row["input_tokens"] == 420
+    assert row["output_tokens"] == 50
+    assert row["cache_read_tokens"] == 300
+    assert row["cache_write_tokens"] == 20
+    assert row["files_read"] == 2
+
+
+def test_result_event_without_usage_leaves_tokens_empty(tmp_path):
+    agent = _stream_printing_agent(tmp_path, [
+        json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.1, "num_turns": 1}),
+    ])
+
+    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+
+    assert row["cost_usd"] == 0.1
+    assert row["input_tokens"] is None
+    assert row["output_tokens"] is None
+    assert row["files_read"] == 0
+
+
+def test_a_single_json_object_without_a_type_still_gives_cost_and_turns(tmp_path):
+    agent = _stream_printing_agent(tmp_path, [
+        json.dumps({"total_cost_usd": 0.3, "num_turns": 4, "duration_ms": 2000}),
+    ])
+
+    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+
+    assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.3, 4, 2.0)
+    assert row["files_read"] is None
+
+
+def test_default_agent_command_streams_events_so_read_calls_can_be_counted():
+    command = " ".join(AGENT_COMMAND)
+
+    assert "--output-format stream-json --verbose" in command
 
 
 def test_agent_cannot_learn_the_task_name_or_variant_from_its_environment(tmp_path):
@@ -105,6 +186,11 @@ time.sleep(60)
     assert row["cost_usd"] is None
     assert row["turns"] is None
     assert row["duration_s"] is None
+    assert row["input_tokens"] is None
+    assert row["output_tokens"] is None
+    assert row["files_read"] is None
+    assert row["files_changed"] > 0
+    assert row["diff"] != ""
 
 
 
@@ -115,7 +201,7 @@ def test_run_ends_when_the_agent_exits_even_if_a_child_it_left_holds_its_output(
 import json, subprocess, sys
 subprocess.run({REFERENCE_AGENT!r}, check=True)
 subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-print(json.dumps({{"subtype": "success", "total_cost_usd": 0.01, "num_turns": 2, "duration_ms": 1000}}))
+print(json.dumps({{"type": "result", "subtype": "success", "total_cost_usd": 0.01, "num_turns": 2, "duration_ms": 1000}}))
 """,
     )
 
