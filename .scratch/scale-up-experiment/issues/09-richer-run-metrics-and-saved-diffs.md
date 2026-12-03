@@ -36,3 +36,10 @@ Left open:
 - The diff skips only `__pycache__` and `.pytest_cache`. If an agent makes a virtual environment or another tool cache in the working copy, those files count in the diff size.
 - The existing `results/results.csv` is not migrated in this change. It gets the new header the first time the harness appends to it.
 - The stream parser was tested with stub output written from the Claude Code stream-json format, not with a real Claude Code run, to avoid cost. Check the first real Run row for non-empty token and files-read columns.
+
+Follow-up (files read and new flags):
+
+- `files_read` now counts distinct files the agent looked at through Read, Grep with a path that is a file, and Bash commands that name a file after cat, head, tail, less, nl, grep or sed -n. The path must exist as a file inside the working copy. Directory searches (Grep over a directory, Glob, ls, find) do not count. Bash parsing uses shlex and is a best effort for pipes and complex commands.
+- New column `searches`, right after `files_read`: Grep and Glob calls plus Bash calls that start with grep, rg, find or ls. An older results file gets the new header on the next append, with empty `searches` values.
+- The 100 small-app Runs in `results/small-app-10-reps/` used the old Read-only count, so their `files_read` is not comparable with new Runs, and they have no `searches` values.
+- The harness CLI has `--variants-dir` and `--tasks-dir` for the large Subject App. Both default to `variants/` and `tasks/`.

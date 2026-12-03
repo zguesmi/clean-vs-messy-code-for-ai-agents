@@ -2,6 +2,7 @@
 
 Usage: python3 -m harness.run [--agent-command CMD | --fake-agent NAME] [--tasks ...]
        [--variants ...] [--reps N] [--out PATH] [--diffs-dir PATH]
+       [--variants-dir PATH] [--tasks-dir PATH]
 """
 
 import argparse
@@ -32,7 +33,7 @@ FAKE_AGENTS = {"reference": REFERENCE_AGENT, "do-nothing": DO_NOTHING_AGENT}
 # command. The harness reads the stream of JSON events that Claude Code prints,
 # one per line. From the final "result" event it reads total_cost_usd, num_turns,
 # duration_ms, subtype and usage. From the "assistant" events it counts the
-# distinct files opened with the Read tool. A new agent that prints the same
+# distinct files it looked at and the number of search calls. A new agent that prints the same
 # events gets the same columns recorded. An agent that prints one JSON object
 # with total_cost_usd, num_turns, duration_ms and subtype, and no "type", gets
 # those recorded. Otherwise those columns are left empty.
@@ -84,7 +85,7 @@ COLUMNS = [
     "task", "variant", "rep", "passed", "hidden_passed", "visible_passed",
     "cost_usd", "turns", "duration_s", "capped",
     "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
-    "files_read", "files_changed", "lines_added", "lines_removed",
+    "files_read", "searches", "files_changed", "lines_added", "lines_removed",
 ]
 DIFFS_DIR_NAME = "diffs"
 
@@ -96,6 +97,8 @@ def run_experiment(
     agent_command: list[str],
     results_path: Path = DEFAULT_RESULTS_PATH,
     diffs_dir: Path | None = None,
+    variants_dir: Path = VARIANTS_DIR,
+    tasks_dir: Path = TASKS_DIR,
 ) -> None:
     """Run the experiment. Diffs go to diffs_dir, by default a "diffs" folder next to the results file.
 
@@ -107,7 +110,7 @@ def run_experiment(
         for variant in variants:
             first_rep = _highest_rep(results_path, task, variant) + 1
             for rep in range(first_rep, first_rep + reps):
-                row = run_one(task, variant, rep, agent_command)
+                row = run_one(task, variant, rep, agent_command, variants_dir=variants_dir, tasks_dir=tasks_dir)
                 # The row goes first, so a failed diff write cannot lose a paid Run.
                 _append_row(results_path, row)
                 _save_diff(diffs_dir, row)
@@ -116,15 +119,17 @@ def run_experiment(
 
 def run_one(
     task: str, variant: str, rep: int, agent_command: list[str], timeout_s: float = AGENT_TIMEOUT_S,
+    variants_dir: Path = VARIANTS_DIR, tasks_dir: Path = TASKS_DIR,
 ) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp) / WORKDIR_NAME
-        shutil.copytree(VARIANTS_DIR / variant, workdir, ignore=_ignore_caches)
-        agent_stats = _run_agent(agent_command, task, workdir, timeout_s)
+        variant_dir = variants_dir / variant
+        shutil.copytree(variant_dir, workdir, ignore=_ignore_caches)
+        agent_stats = _run_agent(agent_command, task, workdir, timeout_s, tasks_dir)
         # Taken before the harness copies in tests, so the diff holds only the agent's changes.
-        diff = _diff_against(VARIANTS_DIR / variant, workdir)
-        _replace_dir(VARIANTS_DIR / variant / VISIBLE_TESTS_DIR_NAME, workdir / VISIBLE_TESTS_DIR_NAME)
-        _replace_dir(TASKS_DIR / task / HIDDEN_TESTS_DIR_NAME, workdir / HIDDEN_TESTS_DIR_NAME)
+        diff = _diff_against(variant_dir, workdir)
+        _replace_dir(variant_dir / VISIBLE_TESTS_DIR_NAME, workdir / VISIBLE_TESTS_DIR_NAME)
+        _replace_dir(tasks_dir / task / HIDDEN_TESTS_DIR_NAME, workdir / HIDDEN_TESTS_DIR_NAME)
         visible_passed = _tests_pass(workdir, VISIBLE_TESTS_DIR_NAME)
         hidden_passed = _tests_pass(workdir, HIDDEN_TESTS_DIR_NAME)
     return {
@@ -267,9 +272,9 @@ def _text_lines(content: bytes | None) -> list[str]:
     return lines + [parts[-1]] if parts[-1] else lines
 
 
-def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: float) -> dict:
+def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: float, tasks_dir: Path) -> dict:
     """Run the agent on the Task and return its stats for the result row."""
-    task_text = (TASKS_DIR / task / "task.md").read_text()
+    task_text = (tasks_dir / task / "task.md").read_text()
     # The harness waits for the agent process, not for its output to close, so a
     # child process that keeps stdout open cannot block it. A new session puts
     # the agent and the processes it starts in one process group, so one kill
@@ -290,7 +295,7 @@ def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: fl
             _kill_process_group(agent.pid)
             agent.wait()
             print(f"agent killed after {timeout_s} s", file=sys.stderr)
-            return {**_agent_stats({}, None), "capped": True}
+            return {**_agent_stats({}, None, None), "capped": True}
         # Processes the agent left running must not change the working copy during grading.
         _kill_process_group(agent.pid)
         stdout_file.seek(0)
@@ -321,11 +326,11 @@ def _agent_env(workdir: Path) -> dict[str, str]:
     return env
 
 
-def _parse_agent_stream(stdout: str, workdir: Path) -> tuple[dict, int | None]:
-    """Return the agent's result event and the number of distinct files it read.
+def _parse_agent_stream(stdout: str, workdir: Path) -> tuple[dict, int | None, int | None]:
+    """Return the agent's result event, the number of distinct files it looked at and its search calls.
 
-    Lines that are not JSON objects are skipped. Without a result event, the
-    file count is None, and the result is the last line if it is a JSON object
+    Lines that are not JSON objects are skipped. Without a result event, both
+    counts are None, and the result is the last line if it is a JSON object
     with no "type", else an empty dict.
     """
     events = []
@@ -338,32 +343,133 @@ def _parse_agent_stream(stdout: str, workdir: Path) -> tuple[dict, int | None]:
             events.append(event)
     results = [event for event in events if event.get("type") == "result"]
     if results:
-        return results[-1], len(_files_read(events, workdir))
+        calls = list(_tool_calls(events))
+        return results[-1], len(_files_read(calls, workdir)), _count_searches(calls)
     # An agent that prints one plain JSON object of stats, with no event stream.
     if events and "type" not in events[-1]:
-        return events[-1], None
-    return {}, None
+        return events[-1], None, None
+    return {}, None, None
 
 
-def _files_read(events: list[dict], workdir: Path) -> set[str]:
-    files = set()
+def _tool_calls(events: list[dict]):
+    """Yield (tool name, input dict) for every tool_use block in the assistant events."""
     for event in events:
         if event.get("type") != "assistant":
             continue
         message = event.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
-            if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("name") != "Read":
+            if isinstance(block, dict) and block.get("type") == "tool_use" and isinstance(block.get("name"), str):
+                tool_input = block.get("input")
+                yield block["name"], tool_input if isinstance(tool_input, dict) else {}
+
+
+# Files read: a file counts once if the agent looked at its contents through
+#   Read (file_path), Grep with a path that is a file, or a Bash command that
+#   names it after cat, head, tail, less, nl, grep or sed -n.
+# The path must exist as a file inside the working copy when the agent stops,
+# so a file the agent read and then deleted or renamed is not counted.
+# Directory searches (Grep over a directory, Glob, ls, find) list matches, not
+# contents, so they do not count. Bash parsing splits on pipes and other
+# operators with shlex. It is a best effort, so a complex command may be missed.
+FILE_READING_COMMANDS = {"cat", "head", "tail", "less", "nl", "grep", "sed"}
+SEARCH_COMMANDS = {"grep", "rg", "find", "ls"}
+
+
+def _files_read(calls: list[tuple[str, dict]], workdir: Path) -> set[Path]:
+    root = Path(os.path.realpath(workdir))
+    files = set()
+    for name, tool_input in calls:
+        if name == "Read":
+            candidates = [tool_input.get("file_path")]
+        elif name == "Grep":
+            candidates = [tool_input.get("path")]
+        elif name == "Bash":
+            candidates = _bash_file_arguments(tool_input.get("command"))
+        else:
+            continue
+        for candidate in candidates:
+            if not isinstance(candidate, str) or not candidate:
                 continue
-            tool_input = block.get("input")
-            file_path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
-            if isinstance(file_path, str):
-                # Relative and absolute paths to one file count once.
-                files.add(os.path.realpath(os.path.join(workdir, file_path)))
+            # Relative and absolute paths to one file count once.
+            path = Path(os.path.realpath(os.path.join(workdir, candidate)))
+            if path.is_file() and path.is_relative_to(root):
+                files.add(path)
     return files
 
 
-def _agent_stats(result: dict, files_read: int | None) -> dict:
+def _bash_segments(command: object) -> list[list[str]]:
+    """Split a shell command into word lists at |, ;, &, redirects and similar operators."""
+    if not isinstance(command, str):
+        return []
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:  # Unbalanced quote.
+        return []
+    segments: list[list[str]] = [[]]
+    for token in tokens:
+        if all(char in lexer.punctuation_chars for char in token):
+            segments.append([])
+        else:
+            segments[-1].append(token)
+    return [segment for segment in segments if segment]
+
+
+def _bash_commands(command: object) -> list[tuple[str, list[str], str]]:
+    """Each command in a shell line as (program, arguments, directory the command runs in).
+
+    A leading VAR=value word is skipped. A "cd DIR" sets the directory for the
+    commands after it.
+    """
+    commands, directory = [], ""
+    for segment in _bash_segments(command):
+        while segment and "=" in segment[0] and not segment[0].startswith("="):
+            segment = segment[1:]
+        if not segment:
+            continue
+        program, *args = segment
+        if program == "cd" and args:
+            directory = os.path.join(directory, args[0])
+        else:
+            commands.append((program, args, directory))
+    return commands
+
+
+def _bash_file_arguments(command: object) -> list[str]:
+    """The words that could be file names after a file-reading command."""
+    names = []
+    for program, args, directory in _bash_commands(command):
+        if program not in FILE_READING_COMMANDS or (program == "sed" and "-n" not in args):
+            continue
+        words, skip = [], False
+        for arg in args:
+            if skip:  # The value of head -n 3 or tail -c 10.
+                skip = False
+            elif arg in ("-n", "-c") and program in ("head", "tail"):
+                skip = True
+            elif not arg.startswith("-"):
+                words.append(arg)
+        # The first word of grep is its pattern and the first of sed is its script.
+        if program in ("grep", "sed"):
+            words = words[1:]
+        names.extend(os.path.join(directory, word) for word in words)
+    return names
+
+
+def _count_searches(calls: list[tuple[str, dict]]) -> int:
+    """Grep and Glob calls, plus Bash calls that run grep, rg, find or ls."""
+    searches = 0
+    for name, tool_input in calls:
+        if name in ("Grep", "Glob"):
+            searches += 1
+        elif name == "Bash":
+            searches += any(program in SEARCH_COMMANDS for program, _, _ in _bash_commands(tool_input.get("command")))
+    return searches
+
+
+def _agent_stats(result: dict, files_read: int | None, searches: int | None) -> dict:
     duration_ms = result.get("duration_ms")
     usage = result.get("usage")
     usage = usage if isinstance(usage, dict) else {}
@@ -381,6 +487,7 @@ def _agent_stats(result: dict, files_read: int | None) -> dict:
         "cache_read_tokens": cache_read,
         "cache_write_tokens": cache_write,
         "files_read": files_read,
+        "searches": searches,
     }
 
 
@@ -394,12 +501,12 @@ def _tests_pass(workdir: Path, test_dir: str) -> bool:
     return result.returncode == 0
 
 
-def all_tasks() -> list[str]:
-    return _subdirectories(TASKS_DIR)
+def all_tasks(tasks_dir: Path = TASKS_DIR) -> list[str]:
+    return _subdirectories(tasks_dir)
 
 
-def all_variants() -> list[str]:
-    return _subdirectories(VARIANTS_DIR)
+def all_variants(variants_dir: Path = VARIANTS_DIR) -> list[str]:
+    return _subdirectories(variants_dir)
 
 
 def _subdirectories(directory: Path) -> list[str]:
@@ -411,8 +518,10 @@ def main() -> None:
     agent = parser.add_mutually_exclusive_group()
     agent.add_argument("--agent-command", help="agent command line, with absolute paths; overrides AGENT_COMMAND")
     agent.add_argument("--fake-agent", choices=FAKE_AGENTS, help="use a fake agent instead of AGENT_COMMAND")
-    parser.add_argument("--tasks", nargs="+", default=all_tasks())
-    parser.add_argument("--variants", nargs="+", default=all_variants())
+    parser.add_argument("--tasks", nargs="+", help="Task names; default: every folder in --tasks-dir")
+    parser.add_argument("--variants", nargs="+", help="variant names; default: every folder in --variants-dir")
+    parser.add_argument("--variants-dir", type=Path, default=VARIANTS_DIR, help="folder of variants; default: variants/")
+    parser.add_argument("--tasks-dir", type=Path, default=TASKS_DIR, help="folder of Tasks; default: tasks/")
     parser.add_argument("--reps", type=int, default=DEFAULT_REPS)
     parser.add_argument("--out", type=Path, default=DEFAULT_RESULTS_PATH)
     parser.add_argument("--diffs-dir", type=Path, help='where to save each Run diff; default: a "diffs" folder next to --out')
@@ -423,7 +532,10 @@ def main() -> None:
         agent_command = FAKE_AGENTS[args.fake_agent]
     else:
         agent_command = AGENT_COMMAND
-    run_experiment(args.tasks, args.variants, args.reps, agent_command, args.out, args.diffs_dir)
+    run_experiment(
+        args.tasks or all_tasks(args.tasks_dir), args.variants or all_variants(args.variants_dir),
+        args.reps, agent_command, args.out, args.diffs_dir, args.variants_dir, args.tasks_dir,
+    )
 
 
 if __name__ == "__main__":

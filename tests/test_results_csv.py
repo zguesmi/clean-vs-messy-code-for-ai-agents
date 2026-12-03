@@ -1,6 +1,11 @@
 import csv
+import shutil
+import subprocess
+import sys
 
-from harness.run import DO_NOTHING_AGENT, REFERENCE_AGENT, run_experiment
+from harness.run import (
+    DO_NOTHING_AGENT, REFERENCE_AGENT, REPO_ROOT, TASKS_DIR, VARIANTS_DIR, run_experiment,
+)
 
 TASK = "01-bulk-discount"
 # Written out here, not imported, so a change to the CSV layout fails this test.
@@ -8,7 +13,7 @@ COLUMNS = [
     "task", "variant", "rep", "passed", "hidden_passed", "visible_passed",
     "cost_usd", "turns", "duration_s", "capped",
     "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
-    "files_read", "files_changed", "lines_added", "lines_removed",
+    "files_read", "searches", "files_changed", "lines_added", "lines_removed",
 ]
 
 
@@ -31,7 +36,7 @@ def test_experiment_writes_one_row_per_rep(tmp_path):
         "passed": "true", "hidden_passed": "true", "visible_passed": "true",
         "cost_usd": "", "turns": "", "duration_s": "", "capped": "false",
         "input_tokens": "", "output_tokens": "", "cache_read_tokens": "", "cache_write_tokens": "",
-        "files_read": "", "files_changed": rows[0]["files_changed"],
+        "files_read": "", "searches": "", "files_changed": rows[0]["files_changed"],
         "lines_added": rows[0]["lines_added"], "lines_removed": rows[0]["lines_removed"],
     }
     assert int(rows[0]["files_changed"]) > 0
@@ -95,3 +100,51 @@ def test_a_second_experiment_continues_the_rep_numbers_so_no_diff_is_replaced(tm
     assert [(row["variant"], row["rep"]) for row in rows] == [("clean", "1"), ("clean", "2"), ("messy", "1")]
     assert (tmp_path / "diffs" / TASK / "clean-rep1.diff").read_text() != ""
     assert (tmp_path / "diffs" / TASK / "clean-rep2.diff").read_text() == ""
+
+
+def test_a_results_file_with_the_old_header_gets_an_empty_searches_column(tmp_path):
+    results = tmp_path / "results.csv"
+    old_columns = [column for column in COLUMNS if column != "searches"]
+    old_values = ["t", "clean", "1", "true", "true", "true", "0.05", "11", "18.8", "false",
+                  "10", "5", "3", "2", "4", "1", "2", "3"]
+    results.write_text(",".join(old_columns) + "\n" + ",".join(old_values) + "\n")
+
+    run_experiment([TASK], ["clean"], reps=1, agent_command=REFERENCE_AGENT, results_path=results)
+
+    with results.open(newline="") as file:
+        assert next(csv.reader(file)) == COLUMNS
+    old_row, _ = _read_rows(results)
+    assert (old_row["files_read"], old_row["searches"], old_row["files_changed"]) == ("4", "", "1")
+
+
+def test_experiment_uses_the_variants_and_tasks_dirs_it_is_given(tmp_path):
+    variants = tmp_path / "variants-x"
+    tasks = tmp_path / "tasks-x"
+    shutil.copytree(VARIANTS_DIR / "clean", variants / "big")
+    shutil.copytree(TASKS_DIR / TASK, tasks / "t1")
+    results = tmp_path / "results.csv"
+
+    run_experiment(
+        ["t1"], ["big"], reps=1, agent_command=REFERENCE_AGENT, results_path=results,
+        variants_dir=variants, tasks_dir=tasks,
+    )
+
+    [row] = _read_rows(results)
+    assert (row["task"], row["variant"], row["passed"]) == ("t1", "big", "true")
+
+
+def test_cli_flags_set_the_variants_and_tasks_dirs(tmp_path):
+    variants = tmp_path / "variants-x"
+    tasks = tmp_path / "tasks-x"
+    shutil.copytree(VARIANTS_DIR / "clean", variants / "big")
+    shutil.copytree(TASKS_DIR / TASK, tasks / "t1")
+    results = tmp_path / "results.csv"
+
+    subprocess.run(
+        [sys.executable, "-m", "harness.run", "--fake-agent", "reference", "--reps", "1",
+         "--variants-dir", str(variants), "--tasks-dir", str(tasks), "--out", str(results)],
+        check=True, cwd=REPO_ROOT, capture_output=True,
+    )
+
+    [row] = _read_rows(results)
+    assert (row["task"], row["variant"], row["passed"]) == ("t1", "big", "true")

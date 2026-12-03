@@ -63,6 +63,10 @@ def _tool_use(name: str, file_path: str) -> dict:
     return {"type": "tool_use", "id": "t", "name": name, "input": {"file_path": file_path}}
 
 
+def _tool(name: str, **tool_input: str) -> dict:
+    return {"type": "tool_use", "id": "t", "name": name, "input": tool_input}
+
+
 def _assistant(*content: dict) -> str:
     return json.dumps({"type": "assistant", "message": {"role": "assistant", "content": list(content)}})
 
@@ -98,6 +102,42 @@ def test_tokens_and_files_read_come_from_the_agent_stream(tmp_path):
     assert row["files_read"] == 2
 
 
+def test_files_read_counts_grep_on_a_file_and_bash_file_reads_and_searches_count_navigation(tmp_path):
+    agent = _stream_printing_agent(tmp_path, [
+        _assistant(
+            _tool("Read", file_path="invoicing/pricing.py"),
+            _tool("Grep", pattern="def", path="invoicing/discounts.py"),
+            _tool("Grep", pattern="def", path="invoicing"),
+            _tool("Grep", pattern="def"),
+            _tool("Glob", pattern="**/*.py"),
+        ),
+        _assistant(
+            _tool("Bash", command="cat invoicing/tax.py | head -5"),
+            _tool("Bash", command="sed -n '1,20p' invoicing/totals.py"),
+            _tool("Bash", command="head -n 3 invoicing/pricing.py invoicing/money.py"),
+            _tool("Bash", command="grep -n total invoicing/render.py"),
+            _tool("Bash", command="ls invoicing"),
+            _tool("Bash", command="find . -name '*.py'"),
+            _tool("Bash", command="cat invoicing/missing.py"),
+            _tool("Bash", command="cat ../outside.py"),
+            _tool("Bash", command="python3 -m pytest"),
+            _tool("Bash", command="cat 'unclosed"),
+            _tool("Bash", command="cd invoicing && cat catalog.py"),
+            _tool("Bash", command="grep pricing.py invoicing/errors.py"),
+            _tool("Bash", command="PYTHONPATH=. rg -n total invoicing/customer.py"),
+        ),
+        json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.1, "num_turns": 2}),
+    ])
+
+    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+
+    # pricing, discounts, tax, totals, money, render, catalog, errors. Directories, missing and outside
+    # paths do not count. The grep pattern "pricing.py" is not a file. rg is a search, not a file read.
+    assert row["files_read"] == 8
+    # Grep x3, Glob x1, Bash grep, ls, find, grep, rg.
+    assert row["searches"] == 9
+
+
 def test_result_event_without_usage_leaves_tokens_empty(tmp_path):
     agent = _stream_printing_agent(tmp_path, [
         json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.1, "num_turns": 1}),
@@ -109,6 +149,7 @@ def test_result_event_without_usage_leaves_tokens_empty(tmp_path):
     assert row["input_tokens"] is None
     assert row["output_tokens"] is None
     assert row["files_read"] == 0
+    assert row["searches"] == 0
 
 
 def test_a_single_json_object_without_a_type_still_gives_cost_and_turns(tmp_path):
@@ -120,6 +161,7 @@ def test_a_single_json_object_without_a_type_still_gives_cost_and_turns(tmp_path
 
     assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.3, 4, 2.0)
     assert row["files_read"] is None
+    assert row["searches"] is None
 
 
 def test_default_agent_command_streams_events_so_read_calls_can_be_counted():
@@ -189,6 +231,7 @@ time.sleep(60)
     assert row["input_tokens"] is None
     assert row["output_tokens"] is None
     assert row["files_read"] is None
+    assert row["searches"] is None
     assert row["files_changed"] > 0
     assert row["diff"] != ""
 
