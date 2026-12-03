@@ -6,9 +6,8 @@ from typing import TYPE_CHECKING
 
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
-from invoicing.core.errors import CouponError
 from invoicing.customers.customer import Customer
-from invoicing.discounts.coupons import Coupon
+from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.lines import LineList
 from invoicing.documents.totals import InvoiceTotals, calculate_totals
@@ -85,11 +84,7 @@ class Invoice:
 
     def apply_coupon(self, coupon: Coupon) -> None:
         """Attach a coupon. Raise CouponError if it is expired or a coupon is already applied."""
-        if self._coupon is not None:
-            raise CouponError(f"coupon {self._coupon.code} is already applied")
-        if coupon.is_expired_on(self.issue_date):
-            raise CouponError(f"coupon {coupon.code} expired on {coupon.expires_on}")
-        self._coupon = coupon
+        self._coupon = attach_coupon(self._coupon, coupon, self.issue_date)
 
     def remove_coupon(self) -> None:
         self._coupon = None

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from invoicing.core.errors import CouponError
 from invoicing.core.money import HUNDRED, ZERO, round_to_cents, to_non_negative, to_positive
 
 
@@ -52,3 +53,23 @@ class Coupon:
         if self.percent_off is not None:
             return round_to_cents(amount * self.percent_off / HUNDRED)
         return round_to_cents(min(self.amount_off, amount))
+
+
+def attach_coupon(current: Coupon | None, new: Coupon, day: date) -> Coupon:
+    """Return the coupon a document holds after it takes new on day.
+
+    A document takes at most one coupon, and only while the coupon is valid.
+
+    Args:
+        current: The coupon the document holds now, if any.
+        new: The coupon to attach.
+        day: The date of the document.
+
+    Raises:
+        CouponError: If the document holds a coupon already or new is expired on day.
+    """
+    if current is not None:
+        raise CouponError(f"coupon {current.code} is already applied")
+    if new.is_expired_on(day):
+        raise CouponError(f"coupon {new.code} expired on {new.expires_on}")
+    return new

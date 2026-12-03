@@ -1,21 +1,32 @@
 """Invoicing library."""
 
+from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.catalog import Catalog
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.core.errors import (
     CouponError,
+    CreditLimitError,
+    CreditNoteError,
     DuplicateProductError,
     InvoicingError,
+    OrderError,
     UnknownJurisdictionError,
     UnknownProductError,
 )
+from invoicing.credit_notes.credit_note import CreditNote
+from invoicing.credit_notes.crediting import credit_invoice
 from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer, CustomerTier
+from invoicing.customers.registry import CustomerRegistry
 from invoicing.discounts.coupons import Coupon
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.totals import InvoiceTotals
 from invoicing.invoices.invoice import Invoice
+from invoicing.orders.fulfillment import Shipment
+from invoicing.orders.order import Order
+from invoicing.orders.status import OrderStatus
+from invoicing.rendering.credit_note_text import render_credit_note
 from invoicing.rendering.invoice_text import render_invoice
 from invoicing.tax.calculation import TaxLine
 from invoicing.tax.category import TaxCategory
@@ -24,8 +35,8 @@ from invoicing.tax.rates import TaxRates
 from invoicing.tax.table import TaxTable
 
 __all__ = [
-    "DEFAULT_TAX_TABLE", "Address", "Catalog", "Coupon", "CouponError", "Customer", "CustomerTier",
-    "DuplicateProductError", "Invoice", "InvoiceTotals", "InvoicingError", "LineItem", "PriceList",
-    "Product", "TaxCategory", "TaxLine", "TaxRates", "TaxTable", "UnknownJurisdictionError",
-    "UnknownProductError", "render_invoice",
+    "DEFAULT_TAX_TABLE", "Address", "Bundle", "Catalog", "Coupon", "CouponError", "CreditLimitError", "CreditNote", "CreditNoteError", "Customer", "CustomerRegistry", "CustomerTier",
+    "DuplicateProductError", "Invoice", "InvoiceTotals", "InvoicingError", "LineItem", "Order", "OrderError", "OrderStatus", "PriceList",
+    "Product", "Shipment", "TaxCategory", "TaxLine", "TaxRates", "TaxTable", "UnknownJurisdictionError",
+    "UnknownProductError", "credit_invoice", "render_credit_note", "render_invoice",
 ]
