@@ -1,0 +1,39 @@
+# Handoff: scale-up experiment
+
+State on 2026-12-03, for the next session. The tickets are in `issues/`. This file holds the decisions and the procedure that the tickets do not record.
+
+## State
+
+| Ticket | State |
+|---|---|
+| 09 Run metrics and saved diffs | resolved |
+| 10 Report for the new metrics | resolved |
+| 11 Ten reps on the small app | resolved. 100 Runs, all passed. Messy cost 19% more per Run. See `results/findings.md`. |
+| 12 Large Subject App design | resolved. Claude approved it for the owner. See the Owner decisions in `spec.md`. |
+| 13 Large Clean Variant | in progress. See the ticket comments for how far it got. |
+| 14 Large Messy Variant | open, blocked by 13 |
+| 15 Duplication Task tracer | open, blocked by 14 |
+| 16 Trap Tasks | open, blocked by 15 |
+| 17 Current Tasks on the large app | wontfix. The owner cut the experiment to 100 Runs. |
+| 18 Pilot | open, blocked by 10, 16 and 20 |
+| 19 Full experiment | open, blocked by 18 |
+| 20 Quota-safe runner and report columns | open, can start now |
+
+## Decisions not in the tickets
+
+- **Locations.** The small app stays in `variants/` and `tasks/` and must not change, because published results depend on it. The large app goes in `variants-large/clean/` and `variants-large/messy/`. Its Tasks go in `tasks-large/`, numbered 06 to 10. Large-app results go in their own folder, for example `results/large-app/`, never in `results/results.csv`.
+- **Harness flags.** `--variants-dir variants-large --tasks-dir tasks-large` points the harness at the large app. Commit 8c8ce30 added the flags.
+- **Models.** The owner asked for Sonnet subagents for tickets 13 and 14 to save quota. The agent under test stays Sonnet 5.5, as the harness sets it.
+- **Cost.** The owner uses a subscription, so there is no cost cap. `cost_usd` is still the main measure. Usage stops when the 5-hour quota runs out. One window held about 50 small-app Runs plus some subagent work.
+- **Autonomy.** The owner asked Claude to work through the tickets in subagents up to the final results, and to approve design questions itself.
+
+## Known issues
+
+- **Size.** The first subpackages of ticket 13 came out below their line budget in `spec.md`. The target is 13,500 to 16,500 lines of application code per variant. Check the line count before ticket 14 starts. If the count is short, grow the code with real business rules, not padding.
+- **`files_read` changed.** Runs before commit 8c8ce30 counted only Read tool calls. The 100 Runs in `results/small-app-10-reps/` use that old count, which is too low.
+- **Cost doubled.** The first run averaged $0.072 per Run and ticket 11 averaged $0.171, on the same Tasks. Claude Code went from 2.1.332 to 2.1.333 between the two runs. The cause is not verified. Do not compare costs across those runs.
+- **Edited tests.** The agent edits the visible tests in every Run. The edits add to the diff size, but not to pass or fail, because the harness restores the tests before grading.
+
+## How to run paid Runs until ticket 20 is done
+
+Run rounds of `--reps 1` over every Task and variant until each pair has the target reps. Watch for quota errors, as ticket 20 describes. When the quota runs out, delete the failed rows and their diffs, then resume after the reset.
