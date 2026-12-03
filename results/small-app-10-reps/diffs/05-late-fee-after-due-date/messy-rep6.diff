@@ -1,0 +1,57 @@
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -232,19 +232,19 @@
+         return day > self.due_date
+ 
+     def late_fee_on(self, day: date) -> Decimal:
+-        """Late fee owed if the invoice is paid on the given day."""
+-        n = (day - self._dt).days - 30
+-        if n <= 0:
++        """Late fee owed if the invoice is paid on the given day.
++
++        Nothing is owed up to and including the due date. After it, the fee is
++        charged for every started period of 30 days.
++        """
++        if not self.is_overdue_on(day):
+             return ZERO
++        n = (day - self.due_date).days
+         return rnd(self.total * LATE_FEE * math.ceil(n / 30))
+ 
+     def amount_due_on(self, day: date) -> Decimal:
+         """Total plus any late fee, if the invoice is paid on the given day."""
+-        total = self.total
+-        n = (day - self._dt).days - 30
+-        if n > 0:
+-            return total + rnd(total * LATE_FEE * math.ceil(n / 30))
+-        return total
++        return self.total + self.late_fee_on(day)
+ 
+ 
+ def render_invoice(invoice: Invoice) -> str:
+--- a/tests/test_invoice.py
++++ b/tests/test_invoice.py
+@@ -177,6 +177,24 @@
+     assert invoice.amount_due_on(paid_on) == Decimal("200.00") + Decimal(late_fee)
+ 
+ 
++@pytest.mark.parametrize("tier", list(CustomerTier))
++@pytest.mark.parametrize(
++    "days_after_due, periods",
++    [(-1, 0), (0, 0), (1, 1), (30, 1), (31, 2)],
++)
++def test_late_fee_periods_are_counted_from_the_tier_due_date(tier, days_after_due, periods):
++    customer = Customer("C-1", "Acme Ltd", Address("DE"), tier=tier, tax_exempt=True)
++    invoice = Invoice(customer, issue_date=date(2026, 3, 2))
++    invoice.add(LineItem("Chair", unit_price=Decimal("100.00"), quantity=2))
++    paid_on = invoice.due_date + timedelta(days=days_after_due)
++
++    # 1.5% of the total per started period
++    fee = invoice.total * Decimal("0.015") * periods
++
++    assert invoice.late_fee_on(paid_on) == fee
++    assert invoice.amount_due_on(paid_on) == invoice.total + fee
++
++
+ def test_late_fee_is_a_share_of_the_total_after_tax():
+     # 100.00 + 19% = 119.00, 1.5% = 1.785 -> 1.79
+     invoice = Invoice(Customer("C-1", "Acme Ltd", Address("DE")), issue_date=date(2026, 3, 2))

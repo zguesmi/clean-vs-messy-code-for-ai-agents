@@ -1,0 +1,131 @@
+--- a/invoicing/__init__.py
++++ b/invoicing/__init__.py
+@@ -6,7 +6,7 @@
+ Customers
+     Address(country, region="")
+     Customer(customer_id, name, address, tier=CustomerTier.STANDARD, tax_exempt=False)
+-    CustomerTier: STANDARD, SILVER, GOLD
++    CustomerTier: STANDARD, SILVER, GOLD, PLATINUM
+ 
+ Products and pricing
+     Product(sku, name, unit_price, tax_category=TaxCategory.STANDARD)
+@@ -20,7 +20,7 @@
+ Discounts
+     Coupon(code, percent_off=None, amount_off=None, minimum_subtotal=0, expires_on=None)
+     Coupon.discount_for(amount), Coupon.is_expired_on(day)
+-    Tier discounts: SILVER 5%, GOLD 10% off the subtotal.
++    Tier discounts: SILVER 5%, GOLD 10%, PLATINUM 15% off the subtotal.
+ 
+ Tax
+     TaxCategory: STANDARD, REDUCED, ZERO
+--- a/invoicing/customer.py
++++ b/invoicing/customer.py
+@@ -10,6 +10,7 @@
+     STANDARD = "standard"
+     SILVER = "silver"
+     GOLD = "gold"
++    PLATINUM = "platinum"
+ 
+ 
+ @dataclass(frozen=True)
+--- a/invoicing/discounts.py
++++ b/invoicing/discounts.py
+@@ -12,6 +12,7 @@
+     CustomerTier.STANDARD: ZERO,
+     CustomerTier.SILVER: Decimal("0.05"),
+     CustomerTier.GOLD: Decimal("0.10"),
++    CustomerTier.PLATINUM: Decimal("0.15"),
+ }
+ 
+ HUNDRED = Decimal("100")
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -126,7 +126,7 @@
+ 
+     def late_fee_on(self, day: date) -> Decimal:
+         """Late fee owed if the invoice is paid on the given day."""
+-        return payment_terms.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day)
++        return payment_terms.late_fee(self.total, self.due_date, day)
+ 
+     def amount_due_on(self, day: date) -> Decimal:
+         """Total plus any late fee, if the invoice is paid on the given day."""
+--- a/invoicing/payment_terms.py
++++ b/invoicing/payment_terms.py
+@@ -12,6 +12,7 @@
+     CustomerTier.STANDARD: 30,
+     CustomerTier.SILVER: 45,
+     CustomerTier.GOLD: 60,
++    CustomerTier.PLATINUM: 90,
+ }
+ 
+ # Late fee: this share of the invoice total for every started period overdue.
+--- a/tests/test_invoice.py
++++ b/tests/test_invoice.py
+@@ -131,7 +131,12 @@
+ 
+ @pytest.mark.parametrize(
+     "tier, days",
+-    [(CustomerTier.STANDARD, 30), (CustomerTier.SILVER, 45), (CustomerTier.GOLD, 60)],
++    [
++        (CustomerTier.STANDARD, 30),
++        (CustomerTier.SILVER, 45),
++        (CustomerTier.GOLD, 60),
++        (CustomerTier.PLATINUM, 90),
++    ],
+ )
+ def test_due_date_follows_the_customer_tier_payment_terms(tier, days):
+     issued = date(2026, 3, 2)
+@@ -185,6 +190,20 @@
+     assert invoice.late_fee_on(date(2026, 4, 2)) == Decimal("1.79")
+ 
+ 
++@pytest.mark.parametrize(
++    "tier, days",
++    [(CustomerTier.SILVER, 45), (CustomerTier.GOLD, 60), (CustomerTier.PLATINUM, 90)],
++)
++def test_late_fee_starts_after_the_customer_tier_due_date(tier, days):
++    issued = date(2026, 3, 2)
++    customer = Customer("C-1", "Acme Ltd", Address("DE"), tier=tier, tax_exempt=True)
++    invoice = Invoice(customer, issue_date=issued)
++    invoice.add(LineItem("Chair", unit_price=Decimal("100.00"), quantity=1))
++
++    assert invoice.late_fee_on(issued + timedelta(days=days)) == Decimal("0.00")
++    assert invoice.late_fee_on(issued + timedelta(days=days + 1)) > 0
++
++
+ def test_invoice_customer_cannot_be_swapped_after_creation():
+     invoice = Invoice()
+ 
+--- a/tests/test_invoice_totals.py
++++ b/tests/test_invoice_totals.py
+@@ -66,7 +66,12 @@
+ 
+ @pytest.mark.parametrize(
+     "tier, discount",
+-    [(CustomerTier.STANDARD, "0.00"), (CustomerTier.SILVER, "5.00"), (CustomerTier.GOLD, "10.00")],
++    [
++        (CustomerTier.STANDARD, "0.00"),
++        (CustomerTier.SILVER, "5.00"),
++        (CustomerTier.GOLD, "10.00"),
++        (CustomerTier.PLATINUM, "15.00"),
++    ],
+ )
+ def test_customer_tier_takes_a_share_off_the_subtotal(tier, discount):
+     invoice = _invoice(_customer(tier, tax_exempt=True), _line("100.00"))
+--- a/tests/test_render.py
++++ b/tests/test_render.py
+@@ -49,6 +49,14 @@
+     assert render_invoice(_gold_invoice()) == expected
+ 
+ 
++def test_render_shows_platinum_tier_discount():
++    customer = Customer("C-4", "Big Co", Address("DE"), tier=CustomerTier.PLATINUM)
++    invoice = Invoice(customer, issue_date=date(2026, 3, 2))
++    invoice.add(LineItem("Desk", unit_price=Decimal("100.00"), quantity=1))
++
++    assert "Platinum tier discount (15%)          -15.00" in render_invoice(invoice).splitlines()
++
++
+ def test_render_invoice_without_customer_or_number_skips_those_lines():
+     invoice = Invoice(issue_date=date(2026, 3, 2))
+     invoice.add(LineItem("Pen", unit_price=Decimal("1.20"), quantity=3))

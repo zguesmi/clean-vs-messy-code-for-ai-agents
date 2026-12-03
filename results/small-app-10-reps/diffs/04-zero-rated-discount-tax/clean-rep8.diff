@@ -1,0 +1,97 @@
+--- a/invoicing/totals.py
++++ b/invoicing/totals.py
+@@ -5,9 +5,9 @@
+ 1. The subtotal is the sum of the line totals.
+ 2. The customer's tier discount comes off the subtotal.
+ 3. The coupon, if any, comes off what is left.
+-4. Tax is charged on what is left after both discounts. Zero-rated lines
+-   keep their full price. The discounts are spread over the other tax
+-   categories in proportion to each category's share of their subtotal.
++4. Tax is charged on what is left after both discounts. The discounts are
++   spread over all tax categories, zero-rated included, in proportion to each
++   category's share of the subtotal.
+ """
+ 
+ from collections.abc import Sequence
+@@ -101,26 +101,20 @@
+ ) -> dict[TaxCategory, Decimal]:
+     """Split net over the tax categories in proportion to their subtotals.
+ 
+-    Zero-rated lines keep their full price, and the other categories share
+-    what is left of net. Each share is rounded to cents. The last category
+-    takes what is left, so the shares add up.
++    Every category, zero-rated included, takes its share of the discounts.
++    The running total of the shares is rounded to cents, so the shares add up
++    to net and none of them is negative.
+     """
+-    category_subtotals = _subtotals_by_category(line_items)
+-    zero_rated = category_subtotals.pop(TaxCategory.ZERO, ZERO)
+-    subtotal -= zero_rated
+-    net -= zero_rated
+     if subtotal == 0:
+         return {}
+     taxable_amounts = {}
+-    remaining = net
+-    last_category = list(category_subtotals)[-1]
+-    for category, category_subtotal in category_subtotals.items():
+-        if category is last_category:
+-            taxable_amounts[category] = remaining
+-        else:
+-            share = round_to_cents(net * category_subtotal / subtotal)
+-            taxable_amounts[category] = share
+-            remaining -= share
++    running_subtotal = ZERO
++    allocated = ZERO
++    for category, category_subtotal in _subtotals_by_category(line_items).items():
++        running_subtotal += category_subtotal
++        running_share = round_to_cents(net * running_subtotal / subtotal)
++        taxable_amounts[category] = running_share - allocated
++        allocated = running_share
+     return taxable_amounts
+ 
+ 
+--- a/tests/test_invoice_totals.py
++++ b/tests/test_invoice_totals.py
+@@ -108,6 +108,42 @@
+     assert [line.taxable_amount for line in totals.tax_lines] == [Decimal("0.05"), Decimal("0.04")]
+ 
+ 
++def test_zero_rated_lines_take_their_share_of_the_tier_discount():
++    # gold 10% brings the standard goods from 50.00 to 45.00, + 19% = 8.55
++    invoice = _invoice(
++        _customer(CustomerTier.GOLD),
++        _line("50.00"),
++        _line("50.00", 1, TaxCategory.ZERO),
++    )
++
++    (line,) = invoice.totals.tax_lines
++    assert line.taxable_amount == Decimal("45.00")
++    assert invoice.tax == Decimal("8.55")
++    assert invoice.total == Decimal("98.55")
++
++
++def test_large_coupon_never_makes_the_tax_negative():
++    # 100.00 - 80.00 = 20.00, a tenth of it standard goods: 2.00 at 19% = 0.38
++    invoice = _invoice(_customer(), _line("10.00"), _line("90.00", 1, TaxCategory.ZERO))
++    invoice.apply_coupon(Coupon("HUGE", amount_off=Decimal("80.00")))
++
++    (line,) = invoice.totals.tax_lines
++    assert line.taxable_amount == Decimal("2.00")
++    assert invoice.tax == Decimal("0.38")
++    assert invoice.total == Decimal("20.38")
++
++
++def test_free_zero_rated_line_does_not_change_the_taxable_amounts():
++    invoice = _invoice(
++        _customer(CustomerTier.GOLD),
++        _line("0.05"),
++        _line("0.05", 1, TaxCategory.REDUCED),
++        _line("0.00", 1, TaxCategory.ZERO),
++    )
++
++    assert [line.taxable_amount for line in invoice.totals.tax_lines] == [Decimal("0.05"), Decimal("0.04")]
++
++
+ def test_fixed_coupon_is_taken_off_before_tax():
+     # 20.00 - 5.00 = 15.00, + 19% = 17.85
+     invoice = _invoice(_customer(), _line("20.00"))

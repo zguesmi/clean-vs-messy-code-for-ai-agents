@@ -1,0 +1,109 @@
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -32,7 +32,8 @@
+     takes at most one coupon. The customer's tier sets the payment terms.
+ 
+     Totals are calculated in this order: line totals, tier discount, coupon,
+-    then tax on what is left.
++    then tax on what is left. The discounts take the same share off every tax
++    category, zero-rated items included.
+     """
+ 
+     def __init__(
+@@ -143,42 +144,24 @@
+         tl = []
+         if self._c is not None and not self._c.tax_exempt:
+             rates = self._tt.rates_for(self._c.address)
+-            # Zero-rated lines keep their full price. The discounts are spread
+-            # over the other tax categories in proportion to each category's
+-            # share of their subtotal. The last category takes what is left,
+-            # so the shares add up.
++            # The discounts are spread over all tax categories, zero-rated
++            # included, in proportion to each category's share of the subtotal.
++            # Rounding the running total keeps the shares adding up to net and
++            # none of them below zero.
+             data = {}
+             for cat in TaxCategory:
+-                if cat is TaxCategory.ZERO:
+-                    continue
+-                tmp = ZERO
+-                found = False
+-                for li in self._items:
+-                    if li.tax_category is cat:
+-                        tmp += rnd(li.unit_price * li.quantity)
+-                        found = True
+-                if found:
+-                    data[cat] = tmp
+-            sub2 = ZERO
+-            for cat in data:
+-                sub2 += data[cat]
+-            if sub2 != 0:
+-                net2 = net - (sub - sub2)
+-                left = net2
+-                keys = list(data)
+-                for i in range(len(keys)):
+-                    cat = keys[i]
+-                    if i == len(keys) - 1:
+-                        base = left
+-                    else:
+-                        base = rnd(net2 * data[cat] / sub2)
+-                        left = left - base
+-                    if cat is TaxCategory.STANDARD:
+-                        rate = rates.standard
+-                    elif cat is TaxCategory.REDUCED:
+-                        rate = rates.reduced
+-                    else:
+-                        rate = ZERO
++                amounts = [rnd(li.unit_price * li.quantity) for li in self._items if li.tax_category is cat]
++                if amounts:
++                    data[cat] = sum(amounts, ZERO)
++            if any(amount for cat, amount in data.items() if cat is not TaxCategory.ZERO):
++                running = ZERO
++                shared = ZERO
++                for cat, amount in data.items():
++                    running += amount
++                    upto = rnd(net * running / sub)
++                    base = upto - shared
++                    shared = upto
++                    rate = rates.rate_for(cat)
+                     if rate > 0:
+                         tl.append(TaxLine(cat, rate, base, rnd(base * rate)))
+ 
+--- a/tests/test_invoice_totals.py
++++ b/tests/test_invoice_totals.py
+@@ -117,6 +117,35 @@
+     assert invoice.total == Decimal("17.85")
+ 
+ 
++def test_discount_is_shared_with_zero_rated_items():
++    # gold 10% = 10.00, half of it on each line: standard base 45.00 -> 8.55
++    invoice = _invoice(_customer(CustomerTier.GOLD), _line("50.00"), _line("50.00", 1, TaxCategory.ZERO))
++
++    (line,) = invoice.totals.tax_lines
++    assert line.taxable_amount == Decimal("45.00")
++    assert line.tax == Decimal("8.55")
++    assert invoice.total == Decimal("98.55")
++
++
++def test_large_coupon_next_to_zero_rated_items_leaves_tax_positive():
++    # 100.00 - 80.00 = 20.00, a tenth of it standard: 2.00 -> 0.38
++    invoice = _invoice(_customer(), _line("10.00"), _line("90.00", 1, TaxCategory.ZERO))
++    invoice.apply_coupon(Coupon("BIG", amount_off=Decimal("80.00")))
++
++    (line,) = invoice.totals.tax_lines
++    assert line.taxable_amount == Decimal("2.00")
++    assert invoice.tax == Decimal("0.38")
++    assert invoice.total == Decimal("20.38")
++
++
++def test_coupon_covering_the_whole_invoice_leaves_no_tax():
++    invoice = _invoice(_customer(), _line("10.00"), _line("90.00", 1, TaxCategory.ZERO))
++    invoice.apply_coupon(Coupon("ALL", percent_off=Decimal("100")))
++
++    assert invoice.tax == Decimal("0.00")
++    assert invoice.total == Decimal("0.00")
++
++
+ def test_percentage_coupon_applies_after_the_tier_discount():
+     # 100.00 - silver 5.00 = 95.00, - 10% = 85.50, + 7.25% = 91.70
+     invoice = _invoice(_customer(CustomerTier.SILVER, Address("US", "CA")), _line("100.00"))

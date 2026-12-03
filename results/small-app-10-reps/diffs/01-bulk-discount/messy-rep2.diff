@@ -1,0 +1,156 @@
+--- a/invoicing/__init__.py
++++ b/invoicing/__init__.py
+@@ -18,6 +18,7 @@
+     LineItem.from_product(product, quantity, unit_price=None), LineItem.total
+ 
+ Discounts
++    Bulk discount: 10% off any line with 10 or more units.
+     Coupon(code, percent_off=None, amount_off=None, minimum_subtotal=0, expires_on=None)
+     Coupon.discount_for(amount), Coupon.is_expired_on(day)
+     Tier discounts: SILVER 5%, GOLD 10% off the subtotal.
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -31,8 +31,8 @@
+     customer must live in a jurisdiction the tax table covers. The invoice
+     takes at most one coupon. The customer's tier sets the payment terms.
+ 
+-    Totals are calculated in this order: line totals, tier discount, coupon,
+-    then tax on what is left.
++    Totals are calculated in this order: line totals (including any bulk
++    discount), tier discount, coupon, then tax on what is left.
+     """
+ 
+     def __init__(
+@@ -111,7 +111,7 @@
+         # subtotal
+         sub = ZERO
+         for li in self._items:
+-            sub += rnd(li.unit_price * li.quantity)
++            sub += li.total
+ 
+         # tier discount
+         if self._c is None:
+@@ -155,7 +155,7 @@
+                 found = False
+                 for li in self._items:
+                     if li.tax_category is cat:
+-                        tmp += rnd(li.unit_price * li.quantity)
++                        tmp += li.total
+                         found = True
+                 if found:
+                     data[cat] = tmp
+@@ -273,7 +273,7 @@
+         if len(d) > 19:
+             d = d[:16] + "..."
+         q = f"{li.quantity} x {fmt(li.unit_price)}"
+-        rows.append(d.ljust(20) + q.rjust(12) + fmt(rnd(li.unit_price * li.quantity)).rjust(12))
++        rows.append(d.ljust(20) + q.rjust(12) + fmt(li.total).rjust(12))
+     if rows:
+         out += "\n\n" + "\n".join(rows)
+ 
+--- a/invoicing/models.py
++++ b/invoicing/models.py
+@@ -5,6 +5,11 @@
+ from enum import Enum
+ 
+ from invoicing.utils import HUNDRED, ZERO, dec, rnd
++
++
++# A line with at least this many units gets the bulk discount.
++BULK_QUANTITY = 10
++BULK_DISCOUNT = Decimal("0.10")
+ 
+ 
+ class InvoicingError(ValueError):
+@@ -279,7 +284,8 @@
+ class LineItem:
+     """One line of an invoice.
+ 
+-    sku is empty for items that do not come from a catalog.
++    sku is empty for items that do not come from a catalog. unit_price is the
++    price before any bulk discount.
+     """
+ 
+     description: str
+@@ -315,8 +321,14 @@
+ 
+     @property
+     def total(self) -> Decimal:
+-        """Price of the line before invoice-level discounts and tax, rounded to cents."""
+-        return rnd(self.unit_price * self.quantity)
++        """Price of the line before invoice-level discounts and tax, rounded to cents.
++
++        A line of BULK_QUANTITY or more units gets BULK_DISCOUNT off.
++        """
++        amount = self.unit_price * self.quantity
++        if self.quantity >= BULK_QUANTITY:
++            amount *= 1 - BULK_DISCOUNT
++        return rnd(amount)
+ 
+ 
+ @dataclass(frozen=True)
+--- a/tests/test_invoice_totals.py
++++ b/tests/test_invoice_totals.py
+@@ -185,3 +185,26 @@
+     invoice = _invoice(_customer(address=Address("JP"), tax_exempt=True), _line("50.00"))
+ 
+     assert invoice.total == Decimal("50.00")
++
++
++def test_bulk_discount_applies_per_line_before_other_discounts_and_tax():
++    # lines 90.00 + 45.00 (5 + 5 units on separate lines do not combine) + 45.00
++    # = 180.00, gold 10% = 18.00, standard 121.50 -> 23.09, reduced 40.50 -> 2.84
++    invoice = _invoice(
++        _customer(CustomerTier.GOLD),
++        _line("10.00", 10),
++        _line("9.00", 5),
++        _line("5.00", 10, TaxCategory.REDUCED),
++    )
++
++    totals = invoice.totals
++    assert totals.subtotal == Decimal("180.00")
++    assert totals.tier_discount == Decimal("18.00")
++    assert [line.taxable_amount for line in totals.tax_lines] == [Decimal("121.50"), Decimal("40.50")]
++    assert totals.total == Decimal("187.93")
++
++
++def test_lines_of_the_same_item_are_not_combined_for_the_bulk_discount():
++    invoice = _invoice(None, _line("10.00", 5), _line("10.00", 5))
++
++    assert invoice.total == Decimal("100.00")
+--- a/tests/test_line_item.py
++++ b/tests/test_line_item.py
+@@ -62,3 +62,17 @@
+         "Field guide", unit_price=Decimal("12.00"), quantity=2, tax_category=TaxCategory.REDUCED, sku="BK-01"
+     )
+     assert item.total == Decimal("24.00")
++
++
++@pytest.mark.parametrize("quantity, total", [(9, "22.50"), (10, "22.50"), (11, "24.75")])
++def test_line_of_ten_or_more_units_gets_ten_percent_off(quantity, total):
++    item = LineItem("Notebook", unit_price=Decimal("2.50"), quantity=quantity)
++
++    assert item.total == Decimal(total)
++
++
++def test_bulk_line_total_is_rounded_once_after_the_discount():
++    # 15 x 0.333 = 4.995, less 10% = 4.4955
++    item = LineItem("Screw", unit_price=Decimal("0.333"), quantity=15)
++
++    assert item.total == Decimal("4.50")
+--- a/tests/test_render.py
++++ b/tests/test_render.py
+@@ -89,3 +89,13 @@
+ 
+     assert item_line.startswith("Extra large ergo...")
+     assert len(item_line) == 44
++
++
++def test_render_shows_the_discounted_total_of_a_bulk_line():
++    invoice = Invoice(issue_date=date(2026, 3, 2))
++    invoice.add(LineItem("Pen", unit_price=Decimal("1.20"), quantity=10))
++
++    lines = render_invoice(invoice).splitlines()
++
++    assert lines[4] == "Pen                    10 x 1.20       10.80"
++    assert lines[-1] == "Total                                  10.80"

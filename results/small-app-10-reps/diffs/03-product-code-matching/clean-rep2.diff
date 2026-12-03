@@ -1,0 +1,132 @@
+--- a/invoicing/catalog.py
++++ b/invoicing/catalog.py
+@@ -13,7 +13,8 @@
+ class Product:
+     """Something the business sells, with its list price.
+ 
+-    The SKU is stored in upper case, so lookups ignore case.
++    The SKU is stored trimmed and in upper case. Catalog and price list lookups
++    also ignore spaces and dashes.
+     """
+ 
+     sku: str
+@@ -46,14 +47,15 @@
+ 
+     def add(self, product: Product) -> None:
+         """Add a product. Raise DuplicateProductError if the SKU is taken."""
+-        if product.sku in self._products:
++        key = sku_key(product.sku)
++        if key in self._products:
+             raise DuplicateProductError(f"catalog already has a product with SKU {product.sku}")
+-        self._products[product.sku] = product
++        self._products[key] = product
+ 
+     def get(self, sku: str) -> Product:
+         """Return the product with this SKU, or raise UnknownProductError."""
+         try:
+-            return self._products[normalize_sku(sku)]
++            return self._products[sku_key(sku)]
+         except KeyError:
+             raise UnknownProductError(f"no product with SKU {sku.strip()}") from None
+ 
+@@ -62,7 +64,7 @@
+         return tuple(self._products.values())
+ 
+     def __contains__(self, sku: object) -> bool:
+-        return isinstance(sku, str) and normalize_sku(sku) in self._products
++        return isinstance(sku, str) and sku_key(sku) in self._products
+ 
+     def __len__(self) -> int:
+         return len(self._products)
+@@ -71,3 +73,12 @@
+ def normalize_sku(sku: str) -> str:
+     """Return the SKU as stored: trimmed and in upper case."""
+     return sku.strip().upper()
++
++
++def sku_key(sku: str) -> str:
++    """Return the form of a SKU used to compare and look up codes.
++
++    Case, spaces and dashes are ignored, so "NB-01", "nb01" and "NB 01" share
++    one key. The key is not the stored or displayed SKU.
++    """
++    return "".join(normalize_sku(sku).replace("-", "").split())
+--- a/invoicing/pricing.py
++++ b/invoicing/pricing.py
+@@ -3,7 +3,7 @@
+ from collections.abc import Mapping
+ from decimal import Decimal
+ 
+-from invoicing.catalog import Product, normalize_sku
++from invoicing.catalog import Product, normalize_sku, sku_key
+ from invoicing.money import to_decimal
+ 
+ 
+@@ -20,14 +20,14 @@
+             price = to_decimal(price, f"price of {sku}")
+             if price < 0:
+                 raise ValueError(f"price of {sku} must not be negative")
+-            normalized_sku = normalize_sku(sku)
+-            if normalized_sku in self._prices:
+-                raise ValueError(f"price list has two prices for SKU {normalized_sku}")
+-            self._prices[normalized_sku] = price
++            key = sku_key(sku)
++            if key in self._prices:
++                raise ValueError(f"price list has two prices for SKU {normalize_sku(sku)}")
++            self._prices[key] = price
+ 
+     def price_for(self, product: Product) -> Decimal:
+         """Return the unit price this customer pays for the product."""
+-        contract_price = self._prices.get(product.sku)
++        contract_price = self._prices.get(sku_key(product.sku))
+         if contract_price is None:
+             return product.unit_price
+         return min(contract_price, product.unit_price)
+--- a/tests/test_catalog.py
++++ b/tests/test_catalog.py
+@@ -49,6 +49,23 @@
+         catalog.add(Product("NB-01", "Other notebook", unit_price=Decimal("3.00")))
+ 
+ 
++@pytest.mark.parametrize("sku", ["NB-01", "nb01", "NB 01", " n b - 0 1 "])
++def test_catalog_lookup_ignores_case_spaces_and_dashes(sku):
++    catalog = Catalog([_notebook()])
++
++    assert catalog.get(sku) == _notebook()
++    assert sku in catalog
++    assert catalog.get(sku).sku == "NB-01"
++
++
++@pytest.mark.parametrize("sku", ["nb01", "NB 01", "N-B-0-1"])
++def test_catalog_rejects_sku_differing_only_in_case_spaces_or_dashes(sku):
++    catalog = Catalog([_notebook()])
++
++    with pytest.raises(DuplicateProductError):
++        catalog.add(Product(sku, "Other notebook", unit_price=Decimal("3.00")))
++
++
+ def test_catalog_lists_products_in_order_added_and_supports_membership():
+     pen = Product("PEN-01", "Pen", unit_price=Decimal("1.20"))
+     catalog = Catalog()
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -40,6 +40,19 @@
+         PriceList({"nb-01": Decimal("2.00"), "NB-01": Decimal("2.10")})
+ 
+ 
++@pytest.mark.parametrize("sku", ["nb01", "NB 01", " n b - 0 1 "])
++def test_price_list_lookup_ignores_case_spaces_and_dashes(sku):
++    prices = PriceList({sku: Decimal("2.00")})
++
++    assert prices.price_for(NOTEBOOK) == Decimal("2.00")
++
++
++@pytest.mark.parametrize("sku", ["nb01", "NB 01", "N-B-0-1"])
++def test_price_list_rejects_skus_differing_only_in_case_spaces_or_dashes(sku):
++    with pytest.raises(ValueError):
++        PriceList({"NB-01": Decimal("2.00"), sku: Decimal("2.10")})
++
++
+ def test_price_list_rejects_float_prices():
+     with pytest.raises(TypeError):
+         PriceList({"NB-01": 2.0})

@@ -1,0 +1,54 @@
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -126,7 +126,7 @@
+ 
+     def late_fee_on(self, day: date) -> Decimal:
+         """Late fee owed if the invoice is paid on the given day."""
+-        return payment_terms.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day)
++        return payment_terms.late_fee(self.total, self.due_date, day)
+ 
+     def amount_due_on(self, day: date) -> Decimal:
+         """Total plus any late fee, if the invoice is paid on the given day."""
+--- a/tests/test_invoice.py
++++ b/tests/test_invoice.py
+@@ -1,5 +1,5 @@
+ from datetime import date, timedelta
+-from decimal import Decimal
++from decimal import ROUND_HALF_UP, Decimal
+ 
+ import pytest
+ 
+@@ -185,6 +185,33 @@
+     assert invoice.late_fee_on(date(2026, 4, 2)) == Decimal("1.79")
+ 
+ 
++@pytest.mark.parametrize("tier", list(CustomerTier))
++@pytest.mark.parametrize(
++    "days_after_due, late_periods",
++    [(-1, 0), (0, 0), (1, 1), (30, 1), (31, 2)],
++)
++def test_late_fee_periods_are_counted_from_the_tier_due_date(tier, days_after_due, late_periods):
++    customer = Customer("C-1", "Acme Ltd", Address("DE"), tier=tier)
++    invoice = Invoice(customer, issue_date=date(2026, 3, 2))
++    invoice.add(LineItem("Chair", unit_price=Decimal("100.00"), quantity=2))
++    paid_on = invoice.due_date + timedelta(days=days_after_due)
++    fee = (invoice.total * Decimal("0.015") * late_periods).quantize(Decimal("0.01"), ROUND_HALF_UP)
++
++    assert invoice.late_fee_on(paid_on) == fee
++    assert invoice.amount_due_on(paid_on) == invoice.total + fee
++
++
++def test_gold_customer_paying_on_day_40_owes_no_late_fee():
++    customer = Customer("C-1", "Acme Ltd", Address("DE"), tier=CustomerTier.GOLD)
++    issued = date(2026, 3, 2)
++    invoice = Invoice(customer, issue_date=issued)
++    invoice.add(LineItem("Chair", unit_price=Decimal("100.00"), quantity=1))
++    paid_on = issued + timedelta(days=40)
++
++    assert invoice.late_fee_on(paid_on) == Decimal("0.00")
++    assert invoice.amount_due_on(paid_on) == invoice.total
++
++
+ def test_invoice_customer_cannot_be_swapped_after_creation():
+     invoice = Invoice()
+ 

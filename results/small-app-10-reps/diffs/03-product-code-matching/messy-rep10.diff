@@ -1,0 +1,162 @@
+--- a/invoicing/models.py
++++ b/invoicing/models.py
+@@ -4,7 +4,7 @@
+ from decimal import Decimal
+ from enum import Enum
+ 
+-from invoicing.utils import HUNDRED, ZERO, dec, rnd
++from invoicing.utils import HUNDRED, ZERO, dec, rnd, sku_key
+ 
+ 
+ class InvoicingError(ValueError):
+@@ -191,7 +191,8 @@
+ class Product:
+     """Something the business sells, with its list price.
+ 
+-    The SKU is stored in upper case, so lookups ignore case.
++    The SKU is stored in upper case. Catalog and PriceList lookups ignore
++    case, spaces and dashes.
+     """
+ 
+     sku: str
+@@ -215,7 +216,10 @@
+ 
+ 
+ class Catalog:
+-    """Products by SKU, in the order they were added."""
++    """Products by SKU, in the order they were added.
++
++    SKUs that differ only in case, spaces or dashes are the same SKU.
++    """
+ 
+     def __init__(self, products: Iterable[Product] = ()) -> None:
+         self._items = {}
+@@ -224,14 +228,15 @@
+ 
+     def add(self, product: Product) -> None:
+         """Add a product. Raise DuplicateProductError if the SKU is taken."""
+-        if product.sku in self._items:
++        k = sku_key(product.sku)
++        if k in self._items:
+             raise DuplicateProductError(f"catalog already has a product with SKU {product.sku}")
+-        self._items[product.sku] = product
++        self._items[k] = product
+ 
+     def get(self, sku: str) -> Product:
+         """Return the product with this SKU, or raise UnknownProductError."""
+         try:
+-            return self._items[sku.strip().upper()]
++            return self._items[sku_key(sku)]
+         except KeyError:
+             raise UnknownProductError(f"no product with SKU {sku.strip()}") from None
+ 
+@@ -242,7 +247,7 @@
+     def __contains__(self, sku: object) -> bool:
+         if not isinstance(sku, str):
+             return False
+-        return sku.strip().upper() in self._items
++        return sku_key(sku) in self._items
+ 
+     def __len__(self) -> int:
+         return len(self._items)
+@@ -252,7 +257,8 @@
+     """Contract prices by SKU, agreed with one customer.
+ 
+     A contract price only ever lowers the price: when it is above the list
+-    price, the list price applies.
++    price, the list price applies. SKUs that differ only in case, spaces or
++    dashes are the same SKU.
+     """
+ 
+     def __init__(self, prices_by_sku: Mapping[str, Decimal] | None = None) -> None:
+@@ -262,14 +268,14 @@
+                 v = dec(v, f"price of {k}")
+                 if v < 0:
+                     raise ValueError(f"price of {k} must not be negative")
+-                k2 = k.strip().upper()
++                k2 = sku_key(k)
+                 if k2 in self._prices:
+-                    raise ValueError(f"price list has two prices for SKU {k2}")
++                    raise ValueError(f"price list has two prices for SKU {k.strip().upper()}")
+                 self._prices[k2] = v
+ 
+     def price_for(self, product: Product) -> Decimal:
+         """Return the unit price this customer pays for the product."""
+-        p = self._prices.get(product.sku)
++        p = self._prices.get(sku_key(product.sku))
+         if p is not None and p <= product.unit_price:
+             return p
+         return product.unit_price
+--- a/invoicing/utils.py
++++ b/invoicing/utils.py
+@@ -1,3 +1,4 @@
++import unicodedata
+ from decimal import ROUND_HALF_UP, Decimal
+ 
+ TWOPLACES = Decimal("0.01")
+@@ -14,6 +15,12 @@
+     if isinstance(val, bool) or not isinstance(val, (Decimal, int)):
+         raise TypeError(f"{name} must be a Decimal or int, got {type(val).__name__}")
+     return Decimal(val)
++
++
++def sku_key(sku):
++    # The form SKUs are compared in: case, spaces and dashes do not count.
++    # "Pd" is every kind of dash, including those editors substitute for "-".
++    return "".join(c for c in sku if not c.isspace() and unicodedata.category(c) != "Pd").upper()
+ 
+ 
+ def fmt(x):
+--- a/tests/test_catalog.py
++++ b/tests/test_catalog.py
+@@ -37,6 +37,28 @@
+     assert catalog.get("nb-01") == _notebook()
+ 
+ 
++@pytest.mark.parametrize("typed", ["nb01", "NB 01", " n b - 0 1 ", "NB--01", "NB–01", "NB 01"])
++def test_catalog_lookup_ignores_case_spaces_and_dashes(typed):
++    catalog = Catalog([_notebook()])
++
++    assert catalog.get(typed) == _notebook()
++    assert typed in catalog
++
++
++@pytest.mark.parametrize("sku", ["nb01", "NB 01"])
++def test_catalog_rejects_sku_differing_only_in_spaces_or_dashes(sku):
++    catalog = Catalog([_notebook()])
++
++    with pytest.raises(DuplicateProductError):
++        catalog.add(Product(sku, "Other notebook", unit_price=Decimal("3.00")))
++
++
++def test_catalog_keeps_the_sku_as_the_product_stores_it():
++    catalog = Catalog([Product("nb 01", "Notebook", unit_price=Decimal("2.50"))])
++
++    assert catalog.get("NB-01").sku == "NB 01"
++
++
+ def test_catalog_raises_for_unknown_sku():
+     with pytest.raises(UnknownProductError):
+         Catalog().get("NB-01")
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -40,6 +40,19 @@
+         PriceList({"nb-01": Decimal("2.00"), "NB-01": Decimal("2.10")})
+ 
+ 
++@pytest.mark.parametrize("typed", ["nb01", "NB 01", "NB-01"])
++def test_price_list_matches_sku_ignoring_case_spaces_and_dashes(typed):
++    prices = PriceList({typed: Decimal("2.00")})
++
++    assert prices.price_for(NOTEBOOK) == Decimal("2.00")
++
++
++@pytest.mark.parametrize("other", ["nb01", "NB 01"])
++def test_price_list_rejects_skus_differing_only_in_spaces_or_dashes(other):
++    with pytest.raises(ValueError):
++        PriceList({"NB-01": Decimal("2.00"), other: Decimal("2.10")})
++
++
+ def test_price_list_rejects_float_prices():
+     with pytest.raises(TypeError):
+         PriceList({"NB-01": 2.0})

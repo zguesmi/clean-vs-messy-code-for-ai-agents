@@ -1,0 +1,62 @@
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -232,19 +232,18 @@
+         return day > self.due_date
+ 
+     def late_fee_on(self, day: date) -> Decimal:
+-        """Late fee owed if the invoice is paid on the given day."""
+-        n = (day - self._dt).days - 30
++        """Late fee owed if the invoice is paid on the given day.
++
++        1.5% of the total for each started 30 days after the due date.
++        """
++        n = (day - self.due_date).days
+         if n <= 0:
+             return ZERO
+         return rnd(self.total * LATE_FEE * math.ceil(n / 30))
+ 
+     def amount_due_on(self, day: date) -> Decimal:
+         """Total plus any late fee, if the invoice is paid on the given day."""
+-        total = self.total
+-        n = (day - self._dt).days - 30
+-        if n > 0:
+-            return total + rnd(total * LATE_FEE * math.ceil(n / 30))
+-        return total
++        return self.total + self.late_fee_on(day)
+ 
+ 
+ def render_invoice(invoice: Invoice) -> str:
+--- a/tests/test_invoice.py
++++ b/tests/test_invoice.py
+@@ -185,6 +185,31 @@
+     assert invoice.late_fee_on(date(2026, 4, 2)) == Decimal("1.79")
+ 
+ 
++@pytest.mark.parametrize(
++    "tier, paid_on, late_fee",
++    [
++        # silver: 95.00, due 2026-04-16
++        (CustomerTier.SILVER, date(2026, 4, 16), "0.00"),
++        (CustomerTier.SILVER, date(2026, 4, 17), "1.43"),
++        (CustomerTier.SILVER, date(2026, 5, 16), "1.43"),
++        (CustomerTier.SILVER, date(2026, 5, 17), "2.85"),
++        # gold: 90.00, due 2026-05-01
++        (CustomerTier.GOLD, date(2026, 4, 11), "0.00"),
++        (CustomerTier.GOLD, date(2026, 5, 1), "0.00"),
++        (CustomerTier.GOLD, date(2026, 5, 2), "1.35"),
++        (CustomerTier.GOLD, date(2026, 5, 31), "1.35"),
++        (CustomerTier.GOLD, date(2026, 6, 1), "2.70"),
++    ],
++)
++def test_late_fee_periods_are_counted_from_the_tier_due_date(tier, paid_on, late_fee):
++    customer = Customer("C-1", "Acme Ltd", Address("DE"), tier=tier, tax_exempt=True)
++    invoice = Invoice(customer, issue_date=date(2026, 3, 2))
++    invoice.add(LineItem("Chair", unit_price=Decimal("100.00"), quantity=1))
++
++    assert invoice.late_fee_on(paid_on) == Decimal(late_fee)
++    assert invoice.amount_due_on(paid_on) == invoice.total + Decimal(late_fee)
++
++
+ def test_invoice_customer_cannot_be_swapped_after_creation():
+     invoice = Invoice()
+ 

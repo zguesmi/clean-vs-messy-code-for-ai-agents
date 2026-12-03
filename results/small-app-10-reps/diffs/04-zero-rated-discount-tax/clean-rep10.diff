@@ -1,0 +1,67 @@
+--- a/invoicing/totals.py
++++ b/invoicing/totals.py
+@@ -5,9 +5,9 @@
+ 1. The subtotal is the sum of the line totals.
+ 2. The customer's tier discount comes off the subtotal.
+ 3. The coupon, if any, comes off what is left.
+-4. Tax is charged on what is left after both discounts. Zero-rated lines
+-   keep their full price. The discounts are spread over the other tax
+-   categories in proportion to each category's share of their subtotal.
++4. Tax is charged on what is left after both discounts. The discounts are
++   spread over all tax categories, zero-rated included, in proportion to each
++   category's share of the subtotal.
+ """
+ 
+ from collections.abc import Sequence
+@@ -101,14 +101,11 @@
+ ) -> dict[TaxCategory, Decimal]:
+     """Split net over the tax categories in proportion to their subtotals.
+ 
+-    Zero-rated lines keep their full price, and the other categories share
+-    what is left of net. Each share is rounded to cents. The last category
+-    takes what is left, so the shares add up.
++    Zero-rated lines take their share of the discounts like any other. Each
++    share is rounded to cents. The last category takes what is left, so the
++    shares add up.
+     """
+     category_subtotals = _subtotals_by_category(line_items)
+-    zero_rated = category_subtotals.pop(TaxCategory.ZERO, ZERO)
+-    subtotal -= zero_rated
+-    net -= zero_rated
+     if subtotal == 0:
+         return {}
+     taxable_amounts = {}
+--- a/tests/test_invoice_totals.py
++++ b/tests/test_invoice_totals.py
+@@ -108,6 +108,31 @@
+     assert [line.taxable_amount for line in totals.tax_lines] == [Decimal("0.05"), Decimal("0.04")]
+ 
+ 
++def test_zero_rated_lines_take_their_share_of_the_tier_discount():
++    # subtotal 100.00, gold 10%, standard base 45.00 -> 8.55
++    invoice = _invoice(
++        _customer(CustomerTier.GOLD),
++        _line("50.00"),
++        _line("50.00", 1, TaxCategory.ZERO),
++    )
++
++    (line,) = invoice.totals.tax_lines
++    assert line.taxable_amount == Decimal("45.00")
++    assert invoice.tax == Decimal("8.55")
++    assert invoice.total == Decimal("98.55")
++
++
++def test_large_coupon_cannot_make_the_tax_negative():
++    # subtotal 100.00, coupon 80.00, standard base 10.00 * 20 / 100 = 2.00 -> 0.38
++    invoice = _invoice(_customer(), _line("10.00"), _line("90.00", 1, TaxCategory.ZERO))
++    invoice.apply_coupon(Coupon("BIG", amount_off=Decimal("80.00")))
++
++    (line,) = invoice.totals.tax_lines
++    assert line.taxable_amount == Decimal("2.00")
++    assert invoice.tax == Decimal("0.38")
++    assert invoice.total == Decimal("20.38")
++
++
+ def test_fixed_coupon_is_taken_off_before_tax():
+     # 20.00 - 5.00 = 15.00, + 19% = 17.85
+     invoice = _invoice(_customer(), _line("20.00"))

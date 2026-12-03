@@ -1,0 +1,45 @@
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -126,7 +126,7 @@
+ 
+     def late_fee_on(self, day: date) -> Decimal:
+         """Late fee owed if the invoice is paid on the given day."""
+-        return payment_terms.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day)
++        return payment_terms.late_fee(self.total, self.due_date, day)
+ 
+     def amount_due_on(self, day: date) -> Decimal:
+         """Total plus any late fee, if the invoice is paid on the given day."""
+--- a/tests/test_invoice.py
++++ b/tests/test_invoice.py
+@@ -1,5 +1,5 @@
+ from datetime import date, timedelta
+-from decimal import Decimal
++from decimal import ROUND_HALF_UP, Decimal
+ 
+ import pytest
+ 
+@@ -185,6 +185,24 @@
+     assert invoice.late_fee_on(date(2026, 4, 2)) == Decimal("1.79")
+ 
+ 
++@pytest.mark.parametrize(
++    "tier, days",
++    [(CustomerTier.STANDARD, 30), (CustomerTier.SILVER, 45), (CustomerTier.GOLD, 60)],
++)
++def test_late_fee_periods_are_counted_from_the_tier_due_date(tier, days):
++    customer = Customer("C-1", "Acme Ltd", Address("DE"), tier=tier)
++    invoice = Invoice(customer, issue_date=date(2026, 3, 2))
++    invoice.add(LineItem("Chair", unit_price=Decimal("100.00"), quantity=2))
++    due = date(2026, 3, 2) + timedelta(days=days)
++    one_period = (invoice.total * Decimal("0.015")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
++
++    assert invoice.late_fee_on(due) == Decimal("0.00")
++    assert invoice.amount_due_on(due) == invoice.total
++    assert invoice.late_fee_on(due + timedelta(days=1)) == one_period
++    assert invoice.late_fee_on(due + timedelta(days=30)) == one_period
++    assert invoice.late_fee_on(due + timedelta(days=31)) > one_period
++
++
+ def test_invoice_customer_cannot_be_swapped_after_creation():
+     invoice = Invoice()
+ 

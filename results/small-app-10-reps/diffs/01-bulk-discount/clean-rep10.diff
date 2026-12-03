@@ -1,0 +1,64 @@
+--- a/invoicing/__init__.py
++++ b/invoicing/__init__.py
+@@ -21,6 +21,7 @@
+     Coupon(code, percent_off=None, amount_off=None, minimum_subtotal=0, expires_on=None)
+     Coupon.discount_for(amount), Coupon.is_expired_on(day)
+     Tier discounts: SILVER 5%, GOLD 10% off the subtotal.
++    Bulk discount: 10% off any line of 10 or more units, included in LineItem.total.
+ 
+ Tax
+     TaxCategory: STANDARD, REDUCED, ZERO
+--- a/invoicing/line_item.py
++++ b/invoicing/line_item.py
+@@ -6,6 +6,11 @@
+ from invoicing.catalog import Product
+ from invoicing.money import round_to_cents, to_decimal
+ from invoicing.tax import TaxCategory
++
++# A line with at least this many units gets the bulk discount.
++BULK_QUANTITY = 10
++# Share of the line price that the bulk discount takes off, as a fraction.
++BULK_DISCOUNT_RATE = Decimal("0.10")
+ 
+ 
+ @dataclass(frozen=True)
+@@ -51,5 +56,11 @@
+ 
+     @property
+     def total(self) -> Decimal:
+-        """Price of the line before invoice-level discounts and tax, rounded to cents."""
+-        return round_to_cents(self.unit_price * self.quantity)
++        """Price of the line before invoice-level discounts and tax, rounded to cents.
++
++        A line of BULK_QUANTITY or more units has BULK_DISCOUNT_RATE taken off.
++        """
++        amount = self.unit_price * self.quantity
++        if self.quantity >= BULK_QUANTITY:
++            amount -= amount * BULK_DISCOUNT_RATE
++        return round_to_cents(amount)
+--- a/tests/test_line_item.py
++++ b/tests/test_line_item.py
+@@ -15,6 +15,23 @@
+     item = LineItem("Screw", unit_price=Decimal("0.125"), quantity=3)
+ 
+     assert item.total == Decimal("0.38")
++
++
++@pytest.mark.parametrize(
++    "quantity, total",
++    [(9, "22.50"), (10, "22.50"), (11, "24.75")],
++)
++def test_line_item_of_ten_or_more_units_gets_ten_percent_off(quantity, total):
++    item = LineItem("Notebook", unit_price=Decimal("2.50"), quantity=quantity)
++
++    assert item.total == Decimal(total)
++
++
++def test_bulk_discount_is_applied_before_rounding_to_cents():
++    # 10 x 0.125 = 1.25, less 10% = 1.125
++    item = LineItem("Screw", unit_price=Decimal("0.125"), quantity=10)
++
++    assert item.total == Decimal("1.13")
+ 
+ 
+ def test_line_item_accepts_whole_number_price():

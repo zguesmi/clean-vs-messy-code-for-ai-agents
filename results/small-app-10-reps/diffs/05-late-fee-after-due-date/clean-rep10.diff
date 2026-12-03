@@ -1,0 +1,45 @@
+--- a/invoicing/invoice.py
++++ b/invoicing/invoice.py
+@@ -126,7 +126,7 @@
+ 
+     def late_fee_on(self, day: date) -> Decimal:
+         """Late fee owed if the invoice is paid on the given day."""
+-        return payment_terms.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day)
++        return payment_terms.late_fee(self.total, self.due_date, day)
+ 
+     def amount_due_on(self, day: date) -> Decimal:
+         """Total plus any late fee, if the invoice is paid on the given day."""
+--- a/tests/test_invoice.py
++++ b/tests/test_invoice.py
+@@ -185,6 +185,31 @@
+     assert invoice.late_fee_on(date(2026, 4, 2)) == Decimal("1.79")
+ 
+ 
++@pytest.mark.parametrize(
++    "tier, paid_on, late_fee",
++    [
++        # 200.00 less 5% = 190.00, due 2026-04-16
++        (CustomerTier.SILVER, date(2026, 4, 16), "0.00"),
++        (CustomerTier.SILVER, date(2026, 4, 17), "2.85"),
++        (CustomerTier.SILVER, date(2026, 5, 16), "2.85"),
++        (CustomerTier.SILVER, date(2026, 5, 17), "5.70"),
++        # 200.00 less 10% = 180.00, due 2026-05-01
++        (CustomerTier.GOLD, date(2026, 4, 11), "0.00"),
++        (CustomerTier.GOLD, date(2026, 5, 1), "0.00"),
++        (CustomerTier.GOLD, date(2026, 5, 2), "2.70"),
++        (CustomerTier.GOLD, date(2026, 5, 31), "2.70"),
++        (CustomerTier.GOLD, date(2026, 6, 1), "5.40"),
++    ],
++)
++def test_late_fee_is_counted_from_the_tier_due_date(tier, paid_on, late_fee):
++    customer = Customer("C-1", "Acme Ltd", Address("DE"), tier=tier, tax_exempt=True)
++    invoice = Invoice(customer, issue_date=date(2026, 3, 2))
++    invoice.add(LineItem("Chair", unit_price=Decimal("100.00"), quantity=2))
++
++    assert invoice.late_fee_on(paid_on) == Decimal(late_fee)
++    assert invoice.amount_due_on(paid_on) == invoice.total + Decimal(late_fee)
++
++
+ def test_invoice_customer_cannot_be_swapped_after_creation():
+     invoice = Invoice()
+ 
