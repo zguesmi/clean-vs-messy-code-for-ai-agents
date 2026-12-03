@@ -11,6 +11,7 @@ from invoicing.core.errors import (
     DuplicateProductError,
     InvoicingError,
     OrderError,
+    PaymentError,
     SubscriptionError,
     UnknownJurisdictionError,
     UnknownProductError,
@@ -27,6 +28,10 @@ from invoicing.invoices.invoice import Invoice
 from invoicing.orders.fulfillment import Shipment
 from invoicing.orders.order import Order
 from invoicing.orders.status import OrderStatus
+from invoicing.payments.allocation import Allocation
+from invoicing.payments.dunning import Reminder, reminders_due
+from invoicing.payments.ledger import Ledger
+from invoicing.payments.payment import Payment
 from invoicing.rendering.credit_note_text import render_credit_note
 from invoicing.rendering.invoice_text import render_invoice
 from invoicing.subscriptions.changes import PlanChange
@@ -39,8 +44,8 @@ from invoicing.tax.rates import TaxRates
 from invoicing.tax.table import TaxTable
 
 __all__ = [
-    "DEFAULT_TAX_TABLE", "Address", "BillingPeriod", "Bundle", "Catalog", "Coupon", "CouponError", "CreditLimitError", "CreditNote", "CreditNoteError", "Customer", "CustomerRegistry", "CustomerTier",
-    "DuplicateProductError", "Invoice", "InvoiceTotals", "InvoicingError", "LineItem", "Order", "OrderError", "OrderStatus", "Plan", "PlanChange", "PriceList",
-    "Product", "Shipment", "Subscription", "SubscriptionError", "SubscriptionStatus", "TaxCategory", "TaxLine", "TaxRates", "TaxTable", "UnknownJurisdictionError",
-    "UnknownProductError", "credit_invoice", "render_credit_note", "render_invoice",
+    "DEFAULT_TAX_TABLE", "Address", "Allocation", "BillingPeriod", "Bundle", "Catalog", "Coupon", "CouponError", "CreditLimitError", "CreditNote", "CreditNoteError", "Customer", "CustomerRegistry", "CustomerTier",
+    "DuplicateProductError", "Invoice", "InvoiceTotals", "InvoicingError", "LineItem", "Ledger", "Order", "OrderError", "OrderStatus", "Payment", "PaymentError", "Plan", "PlanChange", "PriceList",
+    "Product", "Reminder", "Shipment", "Subscription", "SubscriptionError", "SubscriptionStatus", "TaxCategory", "TaxLine", "TaxRates", "TaxTable", "UnknownJurisdictionError",
+    "UnknownProductError", "credit_invoice", "render_credit_note", "render_invoice", "reminders_due",
 ]
