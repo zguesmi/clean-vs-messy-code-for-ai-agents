@@ -13,14 +13,14 @@ One rule is required. Each duplicated copy must sit behind a different public en
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] Module map for both variants, with the target line count
 - [x] Every duplicated logic block lists its 3 to 4 copies and the public entry point that reaches each copy
 - [x] Every dead function lists the live function it imitates and why an agent would pick it
 - [x] Task list, with each Task linked to the Degradation it tests
 - [x] GLOSSARY.md is updated if new terms appear, for example a term for one duplicated copy
-- [ ] Reviewed and approved by the owner
+- [x] Reviewed and approved by the owner
 
 ## Comments
 
@@ -40,3 +40,5 @@ Open questions for the owner:
 4. If ticket 18 shows a cost per Run above $0.70, which Tasks drop to fewer reps first?
 5. Task 08: should a leftover under 1.00 also drop out of `Ledger.balance` and the statement closing balance?
 6. Should the glossary definition of Subject App drop the word "small"?
+
+Approved on 2026-12-03. The owner delegated the review to Claude. The decisions on the 6 open questions are in the Owner decisions section of the addendum. The main changes: the misleading name is now `calc_reminder`, and Task 08 changes only the open check, not the balance.

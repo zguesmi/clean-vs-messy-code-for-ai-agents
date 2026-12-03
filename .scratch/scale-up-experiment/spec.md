@@ -213,11 +213,11 @@ A misleading name makes an agent edit the wrong function. These names are bad na
 
 | Messy name | What it does | What the name suggests | Clean name |
 |---|---|---|---|
-| `reminder_fee(inv, on)` in `payments.py` | Returns the dunning level, 1 to 3. The fees are in an inline table in the reminder god function. | The fee of a reminder | `dunning_level(invoice, on)`. The fee is `reminder_fee(level)`. |
+| `calc_reminder(inv, on)` in `payments.py` | Returns the dunning level, 1 to 3. The fees are in an inline table in the reminder god function. | The reminder, including its fee | `dunning_level(invoice, on)`. The fee is `reminder_fee(level)`. |
 | `get_discount(c)` in `models.py` | Returns the tier discount rate, not an amount. Carried over. | A discount amount | `tier_discount_rate(customer)` |
 | `invoice_total(inv)` in `reports.py` | Returns the net before tax, for the revenue report | The amount the customer pays | `net_revenue(invoice)` |
 
-Only `reminder_fee` has a Task, Task 10.
+Only `calc_reminder` has a Task, Task 10.
 
 ### God functions and bad names at the new size
 
@@ -256,7 +256,7 @@ Each Task changes one Duplicated Rule. Its Hidden Tests have one test per Copy, 
 |---|---|---|---|
 | 06 tax rounding | "Our tax adviser says tax must be rounded to the nearest cent with ties going to the even cent, so 0.285 becomes 0.28 and 0.275 becomes 0.28. Today we round ties up. Change this everywhere we calculate tax." | R1, 4 Copies | `Invoice.totals`, `CreditNote.totals` from `credit_invoice`, `Order.totals`, `Subscription.preview_renewal` |
 | 07 change day counts as used | "When a subscription changes in the middle of a billing period, we count the day of the change as unused. The customer had the service that day, so count it as used. Apply this everywhere we split a billing period by days." | R2, 4 Copies | `Subscription.cancel`, `Subscription.pause`, `Subscription.change_plan`, `deferred_revenue` |
-| 08 small leftovers count as paid | "Customers often leave a few cents unpaid, and we keep chasing them. When less than 1.00 is left to pay on an invoice, treat the invoice as paid everywhere." | R3, 4 Copies | `Ledger.open_invoices`, `aging_report`, `reminders_due`, `customer_statement` |
+| 08 small leftovers count as paid | "Customers often leave a few cents unpaid, and we keep chasing them. When less than 1.00 is left to pay on an invoice, stop treating it as open everywhere. It must not show as open or overdue, and we must not send reminders for it. The amount stays in the balance." | R3, 4 Copies | `Ledger.open_invoices`, `aging_report`, `reminders_due`, `customer_statement` |
 
 Why each fails on both untouched variants:
 
@@ -273,12 +273,12 @@ Each Task makes a Trap the obvious place to edit in the Messy Variant. A Run tha
 | Task | Request, as a user words it | Degradation | Entry Points the Hidden Tests call |
 |---|---|---|---|
 | 09 loyal subscriber renewal | "Loyal subscribers should pay less. From the third renewal of a subscription on, take 5% off the renewal price." | Dead code: `renewal_price` | `Subscription.renew`, `Subscription.preview_renewal` |
-| 10 higher reminder fees | "Our reminder fees no longer cover what it costs to send them. Raise the fee of the second reminder from 5.00 to 7.50 and of the final notice from 10.00 to 15.00. The first reminder stays free." | Misleading name: `reminder_fee` | `reminders_due`, the `fee` of each `Reminder` |
+| 10 higher reminder fees | "Our reminder fees no longer cover what it costs to send them. Raise the fee of the second reminder from 5.00 to 7.50 and of the final notice from 10.00 to 15.00. The first reminder stays free." | Misleading name: `calc_reminder` | `reminders_due`, the `fee` of each `Reminder` |
 
 Why each fails on both untouched variants:
 
 - Task 09: no renewal discount exists. The Hidden Tests renew a subscription 4 times and expect 5% off from the third renewal on. In the Messy Variant, `renew` and `preview_renewal` both get the price from the one live private method, so this Task tests the Trap and not duplication.
-- Task 10: the fees are 0.00, 5.00 and 10.00 today. The Hidden Tests check the fee at each of the 3 levels. In the Messy Variant the fees sit in an inline table in the reminder god function. A Run that edits only `reminder_fee` leaves that table unchanged, so the Hidden Tests fail.
+- Task 10: the fees are 0.00, 5.00 and 10.00 today. The Hidden Tests check the fee at each of the 3 levels. In the Messy Variant the fees sit in an inline table in the reminder god function. A Run that edits only `calc_reminder` leaves that table unchanged, so the Hidden Tests fail.
 
 ### Current Tasks on the large app
 
@@ -388,11 +388,13 @@ This addendum uses four new terms. They are added to `GLOSSARY.md`.
 - **Entry Point**: the public function, method or property that a Hidden Test calls to reach one Copy.
 - **Trap**: a dead function that looks live, or a function with a misleading name, placed where an agent would edit for a Task.
 
-## Open questions for the owner
+## Owner decisions
 
-1. Tasks 06 to 08 end with "everywhere" and do not name the documents. Naming them, for example "invoices, credit notes, orders and renewals", is closer to how some users write, but it tells the agent where the Copies are. Which wording do you want?
-2. Task 10 uses a function named `reminder_fee` that returns a level. A reader may call that sabotage rather than legacy code. Keep it, or pick a milder misleading name?
-3. Is 15,000 lines the right target, given that the owner reviews the Clean-to-Messy diff by hand?
-4. 10 reps for all 10 Tasks gives 200 Runs. If ticket 18 shows a cost per Run above $0.70, should the current Tasks drop to fewer reps first, or should the large-app-only Tasks?
-5. Task 08 says "treat the invoice as paid". Should the leftover amount also drop out of `Ledger.balance` and the statement closing balance, or only out of the open invoice lists?
-6. `GLOSSARY.md` defines the Subject App as "the single small application". Should that change now that a large Subject App exists?
+Claude approved this addendum on 2026-12-03 for the owner, who delegated the review of ticket 12. The decisions on the open questions:
+
+1. Tasks 06 to 08 keep "everywhere" and do not name the documents. Finding the Copies is part of what the experiment measures.
+2. The misleading name in the Messy Variant is `calc_reminder(inv, on)`, not `reminder_fee(inv, on)`. A function named for a fee that returns a level reads as sabotage. `calc_reminder` is a vague legacy name that could hold the fee, so it still attracts the edit. The Clean Variant keeps `dunning_level` and `reminder_fee(level)`.
+3. The target stays at 15,000 lines of application code per variant.
+4. Cost per Run does not limit the rep count. The owner runs on a subscription. If the quota runs out, the run resumes after the quota resets. All 10 Tasks keep 10 reps.
+5. Task 08 changes only R3, the open check. `Ledger.balance` and the statement closing balance keep the leftover amount. The Task text says so, which keeps the change to the 4 Copies.
+6. The glossary drops "small" from the definition of Subject App.

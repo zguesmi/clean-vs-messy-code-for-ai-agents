@@ -5,7 +5,7 @@ A small experiment measuring how codebase cleanliness affects coding-agent perfo
 ## Language
 
 **Subject App**:
-The single small application used in the experiment, existing in two variants.
+The single application used in the experiment, existing in two variants.
 _Avoid_: Project, repo, target
 
 **Clean Variant**:
