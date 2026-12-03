@@ -7,6 +7,7 @@ import invoicing
 
 PUBLIC_NAMES = {
     "Address",
+    "BillingPeriod",
     "Bundle",
     "Catalog",
     "Coupon",
@@ -26,9 +27,14 @@ PUBLIC_NAMES = {
     "Order",
     "OrderError",
     "OrderStatus",
+    "Plan",
+    "PlanChange",
     "PriceList",
     "Product",
     "Shipment",
+    "Subscription",
+    "SubscriptionError",
+    "SubscriptionStatus",
     "TaxCategory",
     "TaxLine",
     "TaxRates",

@@ -11,6 +11,7 @@ from invoicing.core.errors import (
     DuplicateProductError,
     InvoicingError,
     OrderError,
+    SubscriptionError,
     UnknownJurisdictionError,
     UnknownProductError,
 )
@@ -28,6 +29,9 @@ from invoicing.orders.order import Order
 from invoicing.orders.status import OrderStatus
 from invoicing.rendering.credit_note_text import render_credit_note
 from invoicing.rendering.invoice_text import render_invoice
+from invoicing.subscriptions.changes import PlanChange
+from invoicing.subscriptions.plan import BillingPeriod, Plan
+from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
 from invoicing.tax.calculation import TaxLine
 from invoicing.tax.category import TaxCategory
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
@@ -35,8 +39,8 @@ from invoicing.tax.rates import TaxRates
 from invoicing.tax.table import TaxTable
 
 __all__ = [
-    "DEFAULT_TAX_TABLE", "Address", "Bundle", "Catalog", "Coupon", "CouponError", "CreditLimitError", "CreditNote", "CreditNoteError", "Customer", "CustomerRegistry", "CustomerTier",
-    "DuplicateProductError", "Invoice", "InvoiceTotals", "InvoicingError", "LineItem", "Order", "OrderError", "OrderStatus", "PriceList",
-    "Product", "Shipment", "TaxCategory", "TaxLine", "TaxRates", "TaxTable", "UnknownJurisdictionError",
+    "DEFAULT_TAX_TABLE", "Address", "BillingPeriod", "Bundle", "Catalog", "Coupon", "CouponError", "CreditLimitError", "CreditNote", "CreditNoteError", "Customer", "CustomerRegistry", "CustomerTier",
+    "DuplicateProductError", "Invoice", "InvoiceTotals", "InvoicingError", "LineItem", "Order", "OrderError", "OrderStatus", "Plan", "PlanChange", "PriceList",
+    "Product", "Shipment", "Subscription", "SubscriptionError", "SubscriptionStatus", "TaxCategory", "TaxLine", "TaxRates", "TaxTable", "UnknownJurisdictionError",
     "UnknownProductError", "credit_invoice", "render_credit_note", "render_invoice",
 ]
