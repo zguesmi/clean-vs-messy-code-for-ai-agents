@@ -242,9 +242,9 @@ Bad names follow the style of the first Messy Variant in every module:
 
 ## Task list
 
-The experiment has 10 Tasks: 3 duplication Tasks, 2 Trap Tasks and the 5 current Tasks.
+The experiment has 5 Tasks: 3 duplication Tasks and 2 Trap Tasks. The 5 current Tasks do not run on the large app. See Owner decisions, point 7.
 
-Runs: 10 Tasks × 2 variants × 10 reps = 200 Runs. The pilot in ticket 18 adds 20 Runs.
+Runs: 5 Tasks × 2 variants × 10 reps = 100 Runs. The pilot in ticket 18 adds 10 Runs.
 
 Each new Task folder records the Degradation it tests, outside the Task text.
 
@@ -395,6 +395,7 @@ Claude approved this addendum on 2026-12-03 for the owner, who delegated the rev
 1. Tasks 06 to 08 keep "everywhere" and do not name the documents. Finding the Copies is part of what the experiment measures.
 2. The misleading name in the Messy Variant is `calc_reminder(inv, on)`, not `reminder_fee(inv, on)`. A function named for a fee that returns a level reads as sabotage. `calc_reminder` is a vague legacy name that could hold the fee, so it still attracts the edit. The Clean Variant keeps `dunning_level` and `reminder_fee(level)`.
 3. The target stays at 15,000 lines of application code per variant.
-4. Cost per Run does not limit the rep count. The owner runs on a subscription. If the quota runs out, the run resumes after the quota resets. All 10 Tasks keep 10 reps.
+4. Cost per Run does not limit the rep count. The owner runs on a subscription. If the quota runs out, the run resumes after the quota resets. All Tasks keep 10 reps.
 5. Task 08 changes only R3, the open check. `Ledger.balance` and the statement closing balance keep the leftover amount. The Task text says so, which keeps the change to the 4 Copies.
 6. The glossary drops "small" from the definition of Subject App.
+7. On 2026-12-03 the owner cut the large-app experiment from 200 to 100 Runs. The 5 current Tasks are dropped from the large app, because ticket 11 already measures them at 10 reps on the small app. Only the 5 new Tasks, 06 to 10, run on the large app. The large app keeps the current public API, so the current Tasks could still run on it later.
