@@ -10,7 +10,7 @@ State on 2026-12-03, for the next session. The tickets are in `issues/`. This fi
 | 10 Report for the new metrics | resolved |
 | 11 Ten reps on the small app | resolved. 100 Runs, all passed. Messy cost 19% more per Run. See `results/findings.md`. |
 | 12 Large Subject App design | resolved. Claude approved it for the owner. See the Owner decisions in `spec.md`. |
-| 13 Large Clean Variant | in progress. See the ticket comments for how far it got. |
+| 13 Large Clean Variant | in progress, about 20% of the line target. See the ticket comments. |
 | 14 Large Messy Variant | open, blocked by 13 |
 | 15 Duplication Task tracer | open, blocked by 14 |
 | 16 Trap Tasks | open, blocked by 15 |
