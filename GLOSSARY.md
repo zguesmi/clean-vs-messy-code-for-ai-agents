@@ -20,6 +20,22 @@ _Avoid_: Dirty version, legacy version, bad code
 A deliberate code-quality flaw injected into the Messy Variant: bad names, god functions, duplication, dead code, or flat structure.
 _Avoid_: Sin, smell, bug
 
+**Duplicated Rule**:
+One business rule that the Messy Variant holds in 3 to 4 Copies and the Clean Variant holds in one shared function.
+_Avoid_: Clone group, duplicate code, repeated logic
+
+**Copy**:
+One place in the Messy Variant that holds a Duplicated Rule. Each Copy sits behind its own Entry Point.
+_Avoid_: Clone, duplicate, instance
+
+**Entry Point**:
+The public function, method or property that a Hidden Test calls to reach one Copy.
+_Avoid_: Endpoint, hook, seam
+
+**Trap**:
+A dead function that looks live, or a function with a misleading name, placed in the Messy Variant where an agent would edit for a Task.
+_Avoid_: Decoy, honeypot, red herring
+
 **Behavioral Equivalence**:
 The property that both variants pass the same test suite, so only code quality differs between them.
 _Avoid_: Parity, same functionality

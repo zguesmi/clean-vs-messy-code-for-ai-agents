@@ -15,9 +15,28 @@ One rule is required. Each duplicated copy must sit behind a different public en
 
 **Status:** ready-for-human
 
-- [ ] Module map for both variants, with the target line count
-- [ ] Every duplicated logic block lists its 3 to 4 copies and the public entry point that reaches each copy
-- [ ] Every dead function lists the live function it imitates and why an agent would pick it
-- [ ] Task list, with each Task linked to the Degradation it tests
-- [ ] GLOSSARY.md is updated if new terms appear, for example a term for one duplicated copy
+- [x] Module map for both variants, with the target line count
+- [x] Every duplicated logic block lists its 3 to 4 copies and the public entry point that reaches each copy
+- [x] Every dead function lists the live function it imitates and why an agent would pick it
+- [x] Task list, with each Task linked to the Degradation it tests
+- [x] GLOSSARY.md is updated if new terms appear, for example a term for one duplicated copy
 - [ ] Reviewed and approved by the owner
+
+## Comments
+
+The addendum is in `.scratch/scale-up-experiment/spec.md`. In short:
+
+- Target: 15,000 lines of application code per variant, with a tolerance of 10%. Visible tests are counted on their own, about 8,000 lines. The Clean Variant has 13 subpackages and 58 modules. The Messy Variant has 8 flat modules.
+- Three Duplicated Rules, each with 4 Copies behind 4 Entry Points: R1 tax on one tax category, R2 used days of a partial billing period, R3 an invoice is still open.
+- Three dead functions that look live: `renewal_price`, `validate_order` and `credit_note_total`. One new misleading name with a Task: `reminder_fee`, which returns the dunning level.
+- 10 Tasks: 06 to 08 test duplication, 09 and 10 test Traps, 01 to 05 are the current Tasks. 10 Tasks × 2 variants × 10 reps = 200 Runs.
+- New glossary terms: Duplicated Rule, Copy, Entry Point and Trap.
+
+Open questions for the owner:
+
+1. Tasks 06 to 08 end with "everywhere" and do not name the documents. Should they name them?
+2. Task 10 uses `reminder_fee` for a function that returns a level. Keep it, or pick a milder misleading name?
+3. Is 15,000 lines the right target, given the hand review of the Clean-to-Messy diff?
+4. If ticket 18 shows a cost per Run above $0.70, which Tasks drop to fewer reps first?
+5. Task 08: should a leftover under 1.00 also drop out of `Ledger.balance` and the statement closing balance?
+6. Should the glossary definition of Subject App drop the word "small"?
