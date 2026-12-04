@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from invoicing.core.dates import ReportPeriod
 from invoicing.core.errors import PaymentError
 from invoicing.core.money import sum_amounts
 from invoicing.credit_notes.credit_note import CreditNote
@@ -104,6 +105,22 @@ class Ledger:
             and (on is None or invoice.issue_date <= on)
         ]
         return tuple(sorted(found, key=lambda invoice: invoice.issue_date))
+
+    def invoices_between(self, period: ReportPeriod) -> tuple[Invoice, ...]:
+        """Return the invoices issued in a period, ends included, oldest first."""
+        return tuple(invoice for invoice in self.invoices() if period.contains(invoice.issue_date))
+
+    def credit_notes_between(self, period: ReportPeriod) -> tuple[CreditNote, ...]:
+        """Return the credit notes issued in a period, ends included, in the order recorded."""
+        return tuple(note for note in self._credit_notes.values() if period.contains(note.issue_date))
+
+    def knows_customer(self, customer_id: str) -> bool:
+        """Return True if the ledger holds an invoice, credit note or payment of the customer."""
+        return (
+            customer_id in self.customer_ids()
+            or bool(self.credit_notes(customer_id))
+            or bool(self.payments(customer_id))
+        )
 
     def credit_notes(self, customer_id: str | None = None) -> tuple[CreditNote, ...]:
         """Return recorded credit notes in the order recorded. None means all customers."""

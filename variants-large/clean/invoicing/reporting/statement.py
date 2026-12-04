@@ -1,0 +1,99 @@
+"""The customer statement: what happened on one customer's account in a period."""
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from invoicing.core.dates import ReportPeriod
+from invoicing.core.errors import PaymentError
+from invoicing.payments.balances import is_open
+from invoicing.payments.ledger import Ledger
+
+INVOICE = "invoice"
+CREDIT_NOTE = "credit note"
+PAYMENT = "payment"
+
+# Entries of one day are listed in this order.
+_KIND_ORDER = {INVOICE: 0, CREDIT_NOTE: 1, PAYMENT: 2}
+
+
+@dataclass(frozen=True)
+class StatementEntry:
+    """One document on the account. amount is positive for an invoice and negative for money back."""
+
+    day: date
+    kind: str
+    reference: str
+    amount: Decimal
+    balance: Decimal
+
+
+@dataclass(frozen=True)
+class OpenItem:
+    """An invoice that still has money to pay at the end of the statement."""
+
+    invoice_number: str
+    due_date: date
+    open_amount: Decimal
+
+
+@dataclass(frozen=True)
+class Statement:
+    """The account of one customer from start to end, both days included.
+
+    closing_balance is the opening balance plus every entry. Small amounts
+    that are left on invoices count in full.
+    """
+
+    customer_id: str
+    start: date
+    end: date
+    opening_balance: Decimal
+    entries: tuple[StatementEntry, ...]
+    closing_balance: Decimal
+    open_items: tuple[OpenItem, ...]
+
+
+def customer_statement(ledger: Ledger, customer_id: str, start: date, end: date) -> Statement:
+    """Return the statement of a customer for a period.
+
+    Raises:
+        PaymentError: If the ledger holds nothing of the customer.
+        ValueError: If end is before start.
+    """
+    period = ReportPeriod(start, end)
+    if not ledger.knows_customer(customer_id):
+        raise PaymentError(f"ledger has nothing of customer {customer_id}")
+    opening = ledger.balance(customer_id, period.day_before)
+    entries = _entries(ledger, customer_id, period, opening)
+    return Statement(
+        customer_id,
+        period.start,
+        period.end,
+        opening,
+        entries,
+        ledger.balance(customer_id, period.end),
+        _open_items(ledger, customer_id, period.end),
+    )
+
+
+def _entries(ledger: Ledger, customer_id: str, period: ReportPeriod, opening: Decimal) -> tuple[StatementEntry, ...]:
+    raw = [(i.issue_date, INVOICE, i.number, i.total) for i in ledger.invoices(customer_id)]
+    raw += [(n.issue_date, CREDIT_NOTE, n.number, -n.total) for n in ledger.credit_notes(customer_id)]
+    raw += [(p.received_on, PAYMENT, p.reference, -p.amount) for p in ledger.payments(customer_id)]
+    in_period = sorted((item for item in raw if period.contains(item[0])), key=lambda item: (item[0], _KIND_ORDER[item[1]]))
+    entries = []
+    balance = opening
+    for day, kind, reference, amount in in_period:
+        balance += amount
+        entries.append(StatementEntry(day, kind, reference, amount, balance))
+    return tuple(entries)
+
+
+def _open_items(ledger: Ledger, customer_id: str, on: date) -> tuple[OpenItem, ...]:
+    items = []
+    for invoice in ledger.invoices(customer_id, on):
+        amount = ledger.open_amount(invoice.number, on)
+        if is_open(amount):
+            items.append(OpenItem(invoice.number, invoice.due_date, amount))
+    return tuple(items)

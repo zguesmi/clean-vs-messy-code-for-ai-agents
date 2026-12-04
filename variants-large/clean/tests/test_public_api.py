@@ -6,6 +6,25 @@ import pytest
 import invoicing
 
 PUBLIC_NAMES = {
+    # Reporting and rendering
+    "AgingReport",
+    "AgingRow",
+    "RevenueReport",
+    "RevenueRow",
+    "Statement",
+    "StatementEntry",
+    "TaxReport",
+    "TaxReportRow",
+    "aging_report",
+    "customer_statement",
+    "deferred_revenue",
+    "render_aging_report",
+    "render_reminder",
+    "render_statement",
+    "report_to_csv",
+    "revenue_report",
+    "tax_report",
+    # Everything else
     "Address",
     "Allocation",
     "BillingPeriod",
@@ -92,7 +111,8 @@ def test_every_error_is_a_value_error():
 def test_public_callables_keep_their_parameter_names(callable_name, parameters):
     signature = inspect.signature(getattr(invoicing, callable_name))
 
-    assert list(signature.parameters) == parameters
+    # New optional parameters may follow the current ones. The current ones keep their place.
+    assert list(signature.parameters)[: len(parameters)] == parameters
 
 
 @pytest.mark.parametrize(

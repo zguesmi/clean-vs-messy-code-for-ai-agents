@@ -1,6 +1,7 @@
 """Text layout shared by every document: column widths, shortening and totals rows."""
 
 from collections.abc import Iterable
+from datetime import date
 from decimal import Decimal
 
 from invoicing.core.money import format_amount
@@ -73,3 +74,35 @@ def shorten(text: str, width: int) -> str:
     if len(text) <= width:
         return text
     return text[: width - len(ELLIPSIS)] + ELLIPSIS
+
+
+DAY_WIDTH = 11
+KIND_WIDTH = 13
+REFERENCE_WIDTH = 14
+REPORT_NAME_WIDTH = 16
+REPORT_AMOUNT_WIDTH = 11
+
+
+def entry_row(day: date, kind: str, reference: str, amount: Decimal, balance: Decimal) -> str:
+    """Return one account entry: day, kind, reference, amount and running balance."""
+    return (
+        f"{day.isoformat():<{DAY_WIDTH}}{kind:<{KIND_WIDTH}}{shorten(reference, REFERENCE_WIDTH - 1):<{REFERENCE_WIDTH}}"
+        f"{format_amount(amount):>{AMOUNT_WIDTH}}{format_amount(balance):>{AMOUNT_WIDTH}}"
+    )
+
+
+def open_item_row(invoice_number: str, due: date, amount: Decimal) -> str:
+    """Return one open invoice: number, due date and the amount still to pay."""
+    return f"{shorten(invoice_number, DESCRIPTION_WIDTH - 1):<{DESCRIPTION_WIDTH}}{'due ' + due.isoformat():<16}{format_amount(amount):>{AMOUNT_WIDTH}}"
+
+
+def report_row(name: str, amounts: Iterable[Decimal]) -> str:
+    """Return a report row: a name on the left and amounts in narrow columns."""
+    cells = "".join(f"{format_amount(amount):>{REPORT_AMOUNT_WIDTH}}" for amount in amounts)
+    return f"{shorten(name, REPORT_NAME_WIDTH - 1):<{REPORT_NAME_WIDTH}}{cells}"
+
+
+def report_header(name_label: str, labels: Iterable[str]) -> str:
+    """Return the header row that goes with report_row."""
+    cells = "".join(f"{label:>{REPORT_AMOUNT_WIDTH}}" for label in labels)
+    return f"{name_label:<{REPORT_NAME_WIDTH}}{cells}"
