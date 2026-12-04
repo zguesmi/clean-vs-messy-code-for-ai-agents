@@ -68,7 +68,7 @@ def reminders_due(ledger: Ledger, on: date, *, skip_sent: bool = False) -> tuple
     """Return a reminder for every invoice that is overdue and still open on a day.
 
     Invoices come oldest first. The open amount is as the books stood on that
-    day. Disputed invoices get no reminder. With skip_sent, an invoice gets a
+    day. Disputed invoices and invoices with a payment plan that is not behind get no reminder. With skip_sent, an invoice gets a
     reminder only when its level is above the highest level sent before.
     """
     reminders = []
@@ -77,7 +77,7 @@ def reminders_due(ledger: Ledger, on: date, *, skip_sent: bool = False) -> tuple
         level = dunning_level(invoice, on)
         if skip_sent and level <= ledger.last_reminder_level(invoice.number):
             continue
-        if level and is_open(amount) and not ledger.is_disputed(invoice.number):
+        if level and is_open(amount) and not ledger.is_disputed(invoice.number) and not ledger.has_plan_in_good_standing(invoice.number, on):
             reminders.append(
                 Reminder(
                     invoice.number,

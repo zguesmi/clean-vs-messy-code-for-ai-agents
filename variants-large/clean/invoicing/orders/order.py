@@ -1,6 +1,7 @@
 """The order: what a customer wants to buy, and how it is shipped."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
@@ -310,6 +311,29 @@ class Order:
         """
         return conversion.invoice_shipped(self, self._require_fulfillment(), on)
 
+    def billing_progress(self) -> conversion.BillingProgress:
+        """Return how much of the order is invoiced, shipped but not invoiced, waiting to ship, and cancelled.
+
+        The values are line prices before discounts and tax. A draft order has
+        shipped nothing, so everything is on backorder.
+        """
+        if self._fulfillment is None:
+            ordered = sum((line.total for line in self.line_items), Decimal("0.00"))
+            return conversion.BillingProgress(ordered, ZERO, ordered, ZERO, ZERO)
+        return conversion.billing_progress(self, self._fulfillment)
+
+    def delivery_performance(self, lead_business_days: int) -> "DeliveryPerformance":
+        """Compare the shipments with the promised day: the order date plus a number of business days.
+
+        Goods on backorder count as late once the promised day is over, which
+        callers decide with the day they ask on.
+        """
+        promised = self.promised_date(lead_business_days)
+        shipped = self.shipments
+        late = [shipment for shipment in shipped if shipment.shipped_on > promised]
+        delays = [(shipment.shipped_on - promised).days for shipment in late]
+        return DeliveryPerformance(promised, len(shipped) - len(late), len(late), max(delays, default=0))
+
     @property
     def history(self) -> tuple[StatusChange, ...]:
         """Every status the order has been in, with the day it entered it, in order. The first entry is the draft."""
@@ -411,6 +435,20 @@ class Order:
     def _change_status(self, status: OrderStatus, on: date | None) -> None:
         self._status = status
         self._history.append(StatusChange(status, on or self._order_date))
+
+
+@dataclass(frozen=True)
+class DeliveryPerformance:
+    """How the shipments of an order compare with the promised day."""
+
+    promised: date
+    on_time: int
+    late: int
+    max_delay_days: int
+
+    @property
+    def all_on_time(self) -> bool:
+        return self.late == 0
 
 
 def _is_bundle(catalog: Catalog, sku: str) -> bool:

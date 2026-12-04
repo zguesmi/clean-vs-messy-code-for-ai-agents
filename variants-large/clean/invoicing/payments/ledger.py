@@ -10,7 +10,16 @@ from invoicing.core.money import ZERO, sum_amounts
 from invoicing.core.numbering import next_number_after
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.invoices.invoice import Invoice, InvoiceStatus
-from invoicing.payments.allocation import Allocation, AllocationStrategy, Candidate, allocate_payment, allocate_with_target
+from invoicing.payments.allocation import (
+    Allocation,
+    AllocationStrategy,
+    Candidate,
+    PlannedPayment,
+    allocate_with_target,
+    apply_to_plan,
+    build_payment_plan,
+    plan_status,
+)
 from invoicing.payments.balances import is_open, open_amount, payment_status
 from invoicing.payments.payment import Payment, Refund
 
@@ -68,6 +77,7 @@ class Ledger:
         self._disputes: dict[str, str] = {}
         self._reminders: dict[str, list[tuple[int, date]]] = {}
         self._events: list[LedgerEvent] = []
+        self._plans: dict[str, tuple[PlannedPayment, ...]] = {}
 
     def record_invoice(self, invoice: Invoice) -> None:
         """Record an invoice. It needs a customer and a number that the ledger has not seen."""
@@ -163,6 +173,44 @@ class Ledger:
         self._write_offs.append(write_off)
         self._log(on, "write-off", invoice_number, self.invoice(invoice_number).customer.customer_id, amount)
         return write_off
+
+    def agree_payment_plan(self, invoice_number: str, count: int, first_due: date, on: date) -> tuple[PlannedPayment, ...]:
+        """Agree with a customer to pay what is open on an invoice in monthly payments.
+
+        The plan splits the open amount of the day into count payments, the
+        first due on first_due. Money that reaches the invoice later settles
+        the payments in order. Reminders skip an invoice with a plan that is
+        not behind.
+
+        Raises:
+            PaymentError: If the invoice has nothing open or already has a plan.
+        """
+        amount = self.open_amount(invoice_number, on)
+        if not is_open(amount):
+            raise PaymentError(f"invoice {invoice_number} has nothing open to put on a plan")
+        if invoice_number in self._plans:
+            raise PaymentError(f"invoice {invoice_number} has a payment plan already")
+        plan = build_payment_plan(amount, count, first_due)
+        self._plans[invoice_number] = plan
+        self._log(on, "payment plan", invoice_number, self.invoice(invoice_number).customer.customer_id, amount)
+        return plan
+
+    def payment_plan(self, invoice_number: str, on: date | None = None) -> tuple[PlannedPayment, ...]:
+        """Return the payment plan of an invoice with what is paid towards it, or an empty tuple without a plan.
+
+        What counts as paid is the money that reached the invoice after the plan was agreed, as the books stood on the day.
+        """
+        plan = self._plans.get(invoice_number)
+        if plan is None:
+            return ()
+        agreed_open = sum_amounts(item.amount for item in plan)
+        paid_so_far = agreed_open - self.open_amount(invoice_number, on)
+        return apply_to_plan(plan, max(paid_so_far, ZERO))
+
+    def has_plan_in_good_standing(self, invoice_number: str, on: date) -> bool:
+        """Return True if the invoice has a payment plan with no payment behind on a day."""
+        plan = self.payment_plan(invoice_number, on)
+        return bool(plan) and plan_status(plan, on) != "behind"
 
     def dispute(self, invoice_number: str, on: date, reason: str) -> None:
         """Mark an invoice as disputed by the customer. Disputed invoices get no reminders.

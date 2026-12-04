@@ -1,9 +1,12 @@
 """Conversion of shipped order lines into invoices."""
 
+from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from invoicing.core.errors import OrderError
+from invoicing.core.money import ZERO, sum_amounts
 from invoicing.core.numbering import format_number
 from invoicing.documents.line_item import LineItem
 from invoicing.invoices.invoice import Invoice
@@ -81,3 +84,56 @@ def _shipping_line(order: "Order", invoice: Invoice, lines: list[LineItem]) -> L
     if not charge:
         return None
     return LineItem("Shipping", charge, 1, TaxCategory.STANDARD, SHIPPING_SKU)
+
+
+@dataclass(frozen=True)
+class BillingProgress:
+    """How far an order is billed, by the price of its lines before discounts and tax.
+
+    ordered is everything ordered. cancelled is the part of it that was cancelled
+    with the backorder. The rest is shipped or waiting to ship, and what has
+    shipped is invoiced or not yet invoiced.
+    """
+
+    ordered: Decimal
+    cancelled: Decimal
+    backordered: Decimal
+    shipped_not_invoiced: Decimal
+    invoiced: Decimal
+
+    @property
+    def to_bill(self) -> Decimal:
+        """What will still be billed if the backorder ships: everything not invoiced and not cancelled."""
+        return self.shipped_not_invoiced + self.backordered
+
+
+def billing_progress(order: "Order", fulfillment: Fulfillment) -> BillingProgress:
+    """Work out how much of an order is cancelled, waiting to ship, shipped but not invoiced, and invoiced."""
+    ordered_units = _units_by_sku(order)
+    invoiced_units = {sku: fulfillment.invoiced_quantity(sku) for sku in ordered_units}
+    return BillingProgress(
+        ordered=_value(order, ordered_units),
+        cancelled=_value(order, fulfillment.cancelled),
+        backordered=_value(order, fulfillment.backorder),
+        shipped_not_invoiced=_value(order, fulfillment.uninvoiced),
+        invoiced=_value(order, invoiced_units),
+    )
+
+
+def _units_by_sku(order: "Order") -> dict[str, int]:
+    units: dict[str, int] = {}
+    for line in order.line_items:
+        units[line.sku] = units.get(line.sku, 0) + line.quantity
+    return units
+
+
+def _value(order: "Order", units: dict[str, int]) -> Decimal:
+    """Return the line price of some units, taking them from the earliest lines of each SKU first."""
+    remaining = dict(units)
+    values = []
+    for line in order.line_items:
+        quantity = min(line.quantity, remaining.get(line.sku, 0))
+        if quantity:
+            remaining[line.sku] -= quantity
+            values.append(line.with_quantity(quantity).total)
+    return sum_amounts(values) if values else ZERO

@@ -78,6 +78,8 @@ class Subscription:
         self._scheduled_end: date | None = None
         self._setup_fee_billed = False
         self._ended_on: date | None = None
+        self._paused_on: date | None = None
+        self._resume_on: date | None = None
         self._credit_numbers = NumberSequence(f"CN-{self.reference}-", width=2)
 
     @property
@@ -104,6 +106,11 @@ class Subscription:
     def renewal_count(self) -> int:
         """How many times the subscription has been renewed."""
         return self._renewal_count
+
+    @property
+    def is_active(self) -> bool:
+        """True while the subscription bills: it is not paused and not cancelled."""
+        return self._status is SubscriptionStatus.ACTIVE
 
     @property
     def seats(self) -> int:
@@ -303,11 +310,53 @@ class Subscription:
         self._ended_on = on
         return credit_note
 
-    def pause(self, on: date) -> CreditNote:
-        """Pause billing and return a credit note for the unused days of the period."""
+    def pause(self, on: date, resume_on: date | None = None) -> CreditNote:
+        """Pause billing and return a credit note for the unused days of the period.
+
+        With resume_on, the subscription starts again by itself on that day
+        when apply_scheduled_resume is called on or after it.
+
+        Raise SubscriptionError if resume_on is not after the pause.
+        """
+        if resume_on is not None and resume_on <= on:
+            raise SubscriptionError("a pause must end after it starts")
         credit_note = changes.credit_unused_days(self, on, "Subscription paused")
         self._status = SubscriptionStatus.PAUSED
+        self._paused_on = on
+        self._resume_on = resume_on
         return credit_note
+
+    def suspend(self, on: date) -> None:
+        """Stop billing because the customer did not pay. Nothing is credited.
+
+        A suspended subscription is paused. resume() starts it again.
+
+        Raise SubscriptionError unless the subscription is active.
+        """
+        self.require_active("be suspended")
+        self._status = SubscriptionStatus.PAUSED
+        self._paused_on = on
+        self._resume_on = None
+
+    @property
+    def paused_on(self) -> date | None:
+        """The day the subscription was paused or suspended, or None while it is not paused."""
+        return self._paused_on if self._status is SubscriptionStatus.PAUSED else None
+
+    @property
+    def resume_on(self) -> date | None:
+        """The day a paused subscription starts again by itself, or None."""
+        return self._resume_on if self._status is SubscriptionStatus.PAUSED else None
+
+    def apply_scheduled_resume(self, today: date) -> bool:
+        """Start a paused subscription again if its resume day has come. Return True if it did.
+
+        The new billing period starts on the resume day, not on today.
+        """
+        if self._status is SubscriptionStatus.PAUSED and self._resume_on is not None and self._resume_on <= today:
+            self.resume(self._resume_on)
+            return True
+        return False
 
     def resume(self, on: date) -> None:
         """Start billing again. A new billing period starts on the given day."""

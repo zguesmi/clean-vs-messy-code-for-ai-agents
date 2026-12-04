@@ -1,5 +1,6 @@
 """Renewals: what a subscription charges for its next period."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -11,10 +12,11 @@ from invoicing.core.numbering import format_number
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.invoices.invoice import Invoice
+from invoicing.payments.balances import is_open
 from invoicing.subscriptions.periods import label
 
 if TYPE_CHECKING:
-    from invoicing.discounts.coupons import Coupon
+    from invoicing.payments.ledger import Ledger
     from invoicing.subscriptions.subscription import Subscription
 
 NUMBER_WIDTH = 3
@@ -136,3 +138,41 @@ def renewal_schedule(subscription: "Subscription", on: date, count: int) -> tupl
         schedule.append(ScheduledRenewal(start, end, totals))
         day = next_period_start(subscription.anchor, subscription.plan.period, day)
     return tuple(schedule)
+
+
+def renewal_invoices(ledger: "Ledger", subscription: "Subscription") -> tuple[Invoice, ...]:
+    """Return the renewal invoices of a subscription that the ledger holds, oldest first.
+
+    They are found by their number, which starts with the reference of the subscription.
+    """
+    prefix = f"{subscription.reference}-R"
+    return tuple(invoice for invoice in ledger.invoices(subscription.customer.customer_id) if invoice.number.startswith(prefix))
+
+
+def overdue_renewals(
+    ledger: "Ledger", subscriptions: "Iterable[Subscription]", on: date, grace_days: int = 7
+) -> tuple[tuple["Subscription", Invoice], ...]:
+    """Return the active subscriptions with a renewal invoice that is open and more than grace_days past its due date.
+
+    Each pair is the subscription and its oldest such invoice.
+    """
+    overdue = []
+    for subscription in subscriptions:
+        if not subscription.is_active:
+            continue
+        for invoice in renewal_invoices(ledger, subscription):
+            if is_open(ledger.open_amount(invoice.number, on)) and (on - invoice.due_date).days > grace_days:
+                overdue.append((subscription, invoice))
+                break
+    return tuple(overdue)
+
+
+def suspend_overdue(
+    ledger: "Ledger", subscriptions: "Iterable[Subscription]", on: date, grace_days: int = 7
+) -> tuple["Subscription", ...]:
+    """Suspend every subscription that overdue_renewals finds, and return them."""
+    suspended = []
+    for subscription, _ in overdue_renewals(ledger, subscriptions, on, grace_days):
+        subscription.suspend(on)
+        suspended.append(subscription)
+    return tuple(suspended)

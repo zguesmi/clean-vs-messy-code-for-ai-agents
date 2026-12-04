@@ -6,6 +6,9 @@ from datetime import date
 from decimal import Decimal
 from enum import Enum
 
+from invoicing.core.dates import add_months
+from invoicing.core.money import ZERO, split_amount
+
 
 @dataclass(frozen=True)
 class Allocation:
@@ -85,3 +88,67 @@ def allocate_with_target(
     ordered = order_candidates(candidates, strategy)
     ordered.sort(key=lambda candidate: candidate.invoice_number != target)
     return allocate_payment(amount, [(candidate.invoice_number, candidate.open_amount) for candidate in ordered])
+
+
+@dataclass(frozen=True)
+class PlannedPayment:
+    """One payment that a payment plan expects, and what has been paid towards it."""
+
+    number: int
+    due_date: date
+    amount: Decimal
+    paid: Decimal
+
+    @property
+    def outstanding(self) -> Decimal:
+        return self.amount - self.paid
+
+    @property
+    def is_settled(self) -> bool:
+        return self.paid >= self.amount
+
+
+def build_payment_plan(total: Decimal, count: int, first_due: date, months_between_payments: int = 1) -> tuple[PlannedPayment, ...]:
+    """Split an amount into a plan of equal payments, a fixed number of months apart.
+
+    Leftover cents go to the first payments, so the payments add up to the amount.
+
+    Raises:
+        ValueError: If count or the months between payments is below one, or total is negative.
+    """
+    if months_between_payments < 1:
+        raise ValueError("months_between_payments must be at least 1")
+    amounts = split_amount(total, count)
+    return tuple(
+        PlannedPayment(number, add_months(first_due, (number - 1) * months_between_payments), amount, ZERO)
+        for number, amount in enumerate(amounts, start=1)
+    )
+
+
+def apply_to_plan(plan: Sequence[PlannedPayment], received: Decimal) -> tuple[PlannedPayment, ...]:
+    """Spread received money over a plan, earliest payment first, and return the plan with what is paid.
+
+    Money above the total of the plan is not applied. Payments that were paid before keep what they have.
+    """
+    remaining = received
+    updated = []
+    for item in plan:
+        portion = min(max(remaining, ZERO), item.amount - item.paid)
+        updated.append(PlannedPayment(item.number, item.due_date, item.amount, item.paid + portion))
+        remaining -= portion
+    return tuple(updated)
+
+
+def overdue_payments(plan: Sequence[PlannedPayment], on: date) -> tuple[PlannedPayment, ...]:
+    """Return the payments of a plan that are past their due date on a day and not settled."""
+    return tuple(item for item in plan if item.due_date < on and not item.is_settled)
+
+
+def plan_status(plan: Sequence[PlannedPayment], on: date) -> str:
+    """Return "complete", "on track" or "behind" for a plan on a day.
+
+    A plan is complete when every payment is settled and behind when a due payment is missing.
+    """
+    if all(item.is_settled for item in plan):
+        return "complete"
+    return "behind" if overdue_payments(plan, on) else "on track"
