@@ -11,6 +11,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 
 
+
+
 CENT = Decimal("0.01")
 
 
@@ -679,10 +681,3 @@ class YearlySequence:
         """Return the years that have handed out numbers, earliest first."""
         return tuple(sorted(self._years))
 
-
-def is_open(amount: Decimal) -> bool:
-    """Return True if an invoice with this open amount still has money to pay.
-
-    An invoice is open while its open amount is above zero.
-    """
-    return amount > 0

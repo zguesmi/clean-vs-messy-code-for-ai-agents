@@ -10,7 +10,6 @@ from invoicing.utils import (
     days_between,
     fmt,
     HUNDRED,
-    is_open,
     next_number_after,
     parse_amount,
     ReportPeriod,
@@ -275,7 +274,7 @@ def payment_status(invoice_total: Decimal, amount_open: Decimal) -> str:
 
     An invoice that has no money to pay is paid, also when its total is zero.
     """
-    if not is_open(amount_open):
+    if amount_open <= 0:
         return "paid"
     if amount_open < invoice_total:
         return "partly paid"
@@ -357,7 +356,7 @@ def is_overdue(due: date, on: date, amount: Decimal) -> bool:
     An invoice that has no money to pay is never overdue, however late it
     was paid. The due date itself is not overdue.
     """
-    return is_open(amount) and on > due
+    return amount > 0 and on > due
 
 
 def payment_delay_days(due: date, paid_on: date) -> int:
@@ -595,7 +594,7 @@ def _allocate_pro_rata(amount: Decimal, ordered: Sequence[Candidate], target: st
     first = [candidate for candidate in ordered if candidate.invoice_number == target]
     allocations = list(allocate_payment(amount, [(candidate.invoice_number, candidate.open_amount) for candidate in first]))
     remaining = amount - sum((allocation.amount for allocation in allocations), ZERO)
-    others = [candidate for candidate in ordered if candidate.invoice_number != target and is_open(candidate.open_amount)]
+    others = [candidate for candidate in ordered if candidate.invoice_number != target and candidate.open_amount > 0]
     total_open = sum((candidate.open_amount for candidate in others), ZERO)
     if remaining > 0 and total_open > 0:
         spread = min(remaining, total_open)
@@ -775,7 +774,7 @@ class Ledger:
                 amount = self.open_amount(invoice.number, on)
                 if room is not None:
                     amount = min(amount, room)
-                if not is_open(amount):
+                if amount <= 0:
                     break
                 payment = Payment(
                     mandate.customer_id,
@@ -866,7 +865,7 @@ class Ledger:
         if not reason.strip():
             raise PaymentError("a write-off needs a reason")
         amount = self.open_amount(invoice_number, on)
-        if not is_open(amount):
+        if amount <= 0:
             raise PaymentError(f"invoice {invoice_number} has nothing open to write off")
         self._applied.append(_Applied(invoice_number, amount, on))
         write_off = WriteOff(invoice_number, amount, on, reason.strip())
@@ -886,7 +885,7 @@ class Ledger:
             PaymentError: If the invoice has nothing open or already has a plan.
         """
         amount = self.open_amount(invoice_number, on)
-        if not is_open(amount):
+        if amount <= 0:
             raise PaymentError(f"invoice {invoice_number} has nothing open to put on a plan")
         if invoice_number in self._plans:
             raise PaymentError(f"invoice {invoice_number} has a payment plan already")
@@ -1051,7 +1050,7 @@ class Ledger:
             on: Look at the books as they stood on this day. None means now.
         """
         return tuple(
-            invoice for invoice in self.invoices(customer_id, on) if is_open(self.open_amount(invoice.number, on))
+            invoice for invoice in self.invoices(customer_id, on) if self.open_amount(invoice.number, on) > 0
         )
 
     def receivables(self, on: date | None = None) -> Decimal:
@@ -1077,7 +1076,7 @@ class Ledger:
 
     def paid_on(self, invoice_number: str) -> date | None:
         """Return the day the last money reached an invoice, or None while it still has money to pay."""
-        if is_open(self.open_amount(invoice_number)):
+        if self.open_amount(invoice_number) > 0:
             return None
         days = [item.on for item in self._applied if item.invoice_number == invoice_number]
         return max(days) if days else self.invoice(invoice_number).issue_date
@@ -1230,7 +1229,7 @@ def reminders_due(ledger: Ledger, on: date, *, skip_sent: bool = False) -> tuple
         level = dunning_level(invoice, on)
         if skip_sent and level <= ledger.last_reminder_level(invoice.number):
             continue
-        if level and is_open(amount) and not ledger.is_disputed(invoice.number) and not ledger.has_plan_in_good_standing(invoice.number, on):
+        if level and amount > 0 and not ledger.is_disputed(invoice.number) and not ledger.has_plan_in_good_standing(invoice.number, on):
             reminders.append(
                 Reminder(
                     invoice.number,

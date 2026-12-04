@@ -11,7 +11,6 @@ from invoicing.utils import (
     fmt,
     format_number,
     HUNDRED,
-    is_open,
     months_between,
     NumberSequence,
     previous_day,
@@ -337,13 +336,6 @@ def periods_of_year(anchor: date, period: BillingPeriod, year: int) -> tuple[tup
     return periods_between(anchor, period, max(date(year, 1, 1), anchor), date(year, 12, 31))
 
 
-def days_used(period_start: date, on: date) -> int:
-    """Return the days of a billing period that are used up on a day.
-
-    The used days run from the start of the period up to the day of the
-    change, without that day.
-    """
-    return days_between(period_start, on)
 
 
 def period_days(period_start: date, period_end: date) -> int:
@@ -351,40 +343,18 @@ def period_days(period_start: date, period_end: date) -> int:
     return days_between(period_start, period_end) + 1
 
 
-def unused_days(period_start: date, period_end: date, on: date) -> int:
-    """Return the days of a billing period that are not used up on a day: the days of the period less the used days."""
-    return period_days(period_start, period_end) - days_used(period_start, on)
 
 
-def unused_amount(price: Decimal, period_start: date, period_end: date, on: date) -> Decimal:
-    """Return the part of a period price that covers the unused days, rounded to cents.
-
-    The amount is the price times the unused days over the days of the period.
-
-    Args:
-        price: The price of the whole period.
-        period_start: The first day of the period.
-        period_end: The last day of the period.
-        on: The day of the change, inside the period.
-    """
-    total_days = period_days(period_start, period_end)
-    return rnd(price * unused_days(period_start, period_end, on) / total_days)
 
 
-def used_amount(price: Decimal, period_start: date, period_end: date, on: date) -> Decimal:
-    """Return the part of a period price that covers the used days: the price less the unused amount.
-
-    Revenue is earned in this amount. The arguments are those of unused_amount.
-    """
-    return price - unused_amount(price, period_start, period_end, on)
 
 
 def daily_rate(price: Decimal, period_start: date, period_end: date) -> Decimal:
     """Return what one day of a billing period costs, rounded to cents.
 
     It is for information, such as a price list that shows "about 1.03 a
-    day". Money that changes hands for part of a period uses unused_amount,
-    which does not round every day.
+    day". Money that changes hands for part of a period
+    is worked out from the unused days, which does not round every day.
     """
     return rnd(price / period_days(period_start, period_end))
 
@@ -416,28 +386,6 @@ class PlanChange:
         return self.net < 0
 
 
-def credit_unused_days(subscription: "Subscription", on: date, reason: str) -> CreditNote:
-    """Return a credit note for the unused days of the period that contains a day.
-
-    Cancel and pause use it. The note has one line with the unused amount.
-    The amount is before tax. The note adds tax and tier discount like any
-    other credit note. During the trial nothing was billed, so the amount is zero.
-
-    Raise SubscriptionError unless the subscription is active.
-    """
-    subscription.require_active("end its period")
-    start, end = subscription.current_period(on)
-    plan = subscription.plan
-    amount = unused_amount(subscription.billed_price_with(plan, on), start, end, on)
-    line = LineItem(f"Unused days of {plan.name}", amount, 1, plan.tax_category, plan.code)
-    return CreditNote(
-        subscription.customer,
-        subscription.next_credit_number(),
-        [line],
-        issue_date=on,
-        reason=reason,
-        tax_table=subscription.tax_table,
-    )
 
 
 def make_plan_change(subscription: "Subscription", plan: Plan, on: date) -> PlanChange:
@@ -455,8 +403,8 @@ def make_plan_change(subscription: "Subscription", plan: Plan, on: date) -> Plan
         raise SubscriptionError("a plan change must keep the billing period")
     start, end = subscription.current_period(on)
     return PlanChange(
-        credit=unused_amount(subscription.billed_price_with(current, on), start, end, on),
-        charge=unused_amount(subscription.billed_price_with(plan, on), start, end, on),
+        credit=rnd(subscription.billed_price_with(current, on) * ((end - start).days + 1 - (on - start).days) / ((end - start).days + 1)),
+        charge=rnd(subscription.billed_price_with(plan, on) * ((end - start).days + 1 - (on - start).days) / ((end - start).days + 1)),
     )
 
 
@@ -499,14 +447,16 @@ def quote_plan_change(subscription: "Subscription", plan: Plan, on: date) -> Cha
     """
     change = make_plan_change(subscription, plan, on)
     start, end = subscription.current_period(on)
-    return ChangeQuote("change plan", on, unused_days(start, end, on), period_days(start, end), change.net)
+    return ChangeQuote("change plan", on, period_days(start, end) - (on - start).days, period_days(start, end), change.net)
 
 
 def _quote_credit(subscription: "Subscription", on: date, action: str) -> ChangeQuote:
     subscription.require_active(f"{action}")
     start, end = subscription.current_period(on)
-    amount = unused_amount(subscription.billed_price_with(subscription.plan, on), start, end, on)
-    return ChangeQuote(action, on, unused_days(start, end, on), period_days(start, end), amount)
+    price = subscription.billed_price_with(subscription.plan, on)
+    total = period_days(start, end)
+    unused = total - (on - start).days
+    return ChangeQuote(action, on, unused, total, rnd(price * unused / total))
 
 
 def credit_curve(subscription: "Subscription", on: date) -> tuple[tuple[date, Decimal], ...]:
@@ -514,12 +464,15 @@ def credit_curve(subscription: "Subscription", on: date) -> tuple[tuple[date, De
 
     Customers see it as a table: the later they cancel, the less they get
     back. The first day credits the whole period price. Every amount is the
-    one unused_amount gives for that day.
+    the unused days of the period give for that day.
     """
     start, end = subscription.current_period(on)
     price = subscription.billed_price_with(subscription.plan, on)
     return tuple(
-        (start + timedelta(days=offset), unused_amount(price, start, end, start + timedelta(days=offset)))
+        (
+            start + timedelta(days=offset),
+            rnd(price * (period_days(start, end) - offset) / period_days(start, end)),
+        )
         for offset in range(period_days(start, end))
     )
 
@@ -532,7 +485,7 @@ def explain_plan_change(subscription: "Subscription", plan: Plan, on: date) -> t
     change = make_plan_change(subscription, plan, on)
     start, end = subscription.current_period(on)
     days = period_days(start, end)
-    unused = unused_days(start, end, on)
+    unused = days - (on - start).days
     return (
         f"Billing period: {start.isoformat()} to {end.isoformat()} ({days} days)",
         f"Unused days on {on.isoformat()}: {unused}",
@@ -739,7 +692,7 @@ def overdue_renewals(
         if not subscription.is_active:
             continue
         for invoice in renewal_invoices(ledger, subscription):
-            if is_open(ledger.open_amount(invoice.number, on)) and (on - invoice.due_date).days > grace_days:
+            if ledger.open_amount(invoice.number, on) > 0 and (on - invoice.due_date).days > grace_days:
                 overdue.append((subscription, invoice))
                 break
     return tuple(overdue)
@@ -1141,10 +1094,7 @@ class Subscription:
 
     def cancel(self, on: date) -> CreditNote:
         """End the subscription and return a credit note for the unused days of the period."""
-        credit_note = credit_unused_days(self, on, "Subscription cancelled")
-        self._status = SubscriptionStatus.CANCELLED
-        self._ended_on = on
-        return credit_note
+        return self._chg("cancel", on)
 
     def pause(self, on: date, resume_on: date | None = None) -> CreditNote:
         """Pause billing and return a credit note for the unused days of the period.
@@ -1156,11 +1106,7 @@ class Subscription:
         """
         if resume_on is not None and resume_on <= on:
             raise SubscriptionError("a pause must end after it starts")
-        credit_note = credit_unused_days(self, on, "Subscription paused")
-        self._status = SubscriptionStatus.PAUSED
-        self._paused_on = on
-        self._resume_on = resume_on
-        return credit_note
+        return self._chg("pause", on, None, resume_on)
 
     def suspend(self, on: date) -> None:
         """Stop billing because the customer did not pay. Nothing is credited.
@@ -1196,10 +1142,7 @@ class Subscription:
 
     def resume(self, on: date) -> None:
         """Start billing again. A new billing period starts on the given day."""
-        self.require_paused()
-        self._anchor = on
-        self._scheduled_end = None
-        self._status = SubscriptionStatus.ACTIVE
+        self._chg("resume", on)
 
     def change_plan(self, plan: Plan, on: date) -> PlanChange:
         """Move to another plan of the same billing period and return what it costs.
@@ -1207,9 +1150,67 @@ class Subscription:
         The credit is the unused part of the old plan. The charge is the
         unused part of the new plan. Both are amounts before tax.
         """
-        plan_change = make_plan_change(self, plan, on)
-        self._plan = plan
-        return plan_change
+        return self._chg("plan", on, plan)
+
+    def _chg(self, kind, on, plan=None, resume_on=None):
+        if kind == "resume":
+            self.require_paused()
+            self._anchor = on
+            self._scheduled_end = None
+            self._status = SubscriptionStatus.ACTIVE
+            return None
+        if kind == "plan":
+            self.require_active("change its plan")
+            cur = self._plan
+            if plan == cur:
+                raise SubscriptionError(f"subscription is on plan {plan.code} already")
+            if plan.period is not cur.period:
+                raise SubscriptionError("a plan change must keep the billing period")
+            a, b = self.current_period(on)
+            n = (b - a).days + 1
+            gone = (on - a).days
+            old_price = self.billed_price_with(cur, on)
+            new_price = self.billed_price_with(plan, on)
+            res = PlanChange(
+                credit=rnd(old_price * (n - gone) / n),
+                charge=rnd(new_price * (n - gone) / n),
+            )
+            self._plan = plan
+            return res
+        if kind == "cancel":
+            self.require_active("end its period")
+            s, e = self.current_period(on)
+            p = self._plan
+            base = self.billed_price_with(p, on)
+            days = (e - s).days + 1
+            used = (on - s).days
+            amt = rnd(base * (days - used) / days)
+            li = LineItem(f"Unused days of {p.name}", amt, 1, p.tax_category, p.code)
+            cn = CreditNote(
+                self._c, self.next_credit_number(), [li], issue_date=on, reason="Subscription cancelled", tax_table=self._tt
+            )
+            self._status = SubscriptionStatus.CANCELLED
+            self._ended_on = on
+            return cn
+        if kind == "pause":
+            if resume_on is not None and resume_on <= on:
+                raise SubscriptionError("a pause must end after it starts")
+            self.require_active("end its period")
+            d0, d1 = self.current_period(on)
+            pl = self._plan
+            price = self.billed_price_with(pl, on)
+            total = (d1 - d0).days + 1
+            left = total - (on - d0).days
+            val = rnd(price * left / total)
+            row = LineItem(f"Unused days of {pl.name}", val, 1, pl.tax_category, pl.code)
+            cn = CreditNote(
+                self._c, self.next_credit_number(), [row], issue_date=on, reason="Subscription paused", tax_table=self._tt
+            )
+            self._status = SubscriptionStatus.PAUSED
+            self._paused_on = on
+            self._resume_on = resume_on
+            return cn
+        raise ValueError(kind)
 
     @property
     def scheduled_plan(self) -> Plan | None:

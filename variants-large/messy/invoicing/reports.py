@@ -14,7 +14,6 @@ from invoicing.utils import (
     counter_of,
     fmt,
     format_number,
-    is_open,
     median_amount,
     month_period,
     months_in,
@@ -65,13 +64,7 @@ from invoicing.models import (
 )
 from invoicing.invoice import Invoice, payment_terms_days
 from invoicing.orders import Order, OrderStatus
-from invoicing.subscriptions import (
-    Subscription,
-    SubscriptionOverview,
-    SubscriptionStatus,
-    unused_amount,
-    used_amount,
-)
+from invoicing.subscriptions import Subscription, SubscriptionOverview, SubscriptionStatus
 from invoicing.payments import (
     Allocation,
     collection_effectiveness,
@@ -152,6 +145,68 @@ class AgingReport:
     totals: AgingRow
 
 
+def _rep(kind, src, a, b=None, c=None):
+    if kind == "aging":
+        amts = {}
+        nm = {}
+        for inv in src.invoices(on=a):
+            amt = src.open_amount(inv.number, a)
+            if amt <= 0:
+                continue
+            cu = inv.customer
+            nm[cu.customer_id] = cu.name
+            bk = amts.setdefault(cu.customer_id, {})
+            k = bucket_for(days_overdue(inv, a))
+            bk[k] = bk.get(k, ZERO) + amt
+        rows = tuple(_row(cid, nm[cid], amts[cid]) for cid in sorted(amts))
+        return AgingReport(a, rows, _totals_row(rows))
+    if kind == "revenue":
+        per = ReportPeriod(a, b)
+        inv_sum = {}
+        cr_sum = {}
+        for inv in src.invoices_between(per):
+            _add(inv_sum, net_by_category(inv.line_items, inv.totals))
+        for note in src.credit_notes_between(per):
+            _add(cr_sum, net_by_category(note.line_items, note.totals))
+        rows = tuple(
+            RevenueRow(cat, inv_sum.get(cat, ZERO), cr_sum.get(cat, ZERO))
+            for cat in TaxCategory
+            if cat in inv_sum or cat in cr_sum
+        )
+        return RevenueReport(per.start, per.end, rows)
+    if kind == "deferred":
+        tot = ZERO
+        for sub in src:
+            if sub.status is not SubscriptionStatus.ACTIVE or a < sub.start_date:
+                continue
+            st, en = sub.current_period(a)
+            price = sub.billed_price_with(sub.plan, a)
+            n = (en - st).days + 1
+            tot += rnd(price * (n - (a - st).days) / n)
+        return tot
+    if kind == "tax":
+        per = ReportPeriod(a, b)
+        col = _Collector()
+        for inv in src.invoices_between(per):
+            col.add(inv.customer, inv.tax_table, inv.line_items, inv.totals, 1)
+        for note in src.credit_notes_between(per):
+            col.add(note.customer, note.tax_table, note.line_items, note.totals, -1)
+        return col.report(per)
+    if kind == "statement":
+        per = ReportPeriod(b, c)
+        if not src.knows_customer(a):
+            raise PaymentError(f"ledger has nothing of customer {a}")
+        opening = src.balance(a, per.day_before)
+        entries = _entries(src, a, per, opening)
+        items = []
+        for inv in src.invoices(a, per.end):
+            amt = src.open_amount(inv.number, per.end)
+            if amt > 0:
+                items.append(OpenItem(inv.number, inv.due_date, amt))
+        return Statement(a, per.start, per.end, opening, entries, src.balance(a, per.end), tuple(items))
+    raise ValueError(kind)
+
+
 def aging_report(ledger: Ledger, on: date) -> AgingReport:
     """Return the open amounts of every customer on a day, grouped by days overdue.
 
@@ -159,19 +214,7 @@ def aging_report(ledger: Ledger, on: date) -> AgingReport:
     credit notes applied up to that day. Invoices with nothing to pay are left
     out, and so are customers that have none.
     """
-    amounts: dict[str, dict[AgingBucket, Decimal]] = {}
-    names: dict[str, str] = {}
-    for invoice in ledger.invoices(on=on):
-        amount = ledger.open_amount(invoice.number, on)
-        if not is_open(amount):
-            continue
-        customer = invoice.customer
-        names[customer.customer_id] = customer.name
-        buckets = amounts.setdefault(customer.customer_id, {})
-        bucket = bucket_for(days_overdue(invoice, on))
-        buckets[bucket] = buckets.get(bucket, ZERO) + amount
-    rows = tuple(_row(customer_id, names[customer_id], amounts[customer_id]) for customer_id in sorted(amounts))
-    return AgingReport(on, rows, _totals_row(rows))
+    return _rep("aging", ledger, on)
 
 
 def _row(customer_id: str, name: str, buckets: dict[AgingBucket, Decimal]) -> AgingRow:
@@ -203,7 +246,7 @@ def aging_detail(ledger: Ledger, on: date) -> tuple[AgingDetail, ...]:
     details = []
     for invoice in ledger.invoices(on=on):
         amount = ledger.open_amount(invoice.number, on)
-        if is_open(amount):
+        if amount > 0:
             late = days_overdue(invoice, on)
             details.append(
                 AgingDetail(invoice.number, invoice.customer.customer_id, invoice.due_date, late, amount, bucket_for(late))
@@ -286,7 +329,7 @@ def average_open_age(ledger: Ledger, on: date) -> Decimal | None:
     items = [
         (ledger.open_amount(invoice.number, on), (on - invoice.issue_date).days)
         for invoice in ledger.invoices(on=on)
-        if is_open(ledger.open_amount(invoice.number, on))
+        if ledger.open_amount(invoice.number, on) > 0
     ]
     return weighted_average_age(items)
 
@@ -306,7 +349,7 @@ def collection_effectiveness_index(ledger: Ledger, start: date, end: date) -> De
     opening = sum_amounts(
         ledger.open_amount(invoice.number, period.day_before)
         for invoice in ledger.invoices(on=period.day_before)
-        if is_open(ledger.open_amount(invoice.number, period.day_before))
+        if ledger.open_amount(invoice.number, period.day_before) > 0
     )
     billed = sum_amounts(invoice.total for invoice in ledger.invoices_between(period))
     closing_report = aging_report(ledger, period.end)
@@ -388,7 +431,7 @@ def top_debtors(ledger: Ledger, on: date, count: int = 10) -> tuple[Debtor, ...]
     owed: dict[str, list] = {}
     for invoice in ledger.invoices(on=on):
         amount = ledger.open_amount(invoice.number, on)
-        if not is_open(amount):
+        if amount <= 0:
             continue
         entry = owed.setdefault(invoice.customer.customer_id, [invoice.customer.name, ZERO, ZERO, invoice.due_date])
         entry[1] += amount
@@ -463,7 +506,7 @@ def deferred_revenue(subscriptions: Iterable[Subscription], on: date) -> Decimal
     cancelled subscriptions and subscriptions that start after the day defer
     nothing. The amount is before tax.
     """
-    return sum_amounts(_deferred_amount(subscription, on) for subscription in subscriptions)
+    return _rep("deferred", subscriptions, on)
 
 
 def earned_revenue(subscriptions: Iterable[Subscription], on: date) -> Decimal:
@@ -591,18 +634,15 @@ def _monthly_amount(subscription: Subscription) -> Decimal:
     return rnd(subscription.period_price * subscription.periods_per_year / 12)
 
 
-def _deferred_amount(subscription: Subscription, on: date) -> Decimal:
-    if subscription.status is not SubscriptionStatus.ACTIVE or on < subscription.start_date:
-        return ZERO
-    start, end = subscription.current_period(on)
-    return unused_amount(subscription.billed_price_with(subscription.plan, on), start, end, on)
 
 
 def _earned_amount(subscription: Subscription, on: date) -> Decimal:
     if subscription.status is not SubscriptionStatus.ACTIVE or on < subscription.start_date:
         return ZERO
     start, end = subscription.current_period(on)
-    return used_amount(subscription.billed_price_with(subscription.plan, on), start, end, on)
+    price = subscription.billed_price_with(subscription.plan, on)
+    days = (end - start).days + 1
+    return price - rnd(price * (days - (on - start).days) / days)
 
 
 def recognition_schedule(subscription: Subscription, on: date) -> tuple[tuple[str, Decimal], ...]:
@@ -791,19 +831,7 @@ def revenue_report(ledger: Ledger, start: date, end: date) -> RevenueReport:
     Raises:
         ValueError: If end is before start.
     """
-    period = ReportPeriod(start, end)
-    invoiced: dict[TaxCategory, Decimal] = {}
-    credited: dict[TaxCategory, Decimal] = {}
-    for invoice in ledger.invoices_between(period):
-        _add(invoiced, net_by_category(invoice.line_items, invoice.totals))
-    for note in ledger.credit_notes_between(period):
-        _add(credited, net_by_category(note.line_items, note.totals))
-    rows = tuple(
-        RevenueRow(category, invoiced.get(category, ZERO), credited.get(category, ZERO))
-        for category in TaxCategory
-        if category in invoiced or category in credited
-    )
-    return RevenueReport(period.start, period.end, rows)
+    return _rep("revenue", ledger, start, end)
 
 
 def revenue_by_month(ledger: Ledger, year: int) -> tuple[PeriodRevenue, ...]:
@@ -1133,13 +1161,7 @@ def tax_report(ledger: Ledger, start: date, end: date) -> TaxReport:
     Raises:
         ValueError: If end is before start.
     """
-    period = ReportPeriod(start, end)
-    collector = _Collector()
-    for invoice in ledger.invoices_between(period):
-        collector.add(invoice.customer, invoice.tax_table, invoice.line_items, invoice.totals, 1)
-    for note in ledger.credit_notes_between(period):
-        collector.add(note.customer, note.tax_table, note.line_items, note.totals, -1)
-    return collector.report(period)
+    return _rep("tax", ledger, start, end)
 
 
 class _Collector:
@@ -1393,20 +1415,7 @@ def customer_statement(ledger: Ledger, customer_id: str, start: date, end: date)
         PaymentError: If the ledger holds nothing of the customer.
         ValueError: If end is before start.
     """
-    period = ReportPeriod(start, end)
-    if not ledger.knows_customer(customer_id):
-        raise PaymentError(f"ledger has nothing of customer {customer_id}")
-    opening = ledger.balance(customer_id, period.day_before)
-    entries = _entries(ledger, customer_id, period, opening)
-    return Statement(
-        customer_id,
-        period.start,
-        period.end,
-        opening,
-        entries,
-        ledger.balance(customer_id, period.end),
-        _open_items(ledger, customer_id, period.end),
-    )
+    return _rep("statement", ledger, customer_id, start, end)
 
 
 def _entries(ledger: Ledger, customer_id: str, period: ReportPeriod, opening: Decimal) -> tuple[StatementEntry, ...]:
@@ -1422,13 +1431,6 @@ def _entries(ledger: Ledger, customer_id: str, period: ReportPeriod, opening: De
     return tuple(entries)
 
 
-def _open_items(ledger: Ledger, customer_id: str, on: date) -> tuple[OpenItem, ...]:
-    items = []
-    for invoice in ledger.invoices(customer_id, on):
-        amount = ledger.open_amount(invoice.number, on)
-        if is_open(amount):
-            items.append(OpenItem(invoice.number, invoice.due_date, amount))
-    return tuple(items)
 
 
 @dataclass(frozen=True)
