@@ -330,6 +330,10 @@ class Ledger:
         self._reminders.setdefault(invoice_number, []).append((level, on))
         self._log(on, "reminder", invoice_number, invoice.customer.customer_id, ZERO)
 
+    def reminders_sent(self, invoice_number: str) -> tuple[tuple[int, date], ...]:
+        """Return the reminders sent for an invoice as pairs of level and day, in the order sent."""
+        return tuple(self._reminders.get(invoice_number, ()))
+
     def last_reminder_level(self, invoice_number: str) -> int:
         """Return the highest reminder level sent for an invoice. Zero when none went out."""
         return max((level for level, _ in self._reminders.get(invoice_number, [])), default=0)

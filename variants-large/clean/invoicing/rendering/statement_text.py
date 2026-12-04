@@ -1,9 +1,13 @@
 """Plain-text rendering of a customer statement."""
 
+from collections.abc import Iterable
 from decimal import Decimal
 
 from invoicing.core.money import format_amount
 from invoicing.customers.customer import Customer
+from invoicing.payments.allocation import Allocation
+from invoicing.payments.ledger import LedgerEvent
+from invoicing.payments.payment import Payment
 from invoicing.rendering import layout
 from invoicing.reporting.statement import INVOICE, AccountSummary, Statement
 
@@ -70,3 +74,34 @@ def render_statement_summary(statement: Statement) -> str:
     ]
     heading = [f"Statement {statement.customer_id} from {statement.start.isoformat()} to {statement.end.isoformat()}"]
     return layout.join_sections([heading, layout.key_value_rows(pairs)])
+
+
+def render_payment_receipt(payment: Payment, allocations: Iterable[Allocation]) -> str:
+    """Return a receipt for a payment: who paid, how, how much, and the invoices it settled.
+
+    What the allocations do not cover stays with the customer as credit.
+    """
+    allocations = list(allocations)
+    header = [
+        f"Receipt for payment of {format_amount(payment.amount)}",
+        f"Received: {payment.received_on.isoformat()}",
+        f"Customer: {payment.customer_id}",
+        f"Method: {payment.method.value}",
+    ]
+    if payment.reference:
+        header.append(f"Reference: {payment.reference}")
+    applied = sum((allocation.amount for allocation in allocations), Decimal("0.00"))
+    rows = [[allocation.invoice_number, format_amount(allocation.amount)] for allocation in allocations]
+    body = layout.table(["Invoice", "Paid"], rows, right_aligned={1}) if rows else ["No invoice was open"]
+    footer = [f"On account: {format_amount(payment.amount - applied)}"] if payment.amount > applied else []
+    return layout.join_sections([header, body, footer])
+
+
+def render_account_history(events: Iterable[LedgerEvent], customer_id: str) -> str:
+    """Return the audit trail of a customer as a table in the order given, with a heading."""
+    rows = [[event.day.isoformat(), event.kind, event.reference, format_amount(event.amount)] for event in events]
+    if not rows:
+        return layout.join_sections([[f"Account history of {customer_id}"], ["Nothing recorded"]])
+    return layout.join_sections(
+        [[f"Account history of {customer_id}"], layout.table(["Day", "Kind", "Reference", "Amount"], rows, right_aligned={3})]
+    )

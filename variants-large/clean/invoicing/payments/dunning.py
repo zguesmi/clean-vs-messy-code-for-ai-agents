@@ -206,3 +206,36 @@ def send_reminders(ledger: Ledger, on: date) -> tuple[Reminder, ...]:
     for reminder in reminders:
         ledger.record_reminder_sent(reminder.invoice_number, reminder.level, on)
     return reminders
+
+
+def upcoming_escalations(ledger: Ledger, on: date, days_ahead: int = 7) -> tuple[NextReminder, ...]:
+    """Return the open invoices that reach a higher dunning level within the next days, soonest first.
+
+    Disputed invoices and invoices with a payment plan in good standing are left out.
+    Collections staff use it to see what is about to get worse.
+
+    Raises:
+        ValueError: If days_ahead is below zero.
+    """
+    if days_ahead < 0:
+        raise ValueError("days_ahead must not be negative")
+    found = []
+    for invoice in ledger.open_invoices(on=on):
+        if ledger.is_disputed(invoice.number) or ledger.has_plan_in_good_standing(invoice.number, on):
+            continue
+        step = next_reminder(invoice, on)
+        if step is not None and step.days_to_go <= days_ahead:
+            found.append(step)
+    return tuple(sorted(found, key=lambda step: (step.starts_on, step.invoice_number)))
+
+
+def reminder_history(ledger: Ledger, invoice_number: str) -> tuple[tuple[int, date, Decimal], ...]:
+    """Return the reminders sent for an invoice as triples of level, day and the fee of the level, in the order sent."""
+    return tuple((level, day, reminder_fee(level)) for level, day in ledger.reminders_sent(invoice_number))
+
+
+def fees_charged(ledger: Ledger, customer_id: str) -> Decimal:
+    """Return the fees of all reminders sent for the invoices of a customer, at the fees of the levels now."""
+    return sum_amounts(
+        fee for invoice in ledger.invoices(customer_id) for _, _, fee in reminder_history(ledger, invoice.number)
+    )

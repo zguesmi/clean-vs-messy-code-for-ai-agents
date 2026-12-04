@@ -103,7 +103,7 @@ from invoicing.core.errors import (
     UnknownJurisdictionError,
     UnknownProductError,
 )
-from invoicing.credit_notes.credit_note import CreditNote, CreditReason
+from invoicing.credit_notes.credit_note import CreditNote, CreditNoteSummary, CreditReason
 from invoicing.credit_notes.crediting import (
     CreditSummary,
     credit_bundle_component,
@@ -150,13 +150,16 @@ from invoicing.payments.dunning import (
     Reminder,
     collections_candidates,
     dunning_summary,
+    fees_charged,
     next_reminder,
     reminder_channel,
+    reminder_history,
     reminder_schedule,
     reminders_due,
     reminders_to_send,
     send_reminders,
     total_fees,
+    upcoming_escalations,
 )
 from invoicing.payments.ledger import Ledger, LedgerEvent, WriteOff
 from invoicing.payments.payment import (
@@ -205,7 +208,13 @@ from invoicing.rendering.reminder_text import (
     render_reminder,
     render_reminder_letter,
 )
-from invoicing.rendering.statement_text import render_statement, render_statement_letter, render_statement_summary
+from invoicing.rendering.statement_text import (
+    render_account_history,
+    render_payment_receipt,
+    render_statement,
+    render_statement_letter,
+    render_statement_summary,
+)
 from invoicing.reporting.aging import LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
 from invoicing.reporting.csv_export import report_to_csv
 from invoicing.reporting.deferred import (
@@ -324,6 +333,7 @@ __all__ = [
     "CreditLimitError",
     "CreditNote",
     "CreditNoteError",
+    "CreditNoteSummary",
     "CreditReason",
     "CreditReview",
     "CreditSummary",
@@ -462,6 +472,7 @@ __all__ = [
     "error_codes",
     "eu_consumer_sales",
     "explain_treatment",
+    "fees_charged",
     "fiscal_year_of",
     "fiscal_year_period",
     "format_amount",
@@ -510,9 +521,11 @@ __all__ = [
     "quarter_of",
     "quarter_period",
     "reminder_channel",
+    "reminder_history",
     "reminder_schedule",
     "reminders_due",
     "reminders_to_send",
+    "render_account_history",
     "render_account_summary",
     "render_aging_detail",
     "render_aging_report",
@@ -540,6 +553,7 @@ __all__ = [
     "render_parcels",
     "render_payment_behavior",
     "render_payment_plan",
+    "render_payment_receipt",
     "render_period_revenue",
     "render_picking_list",
     "render_quote",
@@ -595,6 +609,7 @@ __all__ = [
     "trailing_revenue",
     "treatment_counts",
     "uncredited_lines",
+    "upcoming_escalations",
     "vat_return",
     "weighted_average_age",
     "year_period",

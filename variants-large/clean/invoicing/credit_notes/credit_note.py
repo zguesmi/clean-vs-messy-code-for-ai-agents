@@ -1,6 +1,8 @@
 """The credit note: money given back to a customer."""
 
+import json
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import Enum
@@ -25,6 +27,19 @@ class CreditReason(Enum):
     GOODWILL = "goodwill"
     CANCELLATION = "cancellation"
     OTHER = "other"
+
+
+@dataclass(frozen=True)
+class CreditNoteSummary:
+    """The amounts of a credit note in one record."""
+
+    number: str
+    lines: int
+    units: int
+    subtotal: Decimal
+    discounts: Decimal
+    tax: Decimal
+    total: Decimal
 
 
 class CreditNote:
@@ -99,6 +114,53 @@ class CreditNote:
     def is_empty_value(self) -> bool:
         """True when the note credits nothing: all its lines are free."""
         return not self.totals.subtotal
+
+    @property
+    def unit_count(self) -> int:
+        """How many units the note credits, over all its lines."""
+        return sum(item.quantity for item in self._line_items)
+
+    def summary(self) -> "CreditNoteSummary":
+        """Return the amounts of the note in one record: lines, units, subtotal, discounts, tax and total."""
+        totals = self.totals
+        return CreditNoteSummary(
+            self._number, len(self._line_items), self.unit_count, totals.subtotal, totals.discount_total, totals.tax, totals.total
+        )
+
+    def share_of(self, invoice_total: Decimal) -> Decimal | None:
+        """Return the total of the note as a fraction of an invoice total, to four decimals. None for an invoice of zero."""
+        if invoice_total <= 0:
+            return None
+        return (self.total / invoice_total).quantize(Decimal("0.0001"))
+
+    def with_number(self, number: str) -> "CreditNote":
+        """Return a copy of the note with another number. Use it when numbers are given out after the note is made."""
+        return CreditNote(
+            self._customer,
+            number,
+            self._line_items,
+            invoice_number=self._invoice_number,
+            issue_date=self._issue_date,
+            reason=self._reason,
+            coupon=self._coupon,
+            tax_table=self._tax_table,
+            reason_code=self._reason_code,
+        )
+
+    def to_json(self) -> str:
+        """Return the note as JSON text with the keys of to_dict, sorted, indented by two spaces."""
+        return json.dumps(self.to_dict(), indent=2, sort_keys=True)
+
+    @classmethod
+    def from_json(cls, text: str, tax_table: TaxTable = DEFAULT_TAX_TABLE) -> "CreditNote":
+        """Make a credit note from JSON text that to_json gives. Raise ValueError if the text is not a JSON object."""
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"not valid JSON: {error}") from None
+        if not isinstance(data, dict):
+            raise ValueError("a credit note in JSON is an object")
+        return cls.from_dict(data, tax_table)
 
     @property
     def tax_credited(self) -> Decimal:
