@@ -59,7 +59,7 @@ def test_tax_table_text_lists_rates_and_can_be_limited():
     assert [line.split()[:1] + line.split()[-2:] for line in text.splitlines()[2:]] == [["DE", "19%", "7%"], ["FR", "20%", "5.5%"]]
     assert "Germany" in text
     assert render_tax_table(DEFAULT_TAX_TABLE, ["xx"]) == "No jurisdictions"
-    assert len(render_tax_table(DEFAULT_TAX_TABLE).splitlines()) > 100
+    assert len(render_tax_table(DEFAULT_TAX_TABLE).splitlines()) == len(DEFAULT_TAX_TABLE.jurisdictions()) + 2
 
 
 def test_set_tiers_moves_customers_and_reports_the_changes():
