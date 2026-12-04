@@ -4,13 +4,14 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.dates import ReportPeriod
+from invoicing.core.dates import ReportPeriod, quarters_of_year
 from invoicing.core.money import ZERO, sum_amounts
 from invoicing.customers.customer import Customer
 from invoicing.documents.totals import net_by_category
 from invoicing.payments.ledger import Ledger
 from invoicing.tax.category import TaxCategory
 from invoicing.tax.table import TaxTable
+from invoicing.tax.taxable import TaxTreatment, tax_treatment
 
 
 @dataclass(frozen=True)
@@ -88,3 +89,53 @@ class _Collector:
         keys = sorted(self._cells, key=lambda key: (key[0], order.index(key[1]), key[2]))
         rows = tuple(TaxReportRow(*key, *self._cells[key]) for key in keys)
         return TaxReport(period.start, period.end, rows, self._zero_rated, self._exempt)
+
+
+@dataclass(frozen=True)
+class ReverseChargeRow:
+    """Sales to one customer that were reverse charged: the buyer pays the tax in their own country."""
+
+    customer_id: str
+    vat_id: str
+    net: Decimal
+
+
+def reverse_charge_report(ledger: Ledger, start: date, end: date) -> tuple[ReverseChargeRow, ...]:
+    """Return the net sales that were reverse charged from start to end, per customer sorted by customer ID.
+
+    Credit notes take sales off. Customers whose sales net to zero are left out.
+    This is the list that has to be reported to tax authorities.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    period = ReportPeriod(start, end)
+    sales: dict[str, list] = {}
+    for sign, document in _documents(ledger, period):
+        customer = document.customer
+        if customer is None or tax_treatment(customer, document.tax_table) is not TaxTreatment.REVERSE_CHARGE:
+            continue
+        entry = sales.setdefault(customer.customer_id, [customer.vat_id, ZERO])
+        entry[1] += sign * document.totals.net
+    return tuple(ReverseChargeRow(cid, vat_id, net) for cid, (vat_id, net) in sorted(sales.items()) if net)
+
+
+def tax_report_by_quarter(ledger: Ledger, year: int) -> tuple[TaxReport, ...]:
+    """Return the tax report of each of the four quarters of a year."""
+    return tuple(tax_report(ledger, period.start, period.end) for period in quarters_of_year(year))
+
+
+def tax_payable(report: TaxReport) -> Decimal:
+    """Return the tax the business owes for a period: the tax charged, less the tax credited.
+
+    It is the total of the rows. It is negative when credit notes took back
+    more tax than invoices charged.
+    """
+    return report.total_tax
+
+
+def _documents(ledger: Ledger, period: ReportPeriod):
+    for invoice in ledger.invoices_between(period):
+        yield 1, invoice
+    for note in ledger.credit_notes_between(period):
+        yield -1, note

@@ -99,3 +99,56 @@ def _row(customer_id: str, name: str, buckets: dict[AgingBucket, Decimal]) -> Ag
 
 def _totals_row(rows: tuple[AgingRow, ...]) -> AgingRow:
     return AgingRow("", "", **{bucket.value: sum_amounts(row.amount_in(bucket) for row in rows) for bucket in AgingBucket})
+
+
+@dataclass(frozen=True)
+class AgingDetail:
+    """One open invoice in the aging report, with how late it is."""
+
+    invoice_number: str
+    customer_id: str
+    due_date: date
+    days_overdue: int
+    open_amount: Decimal
+    bucket: AgingBucket
+
+
+def aging_detail(ledger: Ledger, on: date) -> tuple[AgingDetail, ...]:
+    """Return every open invoice of a day, the most overdue first.
+
+    These are the invoices behind the rows of aging_report. Invoices that
+    are equally late are sorted by invoice number.
+    """
+    details = []
+    for invoice in ledger.invoices(on=on):
+        amount = ledger.open_amount(invoice.number, on)
+        if is_open(amount):
+            late = days_overdue(invoice, on)
+            details.append(
+                AgingDetail(invoice.number, invoice.customer.customer_id, invoice.due_date, late, amount, bucket_for(late))
+            )
+    return tuple(sorted(details, key=lambda detail: (-detail.days_overdue, detail.invoice_number)))
+
+
+def overdue_total(report: AgingReport) -> Decimal:
+    """Return what is open and past its due date: the total without the current bucket."""
+    return report.totals.total - report.totals.current
+
+
+def overdue_share(report: AgingReport) -> Decimal | None:
+    """Return the overdue part of everything open, as a fraction rounded to four decimals.
+
+    Returns None when nothing is open.
+    """
+    if report.totals.total <= 0:
+        return None
+    return (overdue_total(report) / report.totals.total).quantize(Decimal("0.0001"))
+
+
+def customers_at_risk(report: AgingReport, minimum_overdue: Decimal = Decimal("1000.00")) -> tuple[AgingRow, ...]:
+    """Return the customers with at least minimum_overdue more than 60 days overdue, the largest first.
+
+    These are the customers whose invoices are close to collections.
+    """
+    risky = [row for row in report.rows if row.days_61_90 + row.over_90 >= minimum_overdue]
+    return tuple(sorted(risky, key=lambda row: (-(row.days_61_90 + row.over_90), row.customer_id)))

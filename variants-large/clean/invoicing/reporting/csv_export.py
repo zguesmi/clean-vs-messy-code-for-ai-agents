@@ -3,32 +3,41 @@
 import csv
 import io
 
-from invoicing.reporting.aging import AgingReport
-from invoicing.reporting.revenue import RevenueReport
+from invoicing.reporting.aging import AgingDetail, AgingReport
+from invoicing.reporting.deferred import SubscriptionSummary
+from invoicing.reporting.revenue import (
+    BacklogRow,
+    CashReport,
+    CustomerRevenue,
+    PeriodRevenue,
+    RevenueReport,
+    SkuRevenue,
+    TierRecommendation,
+)
 from invoicing.reporting.statement import Statement
-from invoicing.reporting.tax_report import TaxReport
+from invoicing.reporting.tax_report import ReverseChargeRow, TaxReport
 
 TOTAL = "TOTAL"
 
 
-def report_to_csv(report: AgingReport | RevenueReport | TaxReport | Statement) -> str:
+def report_to_csv(report: object) -> str:
     """Return a report as CSV text with a header row and one line per row.
 
-    Aging, revenue and tax reports end with a TOTAL row. A statement starts
-    with its opening balance and ends with its closing balance. Lines end
-    with a line feed. Amounts have two decimals.
+    Aging, revenue, cash and tax reports end with a TOTAL row. A statement
+    starts with its opening balance and ends with its closing balance. Lines
+    end with a line feed. Amounts have two decimals.
+
+    Reports that are tuples of rows, such as revenue_by_month, take the
+    header of their row type. An empty tuple gives an empty text, because it
+    does not say which rows it would hold.
 
     Raises:
-        TypeError: If report is not one of the four report types.
+        TypeError: If report is not a report of this library.
     """
-    if isinstance(report, AgingReport):
-        rows = _aging_rows(report)
-    elif isinstance(report, RevenueReport):
-        rows = _revenue_rows(report)
-    elif isinstance(report, TaxReport):
-        rows = _tax_rows(report)
-    elif isinstance(report, Statement):
-        rows = _statement_rows(report)
+    if isinstance(report, tuple):
+        rows = _tuple_rows(report)
+    elif type(report) in _WRITERS:
+        rows = _WRITERS[type(report)](report)
     else:
         raise TypeError(f"cannot export {type(report).__name__} as CSV")
     buffer = io.StringIO()
@@ -69,3 +78,57 @@ def _statement_rows(report: Statement) -> list[list]:
     rows += [[entry.day.isoformat(), entry.kind, entry.reference, entry.amount, entry.balance] for entry in report.entries]
     rows.append(["", "closing balance", "", "", report.closing_balance])
     return rows
+
+
+def _cash_rows(report: CashReport) -> list[list]:
+    rows = [["method", "payments", "amount", "fees", "net"]]
+    rows += [[row.method.value, row.payments, row.amount, row.fees, row.net] for row in report.rows]
+    rows.append([TOTAL, sum(row.payments for row in report.rows), report.amount, report.fees, report.net])
+    return rows
+
+
+def _summary_rows(report: SubscriptionSummary) -> list[list]:
+    rows = [["plan", "subscriptions", "monthly"]]
+    rows += [[plan.plan_code, plan.subscriptions, plan.monthly] for plan in report.plans]
+    rows.append([TOTAL, report.active, report.monthly_recurring_revenue])
+    return rows
+
+
+_WRITERS = {
+    AgingReport: _aging_rows,
+    RevenueReport: _revenue_rows,
+    TaxReport: _tax_rows,
+    Statement: _statement_rows,
+    CashReport: _cash_rows,
+    SubscriptionSummary: _summary_rows,
+}
+
+# Header and cells of the reports that are tuples of rows, by row type.
+_ROW_TABLES = {
+    PeriodRevenue: (["period", "start", "end", "invoiced", "credited", "net"], lambda r: [r.label, r.start, r.end, r.invoiced, r.credited, r.net]),
+    CustomerRevenue: (["customer_id", "customer_name", "invoiced", "credited", "net"], lambda r: [r.customer_id, r.customer_name, r.invoiced, r.credited, r.net]),
+    SkuRevenue: (["sku", "description", "quantity", "line_total"], lambda r: [r.sku, r.description, r.quantity, r.line_total]),
+    TierRecommendation: (
+        ["customer_id", "customer_name", "current_tier", "spend", "recommended_tier", "change"],
+        lambda r: [r.customer_id, r.customer_name, r.current_tier.value, r.spend, r.recommended_tier.value, r.change],
+    ),
+    AgingDetail: (
+        ["invoice_number", "customer_id", "due_date", "days_overdue", "open_amount", "bucket"],
+        lambda r: [r.invoice_number, r.customer_id, r.due_date, r.days_overdue, r.open_amount, r.bucket.value],
+    ),
+    ReverseChargeRow: (["customer_id", "vat_id", "net"], lambda r: [r.customer_id, r.vat_id, r.net]),
+    BacklogRow: (
+        ["status", "orders", "unshipped_units", "unshipped_value"],
+        lambda r: [r.status.value, r.orders, r.unshipped_units, r.unshipped_value],
+    ),
+}
+
+
+def _tuple_rows(report: tuple) -> list[list]:
+    if not report:
+        return []
+    row_type = type(report[0])
+    if row_type not in _ROW_TABLES:
+        raise TypeError(f"cannot export rows of {row_type.__name__} as CSV")
+    header, cells = _ROW_TABLES[row_type]
+    return [header, *(cells(row) for row in report)]

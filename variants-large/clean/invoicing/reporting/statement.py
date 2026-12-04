@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from invoicing.core.dates import ReportPeriod
 from invoicing.core.errors import PaymentError
+from invoicing.core.money import sum_amounts
 from invoicing.payments.balances import is_open
 from invoicing.payments.ledger import Ledger
 
@@ -97,3 +98,50 @@ def _open_items(ledger: Ledger, customer_id: str, on: date) -> tuple[OpenItem, .
         if is_open(amount):
             items.append(OpenItem(invoice.number, invoice.due_date, amount))
     return tuple(items)
+
+
+@dataclass(frozen=True)
+class AccountSummary:
+    """The state of one customer's account on a day.
+
+    balance is what the customer owes, negative with credit. open_total is the
+    open amount of all open invoices, and overdue_total the part of it past the
+    due date. oldest_open_days is how many days the oldest open invoice has been
+    open, counted from its issue date, or None without open invoices.
+    average_days_to_pay is None until the customer settled an invoice.
+    """
+
+    customer_id: str
+    on: date
+    balance: Decimal
+    open_total: Decimal
+    overdue_total: Decimal
+    unapplied_credit: Decimal
+    oldest_open_days: int | None
+    last_payment_on: date | None
+    average_days_to_pay: Decimal | None
+
+
+def account_summary(ledger: Ledger, customer_id: str, on: date) -> AccountSummary:
+    """Return the account of a customer as the books stood on a day.
+
+    Raises:
+        PaymentError: If the ledger holds nothing of the customer.
+    """
+    if not ledger.knows_customer(customer_id):
+        raise PaymentError(f"ledger has nothing of customer {customer_id}")
+    open_invoices = ledger.open_invoices(customer_id, on)
+    open_amounts = {invoice.number: ledger.open_amount(invoice.number, on) for invoice in open_invoices}
+    overdue = [invoice for invoice in open_invoices if on > invoice.due_date]
+    payments = [payment.received_on for payment in ledger.payments(customer_id) if payment.received_on <= on]
+    return AccountSummary(
+        customer_id,
+        on,
+        ledger.balance(customer_id, on),
+        sum_amounts(open_amounts.values()),
+        sum_amounts(open_amounts[invoice.number] for invoice in overdue),
+        ledger.unapplied_credit(customer_id),
+        max((on - invoice.issue_date).days for invoice in open_invoices) if open_invoices else None,
+        max(payments) if payments else None,
+        ledger.average_days_to_pay(customer_id),
+    )

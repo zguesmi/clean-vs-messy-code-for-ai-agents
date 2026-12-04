@@ -1,14 +1,20 @@
-"""The revenue report: what was invoiced and credited in a period, before tax."""
+"""Revenue reports: what was invoiced, credited and paid in a period, before tax."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
-from invoicing.core.dates import ReportPeriod
-from invoicing.core.money import ZERO, sum_amounts
+from invoicing.core.dates import ReportPeriod, add_months, months_of_year, quarters_of_year
+from invoicing.core.money import ZERO, percent_rate, sum_amounts
+from invoicing.customers.customer import CustomerTier
+from invoicing.discounts.tiers import tier_for_spend
 from invoicing.documents.totals import net_by_category
 from invoicing.invoices.invoice import Invoice
+from invoicing.orders.order import Order
+from invoicing.orders.status import OrderStatus
 from invoicing.payments.ledger import Ledger
+from invoicing.payments.payment import PaymentMethod
 from invoicing.tax.category import TaxCategory
 
 
@@ -49,6 +55,112 @@ class RevenueReport:
         return self.invoiced - self.credited
 
 
+@dataclass(frozen=True)
+class PeriodRevenue:
+    """Revenue of one month or quarter. label is the period as text, such as "2026-03" or "2026-Q1"."""
+
+    label: str
+    start: date
+    end: date
+    invoiced: Decimal
+    credited: Decimal
+
+    @property
+    def net(self) -> Decimal:
+        return self.invoiced - self.credited
+
+
+@dataclass(frozen=True)
+class CustomerRevenue:
+    """Revenue of one customer in a period."""
+
+    customer_id: str
+    customer_name: str
+    invoiced: Decimal
+    credited: Decimal
+
+    @property
+    def net(self) -> Decimal:
+        return self.invoiced - self.credited
+
+
+@dataclass(frozen=True)
+class SkuRevenue:
+    """Goods sold under one SKU in a period.
+
+    quantity and line_total count credit notes as minus. line_total is the
+    price of the lines before discounts and tax.
+    """
+
+    sku: str
+    description: str
+    quantity: int
+    line_total: Decimal
+
+
+@dataclass(frozen=True)
+class TierRecommendation:
+    """The tier a customer has earned with the spend of the last twelve months."""
+
+    customer_id: str
+    customer_name: str
+    current_tier: CustomerTier
+    spend: Decimal
+    recommended_tier: CustomerTier
+
+    @property
+    def change(self) -> str:
+        """"upgrade", "downgrade" or "keep"."""
+        order = list(CustomerTier)
+        difference = order.index(self.recommended_tier) - order.index(self.current_tier)
+        return "upgrade" if difference > 0 else "downgrade" if difference < 0 else "keep"
+
+
+@dataclass(frozen=True)
+class CashRow:
+    """Money received by one payment method in a period."""
+
+    method: PaymentMethod
+    payments: int
+    amount: Decimal
+    fees: Decimal
+
+    @property
+    def net(self) -> Decimal:
+        return self.amount - self.fees
+
+
+@dataclass(frozen=True)
+class CashReport:
+    """Payments received in a period, by payment method in PaymentMethod order. Methods without payments are left out."""
+
+    start: date
+    end: date
+    rows: tuple[CashRow, ...]
+
+    @property
+    def amount(self) -> Decimal:
+        return sum_amounts(row.amount for row in self.rows)
+
+    @property
+    def fees(self) -> Decimal:
+        return sum_amounts(row.fees for row in self.rows)
+
+    @property
+    def net(self) -> Decimal:
+        return self.amount - self.fees
+
+
+@dataclass(frozen=True)
+class BacklogRow:
+    """Orders in one status and what is left to ship of them."""
+
+    status: OrderStatus
+    orders: int
+    unshipped_units: int
+    unshipped_value: Decimal
+
+
 def net_revenue(invoice: Invoice) -> Decimal:
     """Return the revenue of one invoice: its net, without tax."""
     return invoice.totals.net
@@ -73,6 +185,169 @@ def revenue_report(ledger: Ledger, start: date, end: date) -> RevenueReport:
         if category in invoiced or category in credited
     )
     return RevenueReport(period.start, period.end, rows)
+
+
+def revenue_by_month(ledger: Ledger, year: int) -> tuple[PeriodRevenue, ...]:
+    """Return the revenue of each of the twelve months of a year."""
+    return tuple(_period_revenue(ledger, period, f"{period.start:%Y-%m}") for period in months_of_year(year))
+
+
+def revenue_by_quarter(ledger: Ledger, year: int) -> tuple[PeriodRevenue, ...]:
+    """Return the revenue of each of the four quarters of a year."""
+    return tuple(
+        _period_revenue(ledger, period, f"{year}-Q{number}") for number, period in enumerate(quarters_of_year(year), start=1)
+    )
+
+
+def growth_percent(current: Decimal, previous: Decimal) -> Decimal | None:
+    """Return how much current is above previous, in percent, rounded to two decimals.
+
+    The result is negative when current is lower. None when previous is not above zero.
+    """
+    if previous <= 0:
+        return None
+    return percent_rate(current - previous, previous) if current >= previous else -percent_rate(previous - current, previous)
+
+
+def revenue_by_customer(ledger: Ledger, start: date, end: date) -> tuple[CustomerRevenue, ...]:
+    """Return the revenue of each customer, the customer with the highest net revenue first.
+
+    Customers with equal net revenue are sorted by customer ID. Customers
+    without a document in the period are left out.
+    """
+    period = ReportPeriod(start, end)
+    invoiced: dict[str, Decimal] = {}
+    credited: dict[str, Decimal] = {}
+    names: dict[str, str] = {}
+    for invoice in ledger.invoices_between(period):
+        customer = invoice.customer
+        names[customer.customer_id] = customer.name
+        invoiced[customer.customer_id] = invoiced.get(customer.customer_id, ZERO) + invoice.totals.net
+    for note in ledger.credit_notes_between(period):
+        customer = note.customer
+        names[customer.customer_id] = customer.name
+        credited[customer.customer_id] = credited.get(customer.customer_id, ZERO) + note.totals.net
+    rows = [CustomerRevenue(cid, names[cid], invoiced.get(cid, ZERO), credited.get(cid, ZERO)) for cid in names]
+    return tuple(sorted(rows, key=lambda row: (-row.net, row.customer_id)))
+
+
+def top_customers(ledger: Ledger, start: date, end: date, count: int = 5) -> tuple[CustomerRevenue, ...]:
+    """Return the customers with the highest net revenue in a period, at most count of them."""
+    return revenue_by_customer(ledger, start, end)[: max(count, 0)]
+
+
+def revenue_by_sku(ledger: Ledger, start: date, end: date) -> tuple[SkuRevenue, ...]:
+    """Return what each SKU sold in a period, the SKU with the highest line total first.
+
+    Lines without a SKU are left out. Credit notes take units and value away.
+    """
+    period = ReportPeriod(start, end)
+    sold: dict[str, list] = {}
+    for sign, lines in _lines_with_sign(ledger, period):
+        for line in lines:
+            if not line.sku:
+                continue
+            entry = sold.setdefault(line.sku, [line.description, 0, ZERO])
+            entry[1] += sign * line.quantity
+            entry[2] += sign * line.total
+    rows = [SkuRevenue(sku, description, quantity, total) for sku, (description, quantity, total) in sold.items()]
+    return tuple(sorted(rows, key=lambda row: (-row.line_total, row.sku)))
+
+
+def trailing_revenue(ledger: Ledger, customer_id: str, on: date, months: int = 12) -> Decimal:
+    """Return the net revenue of a customer over the last months months, up to and including a day.
+
+    The span starts the day after the same day of the month, months months
+    back, so twelve months from 2026-12-31 start on 2026-01-01.
+    """
+    start = add_months(on, -months) + timedelta(days=1)
+    rows = revenue_by_customer(ledger, start, on)
+    return next((row.net for row in rows if row.customer_id == customer_id), ZERO)
+
+
+def tier_recommendations(ledger: Ledger, on: date) -> tuple[TierRecommendation, ...]:
+    """Return the tier each customer has earned with the spend of the last twelve months up to a day.
+
+    Customers are sorted by customer ID. The spend is the net revenue.
+    """
+    recommendations = []
+    for customer_id in ledger.customer_ids():
+        customer = ledger.invoices(customer_id)[0].customer
+        spend = trailing_revenue(ledger, customer_id, on)
+        recommendations.append(TierRecommendation(customer_id, customer.name, customer.tier, spend, tier_for_spend(spend)))
+    return tuple(recommendations)
+
+
+def cash_report(ledger: Ledger, start: date, end: date) -> CashReport:
+    """Return the payments received from start to end, both days included, by payment method."""
+    period = ReportPeriod(start, end)
+    rows = []
+    payments = ledger.payments_between(period)
+    for method in PaymentMethod:
+        selected = [payment for payment in payments if payment.method is method]
+        if selected:
+            rows.append(
+                CashRow(
+                    method,
+                    len(selected),
+                    sum_amounts(payment.amount for payment in selected),
+                    sum_amounts(payment.processing_fee for payment in selected),
+                )
+            )
+    return CashReport(period.start, period.end, tuple(rows))
+
+
+def order_backlog(orders: Iterable[Order]) -> tuple[BacklogRow, ...]:
+    """Return what is left to ship, grouped by order status in OrderStatus order.
+
+    Statuses without orders are left out. The value of unshipped units is
+    their line price, before discounts and tax. Cancelled orders and draft
+    orders have shipped nothing, so all their units count as unshipped.
+    """
+    rows = []
+    orders = list(orders)
+    for status in OrderStatus:
+        selected = [order for order in orders if order.status is status]
+        if not selected:
+            continue
+        units = 0
+        value = ZERO
+        for order in selected:
+            waiting = order.backorder if order.backorder or order.status.accepts_shipments else _all_units(order)
+            units += sum(waiting.values())
+            value += sum_amounts(_unshipped_value(order, waiting))
+        rows.append(BacklogRow(status, len(selected), units, value))
+    return tuple(rows)
+
+
+def _all_units(order: Order) -> dict[str, int]:
+    units: dict[str, int] = {}
+    for line in order.line_items:
+        units[line.sku] = units.get(line.sku, 0) + line.quantity
+    return units
+
+
+def _unshipped_value(order: Order, waiting: dict[str, int]) -> list[Decimal]:
+    remaining = dict(waiting)
+    values = []
+    for line in order.line_items:
+        quantity = min(line.quantity, remaining.get(line.sku, 0))
+        if quantity:
+            remaining[line.sku] -= quantity
+            values.append(line.with_quantity(quantity).total)
+    return values
+
+
+def _period_revenue(ledger: Ledger, period: ReportPeriod, label: str) -> PeriodRevenue:
+    report = revenue_report(ledger, period.start, period.end)
+    return PeriodRevenue(label, period.start, period.end, report.invoiced, report.credited)
+
+
+def _lines_with_sign(ledger: Ledger, period: ReportPeriod):
+    for invoice in ledger.invoices_between(period):
+        yield 1, invoice.line_items
+    for note in ledger.credit_notes_between(period):
+        yield -1, note.line_items
 
 
 def _add(target: dict[TaxCategory, Decimal], amounts: dict[TaxCategory, Decimal]) -> None:

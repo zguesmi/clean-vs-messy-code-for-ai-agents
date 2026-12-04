@@ -77,6 +77,7 @@ class Subscription:
         self._coupon_periods_left = 0
         self._scheduled_end: date | None = None
         self._setup_fee_billed = False
+        self._ended_on: date | None = None
         self._credit_numbers = NumberSequence(f"CN-{self.reference}-", width=2)
 
     @property
@@ -125,6 +126,11 @@ class Subscription:
     def scheduled_end(self) -> date | None:
         """The last day of the subscription when it ends at the end of its period, else None."""
         return self._scheduled_end
+
+    @property
+    def ended_on(self) -> date | None:
+        """The day the subscription was cancelled, or None while it was not."""
+        return self._ended_on
 
     @property
     def setup_fee_billed(self) -> bool:
@@ -261,6 +267,7 @@ class Subscription:
         """End the subscription and return a credit note for the unused days of the period."""
         credit_note = changes.credit_unused_days(self, on, "Subscription cancelled")
         self._status = SubscriptionStatus.CANCELLED
+        self._ended_on = on
         return credit_note
 
     def pause(self, on: date) -> CreditNote:
