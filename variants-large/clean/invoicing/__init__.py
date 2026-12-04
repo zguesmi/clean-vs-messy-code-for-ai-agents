@@ -138,7 +138,7 @@ from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus, Recu
 from invoicing.invoices.late_fees import LateFeePolicy, late_fee_schedule, late_interest
 from invoicing.invoices.payment_terms import PAYMENT_TERMS_PRESETS, PaymentTerms
 from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Parcel, Shipment, ShippingRates, shipping_quote, split_into_parcels
-from invoicing.orders.conversion import BillingProgress
+from invoicing.orders.conversion import BillingProgress, ShipmentBilling
 from invoicing.orders.order import DeliveryPerformance, Order, Quote
 from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, can_change, next_statuses
 from invoicing.orders.validation import OrderProblem
@@ -404,6 +404,7 @@ __all__ = [
     "RowError",
     "ScheduledRenewal",
     "Shipment",
+    "ShipmentBilling",
     "ShippingRates",
     "SkuRevenue",
     "Statement",

@@ -343,6 +343,28 @@ class Order:
             return conversion.BillingProgress(ordered, ZERO, ordered, ZERO, ZERO)
         return conversion.billing_progress(self, self._fulfillment)
 
+    @property
+    def fraction_shipped(self) -> Decimal:
+        """The share of the ordered units that has shipped, from 0 to 1. Zero for a draft order."""
+        return self._fulfillment.fraction_shipped() if self._fulfillment else Decimal("0.0000")
+
+    def shipping_days(self) -> tuple[date, ...]:
+        """The days on which something shipped, earliest first. Empty for a draft order."""
+        return self._fulfillment.shipping_days() if self._fulfillment else ()
+
+    def units_shipped_on(self, day: date) -> int:
+        """How many units shipped on a day."""
+        return self._fulfillment.units_shipped_on(day) if self._fulfillment else 0
+
+    def uninvoiced_shipments(self) -> tuple[conversion.ShipmentBilling, ...]:
+        """List the shipped goods that no invoice has billed, shipment by shipment. Nothing is changed.
+
+        Staff use it to decide which shipments to bill. Empty for a draft order.
+        """
+        if self._fulfillment is None:
+            return ()
+        return conversion.uninvoiced_by_shipment(self, self._fulfillment)
+
     def delivery_performance(self, lead_business_days: int, calendar: HolidayCalendar | None = None) -> "DeliveryPerformance":
         """Compare the shipments with the promised day: the order date plus a number of business days.
 

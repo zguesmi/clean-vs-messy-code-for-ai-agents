@@ -8,7 +8,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from invoicing.core.dates import add_months
-from invoicing.core.money import ZERO, split_amount
+from invoicing.core.money import ZERO, allocate_amount, split_amount
 
 if TYPE_CHECKING:
     from invoicing.payments.payment import Payment
@@ -38,17 +38,20 @@ class AllocationStrategy(Enum):
     OLDEST_FIRST settles by issue date, which is what most customers expect.
     EARLIEST_DUE_FIRST settles by due date. LARGEST_FIRST and SMALLEST_FIRST
     settle by open amount. Invoices that tie keep the order they came in.
+    PRO_RATA does not settle one invoice after the other: it spreads the
+    payment over all open invoices in proportion to their open amounts.
     """
 
     OLDEST_FIRST = "oldest first"
     EARLIEST_DUE_FIRST = "earliest due first"
     LARGEST_FIRST = "largest first"
     SMALLEST_FIRST = "smallest first"
+    PRO_RATA = "pro rata"
 
 
 def order_candidates(candidates: Sequence[Candidate], strategy: AllocationStrategy) -> list[Candidate]:
     """Return the candidates in the order a strategy settles them. The input order breaks ties."""
-    if strategy is AllocationStrategy.OLDEST_FIRST:
+    if strategy in (AllocationStrategy.OLDEST_FIRST, AllocationStrategy.PRO_RATA):
         return sorted(candidates, key=lambda candidate: candidate.issue_date)
     if strategy is AllocationStrategy.EARLIEST_DUE_FIRST:
         return sorted(candidates, key=lambda candidate: candidate.due_date)
@@ -91,6 +94,8 @@ def allocate_with_target(
     """
     ordered = order_candidates(candidates, strategy)
     ordered.sort(key=lambda candidate: candidate.invoice_number != target)
+    if strategy is AllocationStrategy.PRO_RATA:
+        return _allocate_pro_rata(amount, ordered, target)
     return allocate_payment(amount, [(candidate.invoice_number, candidate.open_amount) for candidate in ordered])
 
 
@@ -223,3 +228,21 @@ def _named_invoice(payment: "Payment", available: dict[str, tuple[str, Decimal]]
         if customer_id == payment.customer_id and number in payment.reference:
             return number
     return None
+
+
+def _allocate_pro_rata(amount: Decimal, ordered: Sequence[Candidate], target: str) -> tuple[Allocation, ...]:
+    """Pay the target invoice first, then share what is left over the other invoices by their open amounts.
+
+    No invoice gets more than it has open. Cents that rounding leaves over go
+    to the invoices with the largest open amounts first.
+    """
+    first = [candidate for candidate in ordered if candidate.invoice_number == target]
+    allocations = list(allocate_payment(amount, [(candidate.invoice_number, candidate.open_amount) for candidate in first]))
+    remaining = amount - sum((allocation.amount for allocation in allocations), ZERO)
+    others = [candidate for candidate in ordered if candidate.invoice_number != target and candidate.open_amount > 0]
+    total_open = sum((candidate.open_amount for candidate in others), ZERO)
+    if remaining > 0 and total_open > 0:
+        spread = min(remaining, total_open)
+        shares = allocate_amount(spread, [candidate.open_amount for candidate in others])
+        allocations += [Allocation(candidate.invoice_number, share) for candidate, share in zip(others, shares) if share > 0]
+    return tuple(allocations)

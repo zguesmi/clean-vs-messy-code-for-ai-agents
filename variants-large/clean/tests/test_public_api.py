@@ -106,6 +106,7 @@ PUBLIC_NAMES = {
     "RowError",
     "ScheduledRenewal",
     "Shipment",
+    "ShipmentBilling",
     "ShippingRates",
     "SkuRevenue",
     "Statement",

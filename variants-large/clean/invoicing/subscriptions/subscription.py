@@ -13,7 +13,7 @@ from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.totals import InvoiceTotals
 from invoicing.invoices.invoice import Invoice
-from invoicing.subscriptions import changes, periods, renewal
+from invoicing.subscriptions import changes, periods, proration, renewal
 from invoicing.subscriptions.changes import PlanChange
 from invoicing.subscriptions.plan import AddOn, Plan
 from invoicing.subscriptions.renewal import ScheduledRenewal
@@ -306,6 +306,26 @@ class Subscription:
     def preview_renewal(self, on: date) -> InvoiceTotals:
         """Return the totals a renewal on a day would have. The subscription does not change."""
         return renewal.preview_renewal(self, on)
+
+    def daily_rate(self, on: date) -> Decimal:
+        """Return what one day of the current billing period costs, before tax, rounded to cents."""
+        start, end = self.current_period(on)
+        return proration.daily_rate(self.billed_price_with(self._plan, on), start, end)
+
+    def reactivate(self, on: date, *, within_days: int = 30) -> None:
+        """Win back a customer who cancelled recently: the subscription is active again and a new billing period starts on the day.
+
+        Raises:
+            SubscriptionError: If the subscription was not cancelled, or it was cancelled more than within_days days ago.
+        """
+        if self._status is not SubscriptionStatus.CANCELLED or self._ended_on is None:
+            raise SubscriptionError(f"a {self._status.value} subscription cannot be reactivated")
+        if (on - self._ended_on).days > within_days:
+            raise SubscriptionError(f"subscription was cancelled on {self._ended_on}, more than {within_days} days ago")
+        self._anchor = on
+        self._status = SubscriptionStatus.ACTIVE
+        self._ended_on = None
+        self._scheduled_end = None
 
     def cancel(self, on: date) -> CreditNote:
         """End the subscription and return a credit note for the unused days of the period."""

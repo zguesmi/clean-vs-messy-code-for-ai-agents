@@ -47,3 +47,13 @@ def used_amount(price: Decimal, period_start: date, period_end: date, on: date) 
     Revenue is earned in this amount. The arguments are those of unused_amount.
     """
     return price - unused_amount(price, period_start, period_end, on)
+
+
+def daily_rate(price: Decimal, period_start: date, period_end: date) -> Decimal:
+    """Return what one day of a billing period costs, rounded to cents.
+
+    It is for information, such as a price list that shows "about 1.03 a
+    day". Money that changes hands for part of a period uses unused_amount,
+    which does not round every day.
+    """
+    return round_to_cents(price / period_days(period_start, period_end))

@@ -136,6 +136,26 @@ class Fulfillment:
             return None
         return days_between(ordered_on, self.last_shipped_on)
 
+    def units_shipped_on(self, day: date) -> int:
+        """Return how many units left the warehouse on a day, over all SKUs."""
+        return sum(shipment.quantity for shipment in self._shipments if shipment.shipped_on == day)
+
+    def shipping_days(self) -> tuple[date, ...]:
+        """Return the days on which something shipped, earliest first, each day once."""
+        return tuple(sorted({shipment.shipped_on for shipment in self._shipments}))
+
+    def fraction_shipped(self) -> Decimal:
+        """Return the share of the ordered units that has shipped, from 0 to 1, to four decimals.
+
+        Cancelled units leave the base, so an order whose backorder was
+        closed is fully shipped. An empty order counts as shipped.
+        """
+        ordered = sum(self._ordered.values()) - sum(self._cancelled.values())
+        if ordered <= 0:
+            return Decimal("1.0000")
+        shipped = sum(shipment.quantity for shipment in self._shipments)
+        return (Decimal(shipped) / ordered).quantize(Decimal("0.0001"))
+
     def invoiced_quantity(self, sku: str) -> int:
         return self._invoiced.get(sku, 0)
 
