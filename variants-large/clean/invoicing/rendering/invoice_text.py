@@ -1,10 +1,12 @@
 """Plain-text rendering of the documents that bill: invoices and orders."""
 
+from collections.abc import Iterable
 from html import escape
 
 from invoicing.core.money import format_amount
 from invoicing.invoices.invoice import Invoice
-from invoicing.orders.order import Order
+from invoicing.orders.fulfillment import Parcel
+from invoicing.orders.order import Order, Quote
 from invoicing.rendering import layout
 
 
@@ -159,3 +161,30 @@ _MARKDOWN_SPECIAL = "\\`*_{}[]<>()#+-.!|"
 
 def _escape_markdown(text: str) -> str:
     return "".join(f"\\{character}" if character in _MARKDOWN_SPECIAL else character for character in text)
+
+
+def render_quote(quote: Quote) -> str:
+    """Return the quote as text: header with its status and last valid day, one row per line, then totals."""
+    title = f"Quote {quote.number}" if quote.number else "Quote"
+    header = [title, f"Date: {quote.quote_date.isoformat()}", f"Status: {quote.status.value}"]
+    if quote.valid_until is not None:
+        header.append(f"Valid until: {quote.valid_until.isoformat()}")
+    header.append(layout.bill_to(quote.customer))
+    return layout.join_sections(
+        [
+            header,
+            [layout.item_row(item) for item in quote.line_items],
+            layout.summary_rows(quote.totals, quote.customer, quote.coupon, quote.tax_table),
+        ]
+    )
+
+
+def render_parcels(parcels: Iterable[Parcel]) -> str:
+    """Return parcels as a table of their contents and weight, with the number of parcels at the end."""
+    parcels = list(parcels)
+    rows = [
+        [str(number), ", ".join(f"{quantity} x {sku}" for sku, quantity in parcel.items), f"{parcel.weight_grams} g"]
+        for number, parcel in enumerate(parcels, start=1)
+    ]
+    table = layout.table(["Parcel", "Contents", "Weight"], rows, right_aligned={2}) if rows else ["Nothing to pack"]
+    return layout.join_sections([["Parcels"], table, [layout.plural(len(parcels), "parcel")]])

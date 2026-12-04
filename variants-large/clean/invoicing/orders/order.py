@@ -530,6 +530,10 @@ class Quote:
         return self._order.number
 
     @property
+    def tax_table(self) -> TaxTable:
+        return self._order.tax_table
+
+    @property
     def quote_date(self) -> date:
         return self._order.order_date
 

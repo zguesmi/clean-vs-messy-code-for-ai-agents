@@ -5,7 +5,9 @@ from datetime import date
 from decimal import Decimal
 
 from invoicing.core.money import format_amount
+from invoicing.payments.allocation import PlannedPayment, Reconciliation, plan_status
 from invoicing.payments.ledger import LedgerEvent
+from invoicing.payments.payment import Payment
 from invoicing.rendering import layout
 from invoicing.reporting.aging import AgingDetail, AgingReport, AgingRow, LedgerFinding, PaymentBehavior
 from invoicing.reporting.deferred import ForecastMonth, MrrMovement, SubscriptionSummary
@@ -272,3 +274,50 @@ def render_month_end(summary: MonthEnd) -> str:
     ]
     heading = f"Month end {summary.period.start:%Y-%m}"
     return layout.join_sections([[heading], layout.key_value_rows(pairs), [render_findings(summary.findings)] if summary.findings else []])
+
+
+def render_payment_plan(plan: Iterable[PlannedPayment], invoice_number: str, on: date) -> str:
+    """Return a payment plan as a table of due dates, amounts and what is paid, with its status on a day."""
+    plan = list(plan)
+    if not plan:
+        return f"Invoice {invoice_number} has no payment plan"
+    rows = [
+        [str(item.number), item.due_date.isoformat(), format_amount(item.amount), format_amount(item.paid), "paid" if item.is_settled else "open"]
+        for item in plan
+    ]
+    return layout.join_sections(
+        [
+            [f"Payment plan of invoice {invoice_number}"],
+            layout.table(["No.", "Due", "Amount", "Paid", "State"], rows, right_aligned={2, 3}),
+            [f"Status on {on.isoformat()}: {plan_status(plan, on)}"],
+        ]
+    )
+
+
+def render_reconciliation(result: Reconciliation) -> str:
+    """Return the result of matching payments: the matches as a table, then the payments a person has to decide on."""
+    matches = [
+        [match.payment.customer_id, format_amount(match.payment.amount), match.invoice_number, match.reason] for match in result.matched
+    ]
+    sections = [["Payment matching"]]
+    sections.append(layout.table(["Customer", "Amount", "Invoice", "Matched by"], matches, right_aligned={1}) if matches else ["No matches"])
+    for title, payments in (("Ambiguous", result.ambiguous), ("Unmatched", result.unmatched)):
+        if payments:
+            sections.append([f"{title}: " + ", ".join(f"{p.customer_id} {format_amount(p.amount)}" for p in payments)])
+    return layout.join_sections(sections)
+
+
+def render_direct_debit_run(payments: Iterable[Payment], on: date) -> str:
+    """Return the payments collected by a direct debit run as a table, with the total."""
+    payments = list(payments)
+    if not payments:
+        return layout.join_sections([[f"Direct debit run on {on.isoformat()}"], ["Nothing collected"]])
+    rows = [[p.customer_id, p.invoice_number, format_amount(p.amount), p.reference] for p in payments]
+    total = sum((p.amount for p in payments), Decimal("0.00"))
+    return layout.join_sections(
+        [
+            [f"Direct debit run on {on.isoformat()}"],
+            layout.table(["Customer", "Invoice", "Amount", "Reference"], rows, right_aligned={2}),
+            [f"{layout.plural(len(payments), 'collection')}, total {format_amount(total)}"],
+        ]
+    )
