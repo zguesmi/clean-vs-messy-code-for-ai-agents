@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from invoicing.catalog.product import Product
 from invoicing.core.money import round_to_cents, to_non_negative
-from invoicing.tax.category import TaxCategory
+from invoicing.tax.category import TaxCategory, parse_category
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,36 @@ class LineItem:
             weight_grams=product.weight_grams,
         )
 
+    def to_dict(self) -> dict[str, object]:
+        """Return the line as a dict of plain values: text, whole numbers and amounts as text. from_dict reads it back."""
+        return {
+            "description": self.description,
+            "unit_price": str(self.unit_price),
+            "quantity": self.quantity,
+            "tax_category": self.tax_category.value,
+            "sku": self.sku,
+            "weight_grams": self.weight_grams,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> "LineItem":
+        """Make a line from the dict that to_dict gives. Fields may be left out where the constructor has defaults.
+
+        Raises:
+            ValueError: If a required field is missing or a value is not valid.
+        """
+        for field in ("description", "unit_price", "quantity"):
+            if field not in data:
+                raise ValueError(f"line is missing {field}")
+        return cls(
+            str(data["description"]),
+            Decimal(str(data["unit_price"])),
+            _whole_number(data["quantity"], "quantity"),
+            parse_category(str(data.get("tax_category", "standard"))),
+            str(data.get("sku", "")),
+            _whole_number(data.get("weight_grams", 0), "weight_grams"),
+        )
+
     def with_quantity(self, quantity: int) -> "LineItem":
         """Return a copy of the line with another quantity. Credit notes and partial invoices use it."""
         return dataclasses.replace(self, quantity=quantity)
@@ -85,3 +115,9 @@ class LineItem:
     def total(self) -> Decimal:
         """Price of the line before document-level discounts and tax, rounded to cents."""
         return round_to_cents(self.unit_price * self.quantity)
+
+
+def _whole_number(value: object, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, str)) or (isinstance(value, str) and not value.strip().lstrip("-").isdigit()):
+        raise ValueError(f"{field} must be a whole number, got {value!r}")
+    return int(value)

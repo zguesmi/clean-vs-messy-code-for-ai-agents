@@ -87,6 +87,56 @@ class Customer:
         parts = [self.name, self.email, self.address.one_line()]
         return " | ".join(part for part in parts if part)
 
+    def to_dict(self) -> dict[str, object]:
+        """Return the customer as a dict of plain values. from_dict reads it back."""
+        return {
+            "customer_id": self.customer_id,
+            "name": self.name,
+            "address": {
+                "country": self.address.country,
+                "region": self.address.region,
+                "street": self.address.street,
+                "city": self.address.city,
+                "postal_code": self.address.postal_code,
+            },
+            "tier": self.tier.value,
+            "tax_exempt": self.tax_exempt,
+            "credit_limit": None if self.credit_limit is None else str(self.credit_limit),
+            "email": self.email,
+            "vat_id": self.vat_id,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> "Customer":
+        """Make a customer from the dict that to_dict gives.
+
+        Raises:
+            ValueError: If customer_id, name or the address is missing, or a value is not valid.
+        """
+        address = data.get("address")
+        for field in ("customer_id", "name"):
+            if field not in data:
+                raise ValueError(f"customer is missing {field}")
+        if not isinstance(address, dict) or "country" not in address:
+            raise ValueError("customer is missing an address with a country")
+        limit = data.get("credit_limit")
+        return cls(
+            str(data["customer_id"]),
+            str(data["name"]),
+            Address(
+                str(address["country"]),
+                str(address.get("region", "")),
+                str(address.get("street", "")),
+                str(address.get("city", "")),
+                str(address.get("postal_code", "")),
+            ),
+            CustomerTier(str(data.get("tier", "standard"))),
+            bool(data.get("tax_exempt", False)),
+            None if limit in (None, "") else Decimal(str(limit)),
+            str(data.get("email", "")),
+            str(data.get("vat_id", "")),
+        )
+
     def with_email(self, email: str) -> "Customer":
         """Return a copy of the customer with another email address. An empty text removes it."""
         return dataclasses.replace(self, email=email)

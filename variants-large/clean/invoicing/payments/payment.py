@@ -53,6 +53,36 @@ class Payment:
         object.__setattr__(self, "reference", self.reference.strip())
         object.__setattr__(self, "invoice_number", self.invoice_number.strip())
 
+    def to_dict(self) -> dict[str, object]:
+        """Return the payment as a dict of plain values. from_dict reads it back."""
+        return {
+            "customer_id": self.customer_id,
+            "amount": str(self.amount),
+            "received_on": self.received_on.isoformat(),
+            "reference": self.reference,
+            "method": self.method.value,
+            "invoice_number": self.invoice_number,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> "Payment":
+        """Make a payment from the dict that to_dict gives.
+
+        Raises:
+            ValueError: If customer_id, amount or received_on is missing, or a value is not valid.
+        """
+        for field in ("customer_id", "amount", "received_on"):
+            if field not in data:
+                raise ValueError(f"payment is missing {field}")
+        return cls(
+            str(data["customer_id"]),
+            Decimal(str(data["amount"])),
+            date.fromisoformat(str(data["received_on"])),
+            reference=str(data.get("reference", "")),
+            method=PaymentMethod(str(data.get("method", PaymentMethod.BANK_TRANSFER.value))),
+            invoice_number=str(data.get("invoice_number", "")),
+        )
+
     @property
     def processing_fee(self) -> Decimal:
         """What the payment costs the business to receive, rounded to cents."""

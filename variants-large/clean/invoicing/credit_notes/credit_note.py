@@ -100,6 +100,42 @@ class CreditNote:
         """True when the note credits nothing: all its lines are free."""
         return not self.totals.subtotal
 
+    def to_dict(self) -> dict[str, object]:
+        """Return the credit note as a dict of plain values. from_dict reads it back."""
+        return {
+            "number": self._number,
+            "issue_date": self._issue_date.isoformat(),
+            "customer": self._customer.to_dict() if self._customer else None,
+            "lines": [line.to_dict() for line in self._line_items],
+            "invoice_number": self._invoice_number,
+            "reason": self._reason,
+            "reason_code": self._reason_code.value,
+            "coupon": self._coupon.describe() if self._coupon else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object], tax_table: TaxTable = DEFAULT_TAX_TABLE) -> "CreditNote":
+        """Make a credit note from the dict that to_dict gives.
+
+        Raises:
+            ValueError: If lines or issue_date is missing, or a value is not valid.
+            CreditNoteError: If the credit note has no lines.
+        """
+        if "issue_date" not in data or "lines" not in data:
+            raise ValueError("credit note is missing issue_date or lines")
+        customer = data.get("customer")
+        return cls(
+            Customer.from_dict(customer) if customer else None,
+            str(data.get("number", "")),
+            [LineItem.from_dict(line) for line in data["lines"]],
+            invoice_number=str(data.get("invoice_number", "")),
+            issue_date=date.fromisoformat(str(data["issue_date"])),
+            reason=str(data.get("reason", "")),
+            coupon=Coupon.parse(str(data["coupon"])) if data.get("coupon") else None,
+            tax_table=tax_table,
+            reason_code=CreditReason(str(data.get("reason_code", CreditReason.OTHER.value))),
+        )
+
     def describe(self) -> str:
         """Return the note in one line: number, reason and the amount the customer gets back."""
         label = self._number or "(no number)"

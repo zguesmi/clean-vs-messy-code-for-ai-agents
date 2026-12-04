@@ -1,5 +1,6 @@
 """The invoice: who is billed, for what, and how much."""
 
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -253,6 +254,75 @@ class Invoice:
     def amount_due_on(self, day: date) -> Decimal:
         """Total plus any late fee, less any early payment discount, if the invoice is paid on the given day."""
         return self.total + self.late_fee_on(day) - self.early_payment_discount_on(day)
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the invoice as a dict of plain values, for storage or for another system.
+
+        The dict holds the customer, the lines, the coupon as text, the
+        payment terms as text, the references and the status. The tax table
+        is not part of it: from_dict takes one.
+        """
+        return {
+            "number": self._number,
+            "issue_date": self._issue_date.isoformat(),
+            "customer": self._customer.to_dict() if self._customer else None,
+            "lines": [line.to_dict() for line in self.line_items],
+            "coupon": self._coupon.describe() if self._coupon else None,
+            "terms": self._terms.describe() if self._terms else None,
+            "purchase_order": self._purchase_order,
+            "notes": self._notes,
+            "status": self._status.value,
+            "void_reason": self._void_reason,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object], tax_table: TaxTable = DEFAULT_TAX_TABLE) -> "Invoice":
+        """Make an invoice from the dict that to_dict gives.
+
+        The invoice gets the status it had. A coupon comes back as it is
+        written by Coupon.describe, so a coupon with a restriction that the
+        text cannot show, such as tiers, loses it.
+
+        Raises:
+            ValueError: If the dict is missing the issue date or a value is not valid.
+        """
+        if "issue_date" not in data:
+            raise ValueError("invoice is missing issue_date")
+        customer = data.get("customer")
+        invoice = cls(
+            Customer.from_dict(customer) if customer else None,
+            issue_date=date.fromisoformat(str(data["issue_date"])),
+            number=str(data.get("number", "")),
+            tax_table=tax_table,
+            terms=PaymentTerms.parse(str(data["terms"])) if data.get("terms") else None,
+            purchase_order=str(data.get("purchase_order", "")),
+            notes=str(data.get("notes", "")),
+        )
+        for line in data.get("lines", []):
+            invoice.add(LineItem.from_dict(line))
+        if data.get("coupon"):
+            invoice._coupon = Coupon.parse(str(data["coupon"]))
+        status = InvoiceStatus(str(data.get("status", InvoiceStatus.DRAFT.value)))
+        if status is not InvoiceStatus.DRAFT:
+            invoice.finalize()
+        if status is InvoiceStatus.VOID:
+            invoice.void(str(data.get("void_reason", "")) or "Voided")
+        return invoice
+
+    def to_json(self) -> str:
+        """Return the invoice as JSON text with the keys of to_dict, sorted, indented by two spaces."""
+        return json.dumps(self.to_dict(), indent=2, sort_keys=True)
+
+    @classmethod
+    def from_json(cls, text: str, tax_table: TaxTable = DEFAULT_TAX_TABLE) -> "Invoice":
+        """Make an invoice from JSON text that to_json gives. Raise ValueError if the text is not valid JSON."""
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"not valid JSON: {error}") from None
+        if not isinstance(data, dict):
+            raise ValueError("an invoice in JSON is an object")
+        return cls.from_dict(data, tax_table)
 
     def status_on(self, day: date) -> str:
         """Return where the invoice stands on a day, by its due date: "not due", "due today" or "overdue".
