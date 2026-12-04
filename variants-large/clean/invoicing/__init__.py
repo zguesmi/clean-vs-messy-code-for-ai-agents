@@ -70,10 +70,10 @@ from invoicing.invoices.late_fees import LateFeePolicy, late_fee_schedule, late_
 from invoicing.invoices.payment_terms import PAYMENT_TERMS_PRESETS, PaymentTerms
 from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Parcel, Shipment, ShippingRates, split_into_parcels
 from invoicing.orders.conversion import BillingProgress
-from invoicing.orders.order import DeliveryPerformance, Order
-from invoicing.orders.status import OrderStatus, StatusChange, can_change, next_statuses
+from invoicing.orders.order import DeliveryPerformance, Order, Quote
+from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, can_change, next_statuses
 from invoicing.orders.validation import OrderProblem
-from invoicing.payments.allocation import Allocation, AllocationStrategy, PlannedPayment
+from invoicing.payments.allocation import Allocation, AllocationStrategy, Match, PlannedPayment, Reconciliation
 from invoicing.payments.balances import collection_effectiveness, credit_utilization, days_sales_outstanding, paid_fraction, payment_status, weighted_average_age
 from invoicing.payments.dunning import (
     LevelSummary,
@@ -248,6 +248,7 @@ __all__ = [
     "LevelSummary",
     "LineItem",
     "LineNet",
+    "Match",
     "MrrMovement",
     "NextReminder",
     "NumberSequence",
@@ -272,6 +273,9 @@ __all__ = [
     "PriceChange",
     "PriceList",
     "Product",
+    "Quote",
+    "QuoteStatus",
+    "Reconciliation",
     "Refund",
     "Reminder",
     "ReportPeriod",

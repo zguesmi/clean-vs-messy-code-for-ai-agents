@@ -1,5 +1,6 @@
 """The ledger: invoices, credit notes and payments of all customers."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -17,8 +18,10 @@ from invoicing.payments.allocation import (
     PlannedPayment,
     allocate_with_target,
     apply_to_plan,
+    Reconciliation,
     build_payment_plan,
     plan_status,
+    reconcile,
 )
 from invoicing.payments.balances import is_open, open_amount, payment_status
 from invoicing.payments.payment import Payment, Refund
@@ -156,6 +159,18 @@ class Ledger:
             self._applied.append(_Applied(allocation.invoice_number, allocation.amount, payment.received_on))
         self._log(payment.received_on, "payment", payment.reference, payment.customer_id, payment.amount)
         return allocations
+
+    def reconcile(self, payments: Sequence[Payment], on: date | None = None) -> Reconciliation:
+        """Match incoming payments to the open invoices of the ledger without recording them.
+
+        The invoices considered are those open on the day, or now without a
+        day. Use the matches to fill in invoice_number before recording the payments.
+        """
+        open_invoices = [
+            (invoice.number, invoice.customer.customer_id, self.open_amount(invoice.number, on))
+            for invoice in self.open_invoices(on=on)
+        ]
+        return reconcile(payments, open_invoices)
 
     def record_refund(self, refund: Refund) -> None:
         """Pay unapplied credit back to a customer.

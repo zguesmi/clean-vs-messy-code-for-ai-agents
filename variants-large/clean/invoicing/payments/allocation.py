@@ -5,9 +5,13 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from invoicing.core.dates import add_months
 from invoicing.core.money import ZERO, split_amount
+
+if TYPE_CHECKING:
+    from invoicing.payments.payment import Payment
 
 
 @dataclass(frozen=True)
@@ -152,3 +156,70 @@ def plan_status(plan: Sequence[PlannedPayment], on: date) -> str:
     if all(item.is_settled for item in plan):
         return "complete"
     return "behind" if overdue_payments(plan, on) else "on track"
+
+
+@dataclass(frozen=True)
+class Match:
+    """A payment and the invoice it was matched to, with the reason for the match."""
+
+    payment: "Payment"
+    invoice_number: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Reconciliation:
+    """The result of matching incoming payments to open invoices.
+
+    matched payments name their invoice, by the invoice number or by an exact
+    amount. ambiguous payments fit several invoices, and unmatched payments
+    fit none, so a person has to decide.
+    """
+
+    matched: tuple[Match, ...]
+    ambiguous: tuple["Payment", ...]
+    unmatched: tuple["Payment", ...]
+
+
+def reconcile(payments: Sequence["Payment"], open_invoices: Sequence[tuple[str, str, Decimal]]) -> Reconciliation:
+    """Match payments to invoices.
+
+    A payment that names an invoice number, in its invoice_number field or
+    inside its reference text, goes to that invoice. Otherwise a payment goes
+    to the one open invoice of its customer with exactly its amount. Two or
+    more such invoices make it ambiguous. An invoice takes one payment.
+
+    Args:
+        payments: The payments to match.
+        open_invoices: Triples of invoice number, customer ID and open amount.
+    """
+    available = {number: (customer_id, amount) for number, customer_id, amount in open_invoices}
+    matched: list[Match] = []
+    ambiguous: list = []
+    unmatched: list = []
+    for payment in payments:
+        named = _named_invoice(payment, available)
+        if named is not None:
+            matched.append(Match(payment, named, "invoice number"))
+            del available[named]
+            continue
+        same_amount = [
+            number for number, (customer_id, amount) in available.items() if customer_id == payment.customer_id and amount == payment.amount
+        ]
+        if len(same_amount) == 1:
+            matched.append(Match(payment, same_amount[0], "amount"))
+            del available[same_amount[0]]
+        elif same_amount:
+            ambiguous.append(payment)
+        else:
+            unmatched.append(payment)
+    return Reconciliation(tuple(matched), tuple(ambiguous), tuple(unmatched))
+
+
+def _named_invoice(payment: "Payment", available: dict[str, tuple[str, Decimal]]) -> str | None:
+    if payment.invoice_number in available and available[payment.invoice_number][0] == payment.customer_id:
+        return payment.invoice_number
+    for number, (customer_id, _) in available.items():
+        if customer_id == payment.customer_id and number in payment.reference:
+            return number
+    return None

@@ -97,3 +97,34 @@ def days_in_status(history: tuple[StatusChange, ...], status: OrderStatus, today
         left = history[index + 1].changed_on if index + 1 < len(history) else today
         total += max((left - change.changed_on).days, 0)
     return total
+
+
+class QuoteStatus(Enum):
+    """Where a quote is in its life.
+
+    A new quote is a DRAFT. Sending it makes it SENT. The customer then
+    accepts it, which makes it ACCEPTED, or declines it, which makes it
+    DECLINED. A SENT quote that is not accepted by its last valid day is
+    EXPIRED.
+    """
+
+    DRAFT = "draft"
+    SENT = "sent"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+
+
+QUOTE_CHANGES = {
+    QuoteStatus.DRAFT: {QuoteStatus.SENT},
+    QuoteStatus.SENT: {QuoteStatus.ACCEPTED, QuoteStatus.DECLINED, QuoteStatus.EXPIRED},
+    QuoteStatus.ACCEPTED: set(),
+    QuoteStatus.DECLINED: set(),
+    QuoteStatus.EXPIRED: set(),
+}
+
+
+def require_quote_change(current: QuoteStatus, new: QuoteStatus) -> None:
+    """Raise OrderError if a quote may not change from current to new."""
+    if new not in QUOTE_CHANGES[current]:
+        raise OrderError(f"a quote that is {current.value} cannot become {new.value}")

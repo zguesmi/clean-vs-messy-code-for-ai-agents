@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicing.catalog.catalog import Catalog, Stock
@@ -21,7 +21,7 @@ from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders import conversion
 from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Fulfillment, Parcel, Shipment, ShippingRates, split_into_parcels
-from invoicing.orders.status import OrderStatus, StatusChange, days_in_status, require_change
+from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, days_in_status, require_change, require_quote_change
 from invoicing.orders.validation import OrderProblem, order_problems, validate_order
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
@@ -458,3 +458,141 @@ class DeliveryPerformance:
 
 def _is_bundle(catalog: Catalog, sku: str) -> bool:
     return normalize_sku(sku) in {bundle.sku for bundle in catalog.bundles}
+
+
+
+class Quote:
+    """An offer to a customer, with prices that hold for a number of days.
+
+    A quote has lines and a coupon like an order. It is sent to the customer
+    on a day, and is valid for valid_days days from then, the sending day
+    included. The customer accepts it while it is valid, and accept() makes
+    the order. A quote that was not accepted in time is expired.
+    """
+
+    def __init__(
+        self,
+        customer: Customer,
+        *,
+        quote_date: date | None = None,
+        number: str = "",
+        valid_days: int = 30,
+        tax_table: TaxTable = DEFAULT_TAX_TABLE,
+    ) -> None:
+        if valid_days < 1:
+            raise OrderError("a quote must be valid for at least one day")
+        self._order = Order(customer, order_date=quote_date, number=number, tax_table=tax_table)
+        self._valid_days = valid_days
+        self._status = QuoteStatus.DRAFT
+        self._sent_on: date | None = None
+        self._decline_reason = ""
+
+    @property
+    def customer(self) -> Customer:
+        return self._order.customer
+
+    @property
+    def number(self) -> str:
+        return self._order.number
+
+    @property
+    def quote_date(self) -> date:
+        return self._order.order_date
+
+    @property
+    def status(self) -> QuoteStatus:
+        return self._status
+
+    @property
+    def valid_days(self) -> int:
+        return self._valid_days
+
+    @property
+    def sent_on(self) -> date | None:
+        return self._sent_on
+
+    @property
+    def valid_until(self) -> date | None:
+        """The last day the customer can accept the quote, or None before it is sent."""
+        if self._sent_on is None:
+            return None
+        return self._sent_on + timedelta(days=self._valid_days - 1)
+
+    @property
+    def decline_reason(self) -> str:
+        return self._decline_reason
+
+    @property
+    def line_items(self) -> tuple[LineItem, ...]:
+        return self._order.line_items
+
+    @property
+    def coupon(self) -> Coupon | None:
+        return self._order.coupon
+
+    @property
+    def totals(self) -> InvoiceTotals:
+        return self._order.totals
+
+    @property
+    def total(self) -> Decimal:
+        return self._order.total
+
+    def add(self, line_item: LineItem) -> None:
+        """Add a line. Raise OrderError unless the quote is a draft."""
+        self._require_draft()
+        self._order.add(line_item)
+
+    def add_product(self, product: Product, quantity: int, price_list: PriceList | None = None) -> LineItem:
+        """Add a line for a catalog product and return it. Raise OrderError unless the quote is a draft."""
+        self._require_draft()
+        return self._order.add_product(product, quantity, price_list)
+
+    def apply_coupon(self, coupon: Coupon) -> None:
+        """Attach a coupon. Raise OrderError unless the quote is a draft, and CouponError as an order does."""
+        self._require_draft()
+        self._order.apply_coupon(coupon)
+
+    def send(self, on: date) -> None:
+        """Send the quote to the customer. It is valid from this day for valid_days days.
+
+        Raise OrderError if the quote is not a draft or has no lines.
+        """
+        require_quote_change(self._status, QuoteStatus.SENT)
+        if not self._order.line_items:
+            raise OrderError("a quote needs at least one line before it is sent")
+        self._status = QuoteStatus.SENT
+        self._sent_on = on
+
+    def accept(self, on: date, *, outstanding: Decimal = ZERO) -> Order:
+        """Accept the quote on a day and return the confirmed order with the lines and the coupon of the quote.
+
+        Raises:
+            OrderError: If the quote is not sent, or is not valid on the day. A quote that is too late becomes expired.
+            CreditLimitError: If the order is above the credit limit of the customer.
+        """
+        if self._status is QuoteStatus.SENT and on > self.valid_until:
+            self._status = QuoteStatus.EXPIRED
+            raise OrderError(f"quote expired on {self.valid_until}")
+        require_quote_change(self._status, QuoteStatus.ACCEPTED)
+        order = self._order.copy_as_draft(on, self.number)
+        order.confirm(outstanding=outstanding, on=on)
+        self._status = QuoteStatus.ACCEPTED
+        return order
+
+    def decline(self, reason: str = "") -> None:
+        """Record that the customer declined the quote. Raise OrderError unless the quote is sent."""
+        require_quote_change(self._status, QuoteStatus.DECLINED)
+        self._status = QuoteStatus.DECLINED
+        self._decline_reason = reason.strip()
+
+    def expire_if_late(self, today: date) -> bool:
+        """Mark a sent quote as expired when its last valid day has passed. Return True if it did."""
+        if self._status is QuoteStatus.SENT and today > self.valid_until:
+            self._status = QuoteStatus.EXPIRED
+            return True
+        return False
+
+    def _require_draft(self) -> None:
+        if self._status is not QuoteStatus.DRAFT:
+            raise OrderError(f"a quote that is {self._status.value} cannot change")
