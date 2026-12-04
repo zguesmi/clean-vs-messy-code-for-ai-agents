@@ -124,6 +124,17 @@ class PriceList:
                 prices[row["sku"]] = price
         return cls(prices, breaks=breaks)
 
+    def below_cost(self, products: Sequence[Product], quantity: int = 1) -> tuple[Product, ...]:
+        """Return the products that this price list sells for less than they cost, in the order given.
+
+        Products without a cost price are left out. The price counts the quantity breaks for the quantity.
+        """
+        return tuple(
+            product
+            for product in products
+            if product.cost_price is not None and self.price_for(product, quantity) < product.cost_price
+        )
+
     def skus(self) -> tuple[str, ...]:
         """Return the SKUs the price list has a price or a quantity break for, sorted."""
         return tuple(sorted(self._skus()))

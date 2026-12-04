@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.dates import ReportPeriod, months_in
+from invoicing.core.dates import ReportPeriod, add_months, months_in
 from invoicing.core.errors import SubscriptionError
-from invoicing.core.money import ZERO, round_to_cents, sum_amounts
+from invoicing.core.money import ZERO, allocate_amount, round_to_cents, sum_amounts
 from invoicing.subscriptions.proration import unused_amount, used_amount
 from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
 
@@ -191,3 +191,23 @@ def _earned_amount(subscription: Subscription, on: date) -> Decimal:
         return ZERO
     start, end = subscription.current_period(on)
     return used_amount(subscription.billed_price_with(subscription.plan, on), start, end, on)
+
+
+def recognition_schedule(subscription: Subscription, on: date) -> tuple[tuple[str, Decimal], ...]:
+    """Return how the price of the billing period of a day is recognized as revenue, month by month.
+
+    A period billed in advance earns its price in equal monthly parts: a
+    yearly price is twelve parts, a monthly price is one. The parts are in
+    whole cents and add up to the price. Each part has the label of its
+    month, such as "2026-03", counted from the start of the period. The price
+    is before tax. Paused and cancelled subscriptions have no schedule.
+
+    Raises:
+        SubscriptionError: If the day is before the subscription starts.
+    """
+    if not subscription.is_active:
+        return ()
+    start, _ = subscription.current_period(on)
+    months = subscription.plan.period.months
+    parts = allocate_amount(subscription.billed_price_with(subscription.plan, on), [1] * months)
+    return tuple((f"{add_months(start, index):%Y-%m}", amount) for index, amount in enumerate(parts))

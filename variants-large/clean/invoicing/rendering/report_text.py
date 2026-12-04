@@ -24,6 +24,7 @@ from invoicing.reporting.revenue import (
 )
 from invoicing.reporting.statement import AccountSummary, MonthEnd
 from invoicing.reporting.tax_report import TaxReport, VatReturn
+from invoicing.subscriptions.subscription import SubscriptionOverview
 
 COLUMN_LABELS = ("Current", "1-30", "31-60", "61-90", "Over 90", "Total")
 
@@ -359,3 +360,32 @@ def render_coupon_usage(rows: Iterable[tuple[str, int, int | None]]) -> str:
     if not cells:
         return "No coupons"
     return "\n".join(layout.table(["Coupon", "Redeemed", "Limit"], cells, right_aligned={1, 2}))
+
+
+def render_subscription(overview: SubscriptionOverview) -> str:
+    """Return the state of a subscription as label and value lines."""
+    pairs = [
+        ("Plan", overview.plan_code),
+        ("Status", overview.status.value),
+        ("Seats", str(overview.seats)),
+        ("Add-ons", ", ".join(overview.add_on_codes) or "none"),
+        ("Billing period", f"{overview.period_start.isoformat()} to {overview.period_end.isoformat()}"),
+        ("Next renewal", overview.next_renewal.isoformat()),
+        ("Renewals billed", str(overview.renewals)),
+        ("Period price", format_amount(overview.period_price)),
+    ]
+    if overview.in_trial:
+        pairs.append(("Trial", "running"))
+    if overview.scheduled_end is not None:
+        pairs.append(("Ends on", overview.scheduled_end.isoformat()))
+    return layout.join_sections([[f"Subscription {overview.reference}"], layout.key_value_rows(pairs)])
+
+
+def render_recognition_schedule(schedule: Iterable[tuple[str, Decimal]]) -> str:
+    """Return the monthly revenue recognition of a billing period as a table with a total row. An empty schedule says so."""
+    schedule = list(schedule)
+    if not schedule:
+        return "Nothing to recognize"
+    rows = [[month, format_amount(amount)] for month, amount in schedule]
+    rows.append(["Total", format_amount(sum((amount for _, amount in schedule), Decimal("0.00")))])
+    return "\n".join(layout.table(["Month", "Revenue"], rows, right_aligned={1}))

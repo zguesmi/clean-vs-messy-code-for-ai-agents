@@ -221,8 +221,10 @@ from invoicing.rendering.report_text import (
     render_reconciliation,
     render_period_revenue,
     render_renewal_forecast,
+    render_recognition_schedule,
     render_revenue_chart,
     render_revenue_report,
+    render_subscription,
     render_subscription_summary,
     render_tax_report,
     render_tier_recommendations,
@@ -259,6 +261,7 @@ from invoicing.reporting.deferred import (
     earned_revenue,
     monthly_recurring_revenue,
     mrr_movement,
+    recognition_schedule,
     renewal_forecast,
     subscription_summary,
 )
@@ -331,7 +334,7 @@ from invoicing.rendering.invoice_text import (
 from invoicing.subscriptions.changes import ChangeQuote, PlanChange
 from invoicing.subscriptions.renewal import ScheduledRenewal, overdue_renewals, renewal_invoices, renewals_due_soon, suspend_overdue
 from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan, PlanCatalog
-from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
+from invoicing.subscriptions.subscription import Subscription, SubscriptionOverview, SubscriptionStatus
 from invoicing.tax.calculation import TaxLine, TaxSummary, merge_tax_lines, net_from_gross, tax_from_gross, tax_summary
 from invoicing.tax.category import TaxCategory, describe_category, parse_category
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE, jurisdiction_name
@@ -454,6 +457,7 @@ __all__ = [
     "Stock",
     "Subscription",
     "SubscriptionError",
+    "SubscriptionOverview",
     "SubscriptionStatus",
     "SubscriptionSummary",
     "TaxCategory",
@@ -568,6 +572,7 @@ __all__ = [
     "quarter_label",
     "quarter_of",
     "quarter_period",
+    "recognition_schedule",
     "reminder_channel",
     "reminder_history",
     "reminder_schedule",
@@ -610,6 +615,7 @@ __all__ = [
     "render_period_revenue",
     "render_picking_list",
     "render_quote",
+    "render_recognition_schedule",
     "render_reconciliation",
     "render_reminder",
     "render_reminder_email",
@@ -622,6 +628,7 @@ __all__ = [
     "render_statement_letter",
     "render_statement_summary",
     "render_statements",
+    "render_subscription",
     "render_subscription_summary",
     "render_tax_report",
     "render_tier_recommendations",

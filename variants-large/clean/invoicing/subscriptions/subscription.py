@@ -1,5 +1,6 @@
 """The subscription: a customer on a plan, billed in periods."""
 
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -32,6 +33,24 @@ class SubscriptionStatus(Enum):
     ACTIVE = "active"
     PAUSED = "paused"
     CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True)
+class SubscriptionOverview:
+    """The state of a subscription on one day. period_price is the price of one billing period before tax."""
+
+    reference: str
+    status: SubscriptionStatus
+    plan_code: str
+    seats: int
+    add_on_codes: tuple[str, ...]
+    period_start: date
+    period_end: date
+    next_renewal: date
+    renewals: int
+    in_trial: bool
+    period_price: Decimal
+    scheduled_end: date | None
 
 
 class Subscription:
@@ -182,6 +201,28 @@ class Subscription:
         Raise SubscriptionError if the day is before the period count starts.
         """
         return periods.current_period(self._anchor, self._plan.period, on)
+
+    def summary(self, on: date) -> "SubscriptionOverview":
+        """Return the state of the subscription on a day in one record, for support screens and notices.
+
+        Raises:
+            SubscriptionError: If the day is before the subscription starts.
+        """
+        start, end = self.current_period(on)
+        return SubscriptionOverview(
+            self.reference,
+            self._status,
+            self._plan.code,
+            self._seats,
+            tuple(add_on.code for add_on in self._add_ons.values()),
+            start,
+            end,
+            self.next_renewal_date(on),
+            self._renewal_count,
+            self.in_trial(on),
+            self.period_price,
+            self._scheduled_end,
+        )
 
     def quote_cancellation(self, on: date) -> changes.ChangeQuote:
         """Return what cancelling on a day would credit, before tax. The subscription does not change."""
