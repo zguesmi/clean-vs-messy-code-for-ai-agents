@@ -1,10 +1,12 @@
 """Dunning: reminders for invoices that are overdue and still open."""
 
 from dataclasses import dataclass
-from datetime import date
+from collections.abc import Iterable
+from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicing.core.dates import days_between
+from invoicing.core.money import sum_amounts
 from invoicing.invoices.invoice import Invoice
 from invoicing.payments.balances import is_open
 from invoicing.payments.ledger import Ledger
@@ -62,16 +64,20 @@ def reminder_fee(level: int) -> Decimal:
         raise ValueError(f"dunning level must be 1, 2 or 3, got {level}") from None
 
 
-def reminders_due(ledger: Ledger, on: date) -> tuple[Reminder, ...]:
+def reminders_due(ledger: Ledger, on: date, *, skip_sent: bool = False) -> tuple[Reminder, ...]:
     """Return a reminder for every invoice that is overdue and still open on a day.
 
-    Invoices come oldest first. The open amount is as the books stood on that day.
+    Invoices come oldest first. The open amount is as the books stood on that
+    day. Disputed invoices get no reminder. With skip_sent, an invoice gets a
+    reminder only when its level is above the highest level sent before.
     """
     reminders = []
     for invoice in ledger.invoices(on=on):
         amount = ledger.open_amount(invoice.number, on)
         level = dunning_level(invoice, on)
-        if level and is_open(amount):
+        if skip_sent and level <= ledger.last_reminder_level(invoice.number):
+            continue
+        if level and is_open(amount) and not ledger.is_disputed(invoice.number):
             reminders.append(
                 Reminder(
                     invoice.number,
@@ -83,3 +89,37 @@ def reminders_due(ledger: Ledger, on: date) -> tuple[Reminder, ...]:
                 )
             )
     return tuple(reminders)
+
+
+def reminder_schedule(invoice: Invoice) -> tuple[tuple[int, date], ...]:
+    """Return the day each dunning level starts for an invoice, lowest level first.
+
+    Level 1 starts the day after the due date.
+    """
+    return tuple(
+        (level, invoice.due_date + timedelta(days=threshold))
+        for threshold, level in sorted(LEVEL_THRESHOLDS, key=lambda item: item[1])
+    )
+
+
+def total_fees(reminders: Iterable[Reminder]) -> Decimal:
+    """Return the fees of a list of reminders added up."""
+    return sum_amounts(reminder.fee for reminder in reminders)
+
+
+def collections_candidates(
+    ledger: Ledger, on: date, *, minimum_days: int = 60, minimum_amount: Decimal = Decimal("50.00")
+) -> tuple[Invoice, ...]:
+    """Return the invoices to hand to collections on a day.
+
+    An invoice qualifies when it is not disputed, has been overdue for at
+    least minimum_days, and has at least minimum_amount open. Smaller amounts
+    cost more to collect than they bring.
+    """
+    return tuple(
+        invoice
+        for invoice in ledger.open_invoices(on=on)
+        if not ledger.is_disputed(invoice.number)
+        and days_overdue(invoice, on) >= minimum_days
+        and ledger.open_amount(invoice.number, on) >= minimum_amount
+    )

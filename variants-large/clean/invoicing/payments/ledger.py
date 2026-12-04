@@ -4,15 +4,15 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.dates import ReportPeriod
+from invoicing.core.dates import ReportPeriod, days_between
 from invoicing.core.errors import PaymentError
-from invoicing.core.money import sum_amounts
+from invoicing.core.money import ZERO, sum_amounts
 from invoicing.core.numbering import next_number_after
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.invoices.invoice import Invoice, InvoiceStatus
-from invoicing.payments.allocation import Allocation, allocate_payment
-from invoicing.payments.balances import is_open, open_amount
-from invoicing.payments.payment import Payment
+from invoicing.payments.allocation import Allocation, AllocationStrategy, Candidate, allocate_payment, allocate_with_target
+from invoicing.payments.balances import is_open, open_amount, payment_status
+from invoicing.payments.payment import Payment, Refund
 
 
 @dataclass(frozen=True)
@@ -24,20 +24,50 @@ class _Applied:
     on: date
 
 
+@dataclass(frozen=True)
+class WriteOff:
+    """The open amount of an invoice that the business gave up on."""
+
+    invoice_number: str
+    amount: Decimal
+    written_off_on: date
+    reason: str
+
+
+@dataclass(frozen=True)
+class LedgerEvent:
+    """One entry of the audit trail: something that was recorded, on the day it happened."""
+
+    day: date
+    kind: str
+    reference: str
+    customer_id: str
+    amount: Decimal
+
+
 class Ledger:
     """Everything that was invoiced, credited and paid.
 
     Record documents in the order they happen. A credit note that names an
     invoice is set against it at once. A payment is spread over the open
     invoices of its customer, oldest first. Money that finds no open invoice
-    stays as unapplied credit of the customer.
+    stays as unapplied credit of the customer. Unapplied credit can be set
+    against invoices later or be paid back as a refund.
+
+    Every recording adds an event to the audit trail, which lists them in the
+    order recorded.
     """
 
     def __init__(self) -> None:
         self._invoices: dict[str, Invoice] = {}
         self._credit_notes: dict[str, CreditNote] = {}
         self._payments: list[Payment] = []
+        self._refunds: list[Refund] = []
+        self._write_offs: list[WriteOff] = []
         self._applied: list[_Applied] = []
+        self._disputes: dict[str, str] = {}
+        self._reminders: dict[str, list[tuple[int, date]]] = {}
+        self._events: list[LedgerEvent] = []
 
     def record_invoice(self, invoice: Invoice) -> None:
         """Record an invoice. It needs a customer and a number that the ledger has not seen."""
@@ -50,6 +80,7 @@ class Ledger:
         if invoice.number in self._invoices:
             raise PaymentError(f"ledger has invoice {invoice.number} already")
         self._invoices[invoice.number] = invoice
+        self._log(invoice.issue_date, "invoice", invoice.number, invoice.customer.customer_id, invoice.total)
 
     def record_credit_note(self, credit_note: CreditNote) -> None:
         """Record a credit note and set it against its invoice, up to what the invoice still owes.
@@ -70,22 +101,105 @@ class Ledger:
                 raise PaymentError(f"credit note {credit_note.number} belongs to another customer than invoice {invoice.number}")
             self._apply(invoice.number, credit_note.total, credit_note.issue_date)
         self._credit_notes[credit_note.number] = credit_note
+        self._log(credit_note.issue_date, "credit note", credit_note.number, credit_note.customer.customer_id, credit_note.total)
 
-    def record_payment(self, payment: Payment) -> tuple[Allocation, ...]:
+    def record_payment(
+        self, payment: Payment, strategy: AllocationStrategy = AllocationStrategy.OLDEST_FIRST
+    ) -> tuple[Allocation, ...]:
         """Record a payment and return how it was spread over invoices.
 
         The payment goes to the invoices of its customer that were issued on
-        or before the day it was received, oldest first.
+        or before the day it was received. The invoice it names comes first.
+        The strategy orders the others, oldest first by default.
         """
-        candidates = [
-            (invoice.number, self.open_amount(invoice.number))
-            for invoice in self.invoices(payment.customer_id, payment.received_on)
-        ]
-        allocations = allocate_payment(payment.amount, candidates)
+        allocations = allocate_with_target(
+            payment.amount, self._candidates(payment.customer_id, payment.received_on), strategy, payment.invoice_number
+        )
         self._payments.append(payment)
         for allocation in allocations:
             self._applied.append(_Applied(allocation.invoice_number, allocation.amount, payment.received_on))
+        self._log(payment.received_on, "payment", payment.reference, payment.customer_id, payment.amount)
         return allocations
+
+    def record_refund(self, refund: Refund) -> None:
+        """Pay unapplied credit back to a customer.
+
+        Raise PaymentError if the refund is more than the unapplied credit of the customer.
+        """
+        available = self.unapplied_credit(refund.customer_id)
+        if refund.amount > available:
+            raise PaymentError(f"refund {refund.amount} is more than the unapplied credit {available} of {refund.customer_id}")
+        self._refunds.append(refund)
+        self._log(refund.refunded_on, "refund", refund.reference, refund.customer_id, refund.amount)
+
+    def apply_credit(
+        self, customer_id: str, on: date, strategy: AllocationStrategy = AllocationStrategy.OLDEST_FIRST
+    ) -> tuple[Allocation, ...]:
+        """Set the unapplied credit of a customer against the invoices that are open on a day.
+
+        Returns how the credit was spread. It is empty when there is no
+        credit or no open invoice.
+        """
+        credit = self.unapplied_credit(customer_id)
+        if credit <= 0:
+            return ()
+        allocations = allocate_with_target(credit, self._candidates(customer_id, on), strategy)
+        for allocation in allocations:
+            self._applied.append(_Applied(allocation.invoice_number, allocation.amount, on))
+        return allocations
+
+    def write_off(self, invoice_number: str, on: date, reason: str) -> WriteOff:
+        """Give up on what is still open on an invoice and return the write-off.
+
+        Raise PaymentError if the invoice has nothing open or no reason is given.
+        """
+        if not reason.strip():
+            raise PaymentError("a write-off needs a reason")
+        amount = self.open_amount(invoice_number, on)
+        if not is_open(amount):
+            raise PaymentError(f"invoice {invoice_number} has nothing open to write off")
+        self._applied.append(_Applied(invoice_number, amount, on))
+        write_off = WriteOff(invoice_number, amount, on, reason.strip())
+        self._write_offs.append(write_off)
+        self._log(on, "write-off", invoice_number, self.invoice(invoice_number).customer.customer_id, amount)
+        return write_off
+
+    def dispute(self, invoice_number: str, on: date, reason: str) -> None:
+        """Mark an invoice as disputed by the customer. Disputed invoices get no reminders.
+
+        Raise PaymentError if the invoice is unknown, already disputed, or no reason is given.
+        """
+        invoice = self.invoice(invoice_number)
+        if invoice_number in self._disputes:
+            raise PaymentError(f"invoice {invoice_number} is disputed already")
+        if not reason.strip():
+            raise PaymentError("a dispute needs a reason")
+        self._disputes[invoice_number] = reason.strip()
+        self._log(on, "dispute", invoice_number, invoice.customer.customer_id, ZERO)
+
+    def resolve_dispute(self, invoice_number: str, on: date) -> None:
+        """Close a dispute. Raise PaymentError if the invoice is not disputed."""
+        invoice = self.invoice(invoice_number)
+        if self._disputes.pop(invoice_number, None) is None:
+            raise PaymentError(f"invoice {invoice_number} is not disputed")
+        self._log(on, "dispute resolved", invoice_number, invoice.customer.customer_id, ZERO)
+
+    def is_disputed(self, invoice_number: str) -> bool:
+        return invoice_number in self._disputes
+
+    def dispute_reason(self, invoice_number: str) -> str:
+        """Return why an invoice is disputed. Empty when it is not."""
+        return self._disputes.get(invoice_number, "")
+
+    def record_reminder_sent(self, invoice_number: str, level: int, on: date) -> None:
+        """Remember that a reminder of a level went out. Raise PaymentError for an unknown invoice."""
+        invoice = self.invoice(invoice_number)
+        self._reminders.setdefault(invoice_number, []).append((level, on))
+        self._log(on, "reminder", invoice_number, invoice.customer.customer_id, ZERO)
+
+    def last_reminder_level(self, invoice_number: str) -> int:
+        """Return the highest reminder level sent for an invoice. Zero when none went out."""
+        return max((level for level, _ in self._reminders.get(invoice_number, [])), default=0)
 
     def invoice(self, invoice_number: str) -> Invoice:
         """Return the invoice with this number. Raise PaymentError if the ledger has none."""
@@ -117,6 +231,10 @@ class Ledger:
         """Return the credit notes issued in a period, ends included, in the order recorded."""
         return tuple(note for note in self._credit_notes.values() if period.contains(note.issue_date))
 
+    def payments_between(self, period: ReportPeriod) -> tuple[Payment, ...]:
+        """Return the payments received in a period, ends included, in the order recorded."""
+        return tuple(payment for payment in self._payments if period.contains(payment.received_on))
+
     def knows_customer(self, customer_id: str) -> bool:
         """Return True if the ledger holds an invoice, credit note or payment of the customer."""
         return (
@@ -136,6 +254,18 @@ class Ledger:
     def payments(self, customer_id: str | None = None) -> tuple[Payment, ...]:
         """Return recorded payments in the order recorded. None means all customers."""
         return tuple(payment for payment in self._payments if customer_id is None or payment.customer_id == customer_id)
+
+    def refunds(self, customer_id: str | None = None) -> tuple[Refund, ...]:
+        """Return recorded refunds in the order recorded. None means all customers."""
+        return tuple(refund for refund in self._refunds if customer_id is None or refund.customer_id == customer_id)
+
+    def write_offs(self) -> tuple[WriteOff, ...]:
+        """Return all write-offs in the order recorded."""
+        return tuple(self._write_offs)
+
+    def events(self, customer_id: str | None = None) -> tuple[LedgerEvent, ...]:
+        """Return the audit trail in the order recorded. With a customer ID, only the events of that customer."""
+        return tuple(event for event in self._events if customer_id is None or event.customer_id == customer_id)
 
     def next_invoice_number(self, prefix: str = "INV-") -> str:
         """Return the next free invoice number of a prefix, such as INV-0008 after INV-0007."""
@@ -172,8 +302,38 @@ class Ledger:
             invoice for invoice in self.invoices(customer_id, on) if is_open(self.open_amount(invoice.number, on))
         )
 
+    def standing(self, invoice_number: str, on: date | None = None) -> str:
+        """Return "paid", "partly paid" or "unpaid" for an invoice, as the books stood on a day."""
+        invoice = self.invoice(invoice_number)
+        return payment_status(invoice.total, self.open_amount(invoice_number, on))
+
+    def paid_on(self, invoice_number: str) -> date | None:
+        """Return the day the last money reached an invoice, or None while it still has money to pay."""
+        if is_open(self.open_amount(invoice_number)):
+            return None
+        days = [item.on for item in self._applied if item.invoice_number == invoice_number]
+        return max(days) if days else self.invoice(invoice_number).issue_date
+
+    def days_to_pay(self, invoice_number: str) -> int | None:
+        """Return the days from issue to the day the invoice was settled, or None while it is open."""
+        settled = self.paid_on(invoice_number)
+        if settled is None:
+            return None
+        return max(days_between(self.invoice(invoice_number).issue_date, settled), 0)
+
+    def average_days_to_pay(self, customer_id: str) -> Decimal | None:
+        """Return the average days a customer takes to settle invoices, rounded to one decimal.
+
+        Open invoices do not count. None when the customer has settled no invoice.
+        """
+        days = [self.days_to_pay(invoice.number) for invoice in self.invoices(customer_id)]
+        settled = [value for value in days if value is not None]
+        if not settled:
+            return None
+        return (Decimal(sum(settled)) / len(settled)).quantize(Decimal("0.1"))
+
     def balance(self, customer_id: str, on: date | None = None) -> Decimal:
-        """Return what a customer owes: invoiced, less credited, less paid.
+        """Return what a customer owes: invoiced, less credited, less paid, plus refunded, less written off.
 
         The result is negative when the customer has unapplied credit. Small
         amounts that are left on invoices count in full.
@@ -183,20 +343,46 @@ class Ledger:
         paid = sum_amounts(
             payment.amount for payment in self.payments(customer_id) if on is None or payment.received_on <= on
         )
-        return invoiced - credited - paid
+        refunded = sum_amounts(
+            refund.amount for refund in self.refunds(customer_id) if on is None or refund.refunded_on <= on
+        )
+        written_off = sum_amounts(
+            item.amount
+            for item in self._write_offs
+            if self.invoice(item.invoice_number).customer.customer_id == customer_id
+            and (on is None or item.written_off_on <= on)
+        )
+        return invoiced - credited - paid + refunded - written_off
 
     def unapplied_credit(self, customer_id: str) -> Decimal:
-        """Return the money of a customer that no invoice took: payments and credit notes not set against invoices."""
+        """Return the money of a customer that no invoice took.
+
+        That is the payments and credit notes not set against invoices, less
+        what was refunded.
+        """
         received = sum_amounts(payment.amount for payment in self.payments(customer_id)) + sum_amounts(
             note.total for note in self.credit_notes(customer_id)
         )
         applied = sum_amounts(
             item.amount for item in self._applied if self.invoice(item.invoice_number).customer.customer_id == customer_id
         )
-        return received - applied
+        written_off = sum_amounts(
+            item.amount for item in self._write_offs if self.invoice(item.invoice_number).customer.customer_id == customer_id
+        )
+        refunded = sum_amounts(refund.amount for refund in self.refunds(customer_id))
+        return received - (applied - written_off) - refunded
+
+    def _candidates(self, customer_id: str, on: date) -> list[Candidate]:
+        return [
+            Candidate(invoice.number, self.open_amount(invoice.number), invoice.issue_date, invoice.due_date)
+            for invoice in self.invoices(customer_id, on)
+        ]
 
     def _apply(self, invoice_number: str, amount: Decimal, on: date) -> None:
         """Set up to amount of a credit note against an invoice, never more than the invoice has open."""
         portion = min(amount, self.open_amount(invoice_number))
         if portion:
             self._applied.append(_Applied(invoice_number, portion, on))
+
+    def _log(self, day: date, kind: str, reference: str, customer_id: str, amount: Decimal) -> None:
+        self._events.append(LedgerEvent(day, kind, reference, customer_id, amount))
