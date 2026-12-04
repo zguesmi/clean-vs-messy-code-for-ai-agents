@@ -10,7 +10,7 @@ State on 2026-12-03, for the next session. The tickets are in `issues/`. This fi
 | 10 Report for the new metrics | resolved |
 | 11 Ten reps on the small app | resolved. 100 Runs, all passed. Messy cost 19% more per Run. See `results/findings.md`. |
 | 12 Large Subject App design | resolved. Claude approved it for the owner. See the Owner decisions in `spec.md`. |
-| 13 Large Clean Variant | in progress, about 20% of the line target. See the ticket comments. |
+| 13 Large Clean Variant | resolved. 13,522 lines of code, 13,142 lines of visible tests, 1,587 tests. See the ticket comments for what ticket 14 must copy. |
 | 14 Large Messy Variant | open, blocked by 13 |
 | 15 Duplication Task tracer | open, blocked by 14 |
 | 16 Trap Tasks | open, blocked by 15 |
@@ -29,7 +29,7 @@ State on 2026-12-03, for the next session. The tickets are in `issues/`. This fi
 
 ## Known issues
 
-- **Size.** The first subpackages of ticket 13 came out below their line budget in `spec.md`. The target is 13,500 to 16,500 lines of application code per variant. Check the line count before ticket 14 starts. If the count is short, grow the code with real business rules, not padding.
+- **Size.** The Clean Variant has 13,522 lines, just above the 13,500 floor. The Messy Variant must stay within 10% of that count. The visible tests are about 13,100 lines, not 8,000.
 - **`files_read` changed.** Runs before commit 8c8ce30 counted only Read tool calls. The 100 Runs in `results/small-app-10-reps/` use that old count, which is too low.
 - **Cost doubled.** The first run averaged $0.072 per Run and ticket 11 averaged $0.171, on the same Tasks. Claude Code went from 2.1.332 to 2.1.333 between the two runs. The cause is not verified. Do not compare costs across those runs.
 - **Edited tests.** The agent edits the visible tests in every Run. The edits add to the diff size, but not to pass or fail, because the harness restores the tests before grading.
