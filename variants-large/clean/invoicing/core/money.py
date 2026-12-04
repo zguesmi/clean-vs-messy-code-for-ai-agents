@@ -241,3 +241,8 @@ def format_money(amount: Decimal, currency: str = "EUR", language: str = "en") -
     if language.strip().lower() in _SYMBOL_BEFORE:
         return f"{symbol}{number}"
     return f"{number} {symbol}"
+
+
+def format_percent(rate: Decimal) -> str:
+    """Format a fraction as a percentage without trailing zeros: 0.19 is "19%" and 0.0725 is "7.25%"."""
+    return f"{(rate * HUNDRED).normalize():f}%"

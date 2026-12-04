@@ -1,5 +1,6 @@
 """The aging report: what customers owe, grouped by how late it is."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -8,7 +9,7 @@ from enum import Enum
 from invoicing.core.dates import ReportPeriod
 from invoicing.core.money import ZERO, sum_amounts
 from invoicing.core.numbering import counter_of, format_number
-from invoicing.payments.balances import collection_effectiveness, is_open, weighted_average_age
+from invoicing.payments.balances import collection_effectiveness, is_open, is_overdue, weighted_average_age
 from invoicing.payments.dunning import days_overdue
 from invoicing.payments.ledger import Ledger
 
@@ -313,7 +314,7 @@ def top_debtors(ledger: Ledger, on: date, count: int = 10) -> tuple[Debtor, ...]
             continue
         entry = owed.setdefault(invoice.customer.customer_id, [invoice.customer.name, ZERO, ZERO, invoice.due_date])
         entry[1] += amount
-        if invoice.due_date < on:
+        if is_overdue(invoice.due_date, on, amount):
             entry[2] += amount
         entry[3] = min(entry[3], invoice.due_date)
     debtors = [Debtor(customer_id, name, total, overdue, oldest) for customer_id, (name, total, overdue, oldest) in owed.items()]
@@ -329,3 +330,17 @@ def customer_aging(ledger: Ledger, customer_id: str, on: date) -> AgingRow:
         if row.customer_id == customer_id:
             return row
     return AgingRow(customer_id, "")
+
+
+def overdue_trend(ledger: Ledger, days: Iterable[date]) -> tuple[tuple[date, Decimal, Decimal], ...]:
+    """Return the open total and the overdue total on each of several days, in the order given.
+
+    Each entry is the day, what was open and the part of it past its due
+    date, as the books stood on that day. Collections staff plot it to see
+    whether overdue debt grows.
+    """
+    trend = []
+    for day in days:
+        report = aging_report(ledger, day)
+        trend.append((day, report.totals.total, overdue_total(report)))
+    return tuple(trend)

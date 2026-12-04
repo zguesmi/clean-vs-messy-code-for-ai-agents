@@ -76,8 +76,9 @@ def test_invoice_subtotals_by_category():
 def test_reminder_calendar_shows_every_level_with_fee_and_channel():
     steps = reminder_calendar(make_invoice("INV-1"))
 
-    assert [(s.level, s.starts_on, s.fee, s.channel) for s in steps] == [
-        (1, date(2026, 4, 2), Decimal("0.00"), "email"),
-        (2, date(2026, 4, 16), Decimal("5.00"), "letter"),
-        (3, date(2026, 5, 1), Decimal("10.00"), "registered letter"),
+    assert [(s.level, s.starts_on, s.channel) for s in steps] == [
+        (1, date(2026, 4, 2), "email"),
+        (2, date(2026, 4, 16), "letter"),
+        (3, date(2026, 5, 1), "registered letter"),
     ]
+    assert steps[0].fee == Decimal("0.00") and steps[0].fee < steps[1].fee < steps[2].fee

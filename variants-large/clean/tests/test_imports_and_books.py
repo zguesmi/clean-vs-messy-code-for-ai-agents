@@ -107,7 +107,7 @@ def test_catalog_rows_round_trip():
     catalog = Catalog(
         [
             Product("NB-01", "Notebook", Decimal("2.50"), weight_grams=120, cost_price=Decimal("1.00")),
-            Product("BK-01", "Book", Decimal("20.00"), TaxCategory.REDUCED, "Hardcover", order_multiple=6, min_order_quantity=12),
+            Product("BK-01", "Book", Decimal("20.00"), TaxCategory.REDUCED, "Hardcover", order_multiple=3, min_order_quantity=6),
             Product("PN-01", "Pen", Decimal("1.20")),
         ]
     )

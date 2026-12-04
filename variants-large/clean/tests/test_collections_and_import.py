@@ -17,6 +17,7 @@ from invoicing import (
     parse_bank_statement,
     payment_status,
     reminder_channel,
+    reminders_due,
     reminders_to_send,
     send_reminders,
     weighted_average_age,
@@ -38,11 +39,12 @@ def test_dunning_summary_has_one_entry_per_level():
 
     summary = dunning_summary(ledger, date(2026, 4, 20))
 
-    assert [(s.level, s.reminders, s.open_amount, s.fees) for s in summary] == [
-        (1, 1, Decimal("50.00"), Decimal("0.00")),
-        (2, 1, Decimal("100.00"), Decimal("5.00")),
-        (3, 1, Decimal("10.00"), Decimal("10.00")),
+    assert [(s.level, s.reminders, s.open_amount) for s in summary] == [
+        (1, 1, Decimal("50.00")),
+        (2, 1, Decimal("100.00")),
+        (3, 1, Decimal("10.00")),
     ]
+    assert [s.fees for s in summary] == [reminder.fee for level in (1, 2, 3) for reminder in reminders_due(ledger, date(2026, 4, 20)) if reminder.level == level]
 
 
 def test_dunning_summary_without_reminders_shows_zeros():

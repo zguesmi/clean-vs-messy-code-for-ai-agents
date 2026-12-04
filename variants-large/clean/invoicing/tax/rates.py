@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
-from invoicing.core.money import HUNDRED, ZERO, to_decimal
+from invoicing.core.money import HUNDRED, ZERO, format_percent, to_decimal
 from invoicing.tax.category import TaxCategory
 
 
@@ -54,7 +54,7 @@ class TaxRates:
 
     def describe(self) -> str:
         """Return the rates as text: "standard 19%, reduced 7%"."""
-        return f"standard {_percent_text(self.standard)}, reduced {_percent_text(self.reduced)}"
+        return f"standard {format_percent(self.standard)}, reduced {format_percent(self.reduced)}"
 
     def difference(self, other: "TaxRates") -> "TaxRates | None":
         """Return how the rates of other differ from these, as rates of the changes, or None when equal.
@@ -66,6 +66,3 @@ class TaxRates:
             return None
         return TaxRates(max(other.standard - self.standard, ZERO), max(other.reduced - self.reduced, ZERO))
 
-
-def _percent_text(rate: Decimal) -> str:
-    return f"{(rate * HUNDRED).normalize():f}%"

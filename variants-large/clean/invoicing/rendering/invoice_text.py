@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import date
 from html import escape
 
-from invoicing.core.money import format_amount
+from invoicing.core.money import format_amount, format_percent
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders.fulfillment import Parcel
 from invoicing.orders.order import Order, Quote
@@ -130,7 +130,7 @@ def render_invoice_markdown(invoice: Invoice) -> str:
     lines = [f"- Subtotal: {format_amount(totals.subtotal)}"]
     if totals.discount_total:
         lines.append(f"- Discounts: -{format_amount(totals.discount_total)}")
-    lines.extend(f"- Tax {line.category.value} {layout.percent(line.rate)}: {format_amount(line.tax)}" for line in totals.tax_lines)
+    lines.extend(f"- Tax {line.category.value} {format_percent(line.rate)}: {format_amount(line.tax)}" for line in totals.tax_lines)
     lines.append(f"- **Total: {format_amount(totals.total)}**")
     return "\n\n".join(["\n".join([title]), "\n".join(meta), "\n".join(rows), "\n".join(lines)])
 

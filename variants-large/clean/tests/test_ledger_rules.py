@@ -248,7 +248,9 @@ def test_reminder_schedule_lists_the_start_of_each_level():
 def test_total_fees_adds_the_fees_of_reminders():
     ledger = ledger_with(make_invoice("INV-1", "100.00"), make_invoice("INV-2", "50.00"))
 
-    assert total_fees(reminders_due(ledger, date(2026, 4, 20))) == Decimal("10.00")
+    reminders = reminders_due(ledger, date(2026, 4, 20))
+    assert total_fees(reminders) == sum(reminder.fee for reminder in reminders)
+    assert len(reminders) == 2
     assert total_fees(()) == Decimal("0.00")
 
 

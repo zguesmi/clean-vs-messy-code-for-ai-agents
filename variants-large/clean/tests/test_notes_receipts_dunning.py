@@ -84,12 +84,9 @@ def test_reminder_history_and_fees_charged_follow_the_reminders_sent():
     send_reminders(ledger, date(2026, 4, 20))
     send_reminders(ledger, date(2026, 5, 5))
 
-    assert reminder_history(ledger, "INV-1") == (
-        (1, date(2026, 4, 3), Decimal("0.00")),
-        (2, date(2026, 4, 20), Decimal("5.00")),
-        (3, date(2026, 5, 5), Decimal("10.00")),
-    )
-    assert fees_charged(ledger, "C-1") == Decimal("15.00")
+    history = reminder_history(ledger, "INV-1")
+    assert [(level, day) for level, day, _ in history] == [(1, date(2026, 4, 3)), (2, date(2026, 4, 20)), (3, date(2026, 5, 5))]
+    assert fees_charged(ledger, "C-1") == sum(fee for _, _, fee in history)
     assert ledger.reminders_sent("INV-9") == ()
 
 

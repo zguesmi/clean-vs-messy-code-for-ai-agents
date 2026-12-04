@@ -119,3 +119,27 @@ def test_debtors_and_group_revenue_export_as_tables():
         "C-1,Acme Ltd,100.00,100.00,2026-04-01",
     ]
     assert report_to_csv(revenue_by_country(ledger, *MARCH)).splitlines()[1] == "DE,1,100.00,0.00,100.00"
+
+
+def test_overdue_trend_shows_open_and_overdue_totals_per_day():
+    from invoicing import overdue_trend
+
+    ledger = ledger_with(make_invoice("INV-1", "100.00"), make_invoice("INV-2", "50.00", issue_date=date(2026, 3, 20)))
+
+    trend = overdue_trend(ledger, [date(2026, 3, 25), date(2026, 4, 10), date(2026, 4, 25)])
+
+    assert trend == (
+        (date(2026, 3, 25), Decimal("150.00"), Decimal("0.00")),
+        (date(2026, 4, 10), Decimal("150.00"), Decimal("100.00")),
+        (date(2026, 4, 25), Decimal("150.00"), Decimal("150.00")),
+    )
+    assert overdue_trend(ledger, []) == ()
+
+
+def test_receivables_are_the_open_amounts_of_a_day():
+    ledger = ledger_with(make_invoice("INV-1", "100.00"), make_invoice("INV-2", "50.00", BETA))
+    ledger.record_payment(make_payment("30.00", date(2026, 3, 20)))
+
+    assert ledger.receivables() == Decimal("120.00")
+    assert ledger.receivables(date(2026, 3, 10)) == Decimal("150.00")
+    assert ledger_with().receivables() == Decimal("0.00")

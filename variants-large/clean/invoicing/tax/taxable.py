@@ -18,14 +18,6 @@ class TaxTreatment(Enum):
     NO_CUSTOMER = "no customer"
 
 
-def is_taxed(customer: Customer | None) -> bool:
-    """Return True if documents for the customer carry tax.
-
-    A document without a customer and a tax exempt customer carry no tax.
-    """
-    return customer is not None and not customer.tax_exempt
-
-
 def tax_treatment(customer: Customer | None, tax_table: TaxTable) -> TaxTreatment:
     """Return how documents for a customer are taxed under a tax table.
 

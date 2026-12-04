@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.money import format_amount
+from invoicing.core.money import format_amount, format_percent
 from invoicing.payments.allocation import PlannedPayment, Reconciliation, plan_status
 from invoicing.payments.ledger import LedgerEvent
 from invoicing.payments.payment import Payment
@@ -79,7 +79,7 @@ def render_customer_revenue(rows: Iterable[CustomerRevenue], title: str = "Reven
 def render_tax_report(report: TaxReport) -> str:
     """Return the tax report as a table by jurisdiction and category, then the totals and the untaxed sales."""
     rows = [
-        [row.jurisdiction, row.category.value, layout.percent(row.rate), format_amount(row.taxable_amount), format_amount(row.tax)]
+        [row.jurisdiction, row.category.value, format_percent(row.rate), format_amount(row.taxable_amount), format_amount(row.tax)]
         for row in report.rows
     ]
     rows.append(["Total", "", "", format_amount(report.total_taxable), format_amount(report.total_tax)])
@@ -404,7 +404,7 @@ def render_tax_table(table: TaxTable, jurisdictions: Iterable[str] | None = None
         if wanted is not None and key not in wanted:
             continue
         rates = table.history(key)[0][1]
-        rows.append([key, jurisdiction_name(key), layout.percent(rates.standard), layout.percent(rates.reduced)])
+        rows.append([key, jurisdiction_name(key), format_percent(rates.standard), format_percent(rates.reduced)])
     if not rows:
         return "No jurisdictions"
     return "\n".join(layout.table(["Key", "Name", "Standard", "Reduced"], rows, right_aligned={2, 3}))

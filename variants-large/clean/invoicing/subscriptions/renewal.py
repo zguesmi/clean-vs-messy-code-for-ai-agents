@@ -84,11 +84,6 @@ def renewal_lines(subscription: "Subscription", on: date) -> list[LineItem]:
     return lines
 
 
-def renewal_line(subscription: "Subscription", on: date) -> LineItem:
-    """Return the invoice line of the plan for the billing period that contains a day."""
-    return renewal_lines(subscription, on)[0]
-
-
 def renewal_invoice(subscription: "Subscription", on: date) -> Invoice:
     """Return the invoice for the billing period that contains a day.
 

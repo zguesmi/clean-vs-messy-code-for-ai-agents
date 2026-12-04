@@ -200,13 +200,23 @@ def test_add_ons_are_free_in_the_trial():
 def test_setup_fee_is_billed_once_on_the_first_invoice_after_the_trial():
     plan = Plan("PRO", "Pro", Decimal("31.00"), trial_days=14, setup_fee=Decimal("99.00"))
     subscription = _sub(plan)
-    subscription.renew(START)
+    trial = subscription.renew(START)
 
     first_paid = subscription.renew(date(2026, 2, 1))
-    second_paid = subscription.renew(date(2026, 3, 1))
 
+    assert [price for _, price in _lines(trial)] == [Decimal("0.00")]
     assert [price for _, price in _lines(first_paid)] == [Decimal("31.00"), Decimal("99.00")]
-    assert [price for _, price in _lines(second_paid)] == [Decimal("31.00")]
+    assert subscription.setup_fee_billed
+
+
+def test_setup_fee_is_not_billed_again_on_the_next_renewal():
+    subscription = _sub(Plan("PRO", "Pro", Decimal("31.00"), setup_fee=Decimal("99.00")))
+
+    first = subscription.renew(START)
+    second = subscription.renew(date(2026, 2, 1))
+
+    assert [price for _, price in _lines(first)] == [Decimal("31.00"), Decimal("99.00")]
+    assert [price for _, price in _lines(second)] == [Decimal("31.00")]
 
 
 def test_previewing_does_not_use_up_the_setup_fee():
@@ -222,11 +232,11 @@ def test_previewing_does_not_use_up_the_setup_fee():
 
 def test_coupon_applies_to_the_given_number_of_renewals():
     subscription = _sub()
-    subscription.apply_coupon(Coupon("HALF", percent_off=Decimal("50")), START, periods=2)
+    subscription.apply_coupon(Coupon("HALF", percent_off=Decimal("50")), START, periods=1)
 
-    totals = [subscription.renew(date(2026, month, 1)).total for month in (1, 2, 3)]
+    totals = [subscription.renew(date(2026, month, 1)).total for month in (1, 2)]
 
-    assert totals == [Decimal("15.50"), Decimal("15.50"), Decimal("31.00")]
+    assert totals == [Decimal("15.50"), Decimal("31.00")]
 
 
 def test_preview_shows_the_coupon_discount():

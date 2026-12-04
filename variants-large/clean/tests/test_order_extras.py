@@ -218,7 +218,7 @@ def test_copy_drops_a_coupon_that_is_no_longer_valid():
 
 def test_copy_keeps_the_quantity_rules_of_catalog_products():
     order = Order(CUSTOMER, order_date=DAY)
-    order.add_product(Product("BX-06", "Box", Decimal("6.00"), order_multiple=6), 12)
+    order.add_product(Product("BX-06", "Box", Decimal("6.00"), order_multiple=3), 6)
 
     repeat = order.copy_as_draft(DAY)
 

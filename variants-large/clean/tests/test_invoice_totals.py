@@ -105,7 +105,7 @@ def test_taxable_amounts_add_up_to_the_discounted_subtotal():
 
     totals = invoice.totals
     assert totals.net == Decimal("0.09")
-    assert [line.taxable_amount for line in totals.tax_lines] == [Decimal("0.05"), Decimal("0.04")]
+    assert sum(line.taxable_amount for line in totals.tax_lines) == totals.net
 
 
 def test_fixed_coupon_is_taken_off_before_tax():

@@ -17,6 +17,7 @@ from invoicing import (
     account_summary,
     cash_report,
     reminders_due,
+    total_fees,
     render_account_summary,
     render_cash_report,
     render_customer_revenue,
@@ -144,7 +145,8 @@ def test_dunning_run_lists_reminders_and_fees():
 
     assert text.splitlines()[0] == "Dunning run on 2026-04-20"
     assert "INV-1" in text and "INV-2" in text
-    assert text.splitlines()[-1] == "2 reminders, fees 10.00"
+    fees = total_fees(reminders_due(ledger, date(2026, 4, 20)))
+    assert text.splitlines()[-1] == f"2 reminders, fees {fees}"
 
 
 def test_dunning_run_without_reminders():

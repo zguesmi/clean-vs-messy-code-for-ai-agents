@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.money import format_amount
+from invoicing.core.money import format_amount, format_percent
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon
 from invoicing.discounts.tiers import tier_discount_rate
@@ -52,7 +52,7 @@ def summary_rows(
     """Return the totals block: subtotal, discounts, tax and total."""
     rows = [summary_row("Subtotal", totals.subtotal)]
     if totals.tier_discount:
-        rate = percent(tier_discount_rate(customer))
+        rate = format_percent(tier_discount_rate(customer))
         rows.append(summary_row(f"{customer.tier.value.capitalize()} tier discount ({rate})", -totals.tier_discount))
     if totals.coupon_discount:
         rows.append(summary_row(f"Coupon {coupon.code}", -totals.coupon_discount))
@@ -67,11 +67,6 @@ def summary_rows(
 
 def _tax_row(line: TaxLine) -> str:
     return summary_row(line.label(), line.tax)
-
-
-def percent(rate: Decimal) -> str:
-    """Format a rate as a percentage without trailing zeros: 0.19 is 19%, 0.0725 is 7.25%."""
-    return f"{(rate * 100).normalize():f}%"
 
 
 def shorten(text: str, width: int) -> str:

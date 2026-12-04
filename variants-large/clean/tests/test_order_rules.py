@@ -135,9 +135,9 @@ def test_merge_duplicate_lines_joins_equal_lines():
 def test_order_weight_adds_the_weight_of_all_units():
     order = _order()
     order.add(_line("A", weight=100, quantity=2))
-    order.add(_line("B", weight=5, quantity=10))
+    order.add(_line("B", weight=5, quantity=9))
 
-    assert order.total_weight_grams == 250
+    assert order.total_weight_grams == 245
 
 
 def test_promised_date_skips_weekends():
@@ -167,7 +167,7 @@ def test_too_many_lines_stop_the_order():
 
 
 def test_too_many_units_on_a_line_stop_the_order():
-    order = _order(customer_limit=None) if False else Order(make_customer(credit_limit=Decimal("1000000")), order_date=DAY)
+    order = Order(make_customer(credit_limit=Decimal("1000000")), order_date=DAY)
     order.add(_line(quantity=10000, price="0.01"))
 
     with pytest.raises(OrderError, match="more than 9999 units"):

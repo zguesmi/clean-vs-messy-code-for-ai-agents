@@ -139,14 +139,14 @@ def test_renewal_dates_and_periods_of_a_year():
 
 def test_fix_quantities_raises_totals_to_what_the_rules_allow():
     order = Order(make_customer(tax_exempt=True), order_date=DAY)
-    order.add_product(Product("BX-06", "Box", Decimal("6.00"), min_order_quantity=12, order_multiple=6), 7)
+    order.add_product(Product("BX-06", "Box", Decimal("6.00"), min_order_quantity=6, order_multiple=3), 4)
     order.add_product(Product("PN-01", "Pen", Decimal("1.20")), 3)
     order.add_product(Product("TB-04", "Tube", Decimal("1.00"), order_multiple=4), 8)
 
     changed = order.fix_quantities()
 
-    assert changed == {"BX-06": (7, 12)}
-    assert order.quantity_of("BX-06") == 12 and order.problems() == ()
+    assert changed == {"BX-06": (4, 6)}
+    assert order.quantity_of("BX-06") == 6 and order.problems() == ()
     order.confirm()
     with pytest.raises(Exception):
         order.fix_quantities()

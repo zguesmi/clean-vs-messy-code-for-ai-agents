@@ -111,11 +111,6 @@ class CreditNote:
         return sum(item.quantity for item in self._line_items if item.sku == sku)
 
     @property
-    def is_empty_value(self) -> bool:
-        """True when the note credits nothing: all its lines are free."""
-        return not self.totals.subtotal
-
-    @property
     def unit_count(self) -> int:
         """How many units the note credits, over all its lines."""
         return sum(item.quantity for item in self._line_items)

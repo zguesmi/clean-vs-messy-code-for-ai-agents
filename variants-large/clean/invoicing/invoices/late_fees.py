@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicing.core.dates import days_between
-from invoicing.core.money import ZERO, percent_of, round_to_cents, to_non_negative
+from invoicing.core.money import ZERO, format_percent, percent_of, round_to_cents, to_non_negative
 
 # Late fee: this share of the invoice total for every started period overdue.
 LATE_FEE_RATE = Decimal("0.015")
@@ -42,7 +42,7 @@ class LateFeePolicy:
 
     def describe(self) -> str:
         """Return the policy in words: "1.5% of the total for every started period of 30 days, after 5 days of grace, at least 2.00, at most 8%"."""
-        text = f"{(self.rate * 100).normalize():f}% of the total for every started period of {self.period_days} days"
+        text = f"{format_percent(self.rate)} of the total for every started period of {self.period_days} days"
         if self.grace_days:
             text += f", after {self.grace_days} days of grace"
         if self.minimum_fee:

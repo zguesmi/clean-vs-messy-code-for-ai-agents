@@ -230,6 +230,7 @@ PUBLIC_NAMES = {
     "overdue_renewals",
     "overdue_share",
     "overdue_total",
+    "overdue_trend",
     "paid_fraction",
     "parse_amount",
     "parse_bank_statement",

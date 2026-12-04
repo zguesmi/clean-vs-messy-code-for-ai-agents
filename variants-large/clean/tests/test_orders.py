@@ -117,11 +117,11 @@ def test_order_for_a_tax_exempt_customer_in_an_unknown_jurisdiction_is_fine():
 def test_order_adds_a_product_at_list_price(notebook):
     order = _order()
 
-    line = order.add_product(notebook, 3)
+    line = order.add_product(notebook, 4)
 
     assert order.line_items == (line,)
     assert line.sku == "NB-01"
-    assert order.total == Decimal("8.93")
+    assert order.total == Decimal("11.90")
 
 
 def test_order_adds_a_product_at_the_contract_price(notebook):

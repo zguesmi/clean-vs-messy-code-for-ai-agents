@@ -6,7 +6,6 @@ from datetime import date
 from decimal import Decimal
 
 from invoicing.catalog.sku import normalize_sku
-from invoicing.core.dates import days_between
 from invoicing.core.errors import OrderError
 from invoicing.core.money import ZERO, to_non_negative
 
@@ -123,18 +122,6 @@ class Fulfillment:
     def last_shipped_on(self) -> date | None:
         """The day of the latest shipment, or None before the first one."""
         return max((shipment.shipped_on for shipment in self._shipments), default=None)
-
-    def is_late(self, promised: date, today: date) -> bool:
-        """Return True if goods are still on backorder after the promised day, or shipped after it."""
-        if self.backorder and today > promised:
-            return True
-        return any(shipment.shipped_on > promised for shipment in self._shipments)
-
-    def days_to_complete(self, ordered_on: date) -> int | None:
-        """Return the days from the order day to the last shipment, or None while goods are on backorder."""
-        if self.backorder or self.last_shipped_on is None:
-            return None
-        return days_between(ordered_on, self.last_shipped_on)
 
     def units_shipped_on(self, day: date) -> int:
         """Return how many units left the warehouse on a day, over all SKUs."""

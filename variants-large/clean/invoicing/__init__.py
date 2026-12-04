@@ -255,7 +255,7 @@ from invoicing.rendering.statement_text import (
     render_statement_summary,
     render_statements,
 )
-from invoicing.reporting.aging import Debtor, LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, customer_aging, top_debtors, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
+from invoicing.reporting.aging import Debtor, LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, overdue_trend, customer_aging, top_debtors, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
 from invoicing.reporting.csv_export import report_to_csv
 from invoicing.reporting.deferred import (
     ForecastMonth,
@@ -576,6 +576,7 @@ __all__ = [
     "overdue_renewals",
     "overdue_share",
     "overdue_total",
+    "overdue_trend",
     "paid_fraction",
     "parse_amount",
     "parse_bank_statement",

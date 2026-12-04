@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.money import ZERO, allocate_amount, format_amount, sum_amounts
+from invoicing.core.money import ZERO, allocate_amount, format_amount, format_percent, sum_amounts
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon
 from invoicing.discounts.tiers import tier_discount
@@ -188,7 +188,7 @@ def calculation_steps(totals: InvoiceTotals, customer: Customer | None = None, c
     steps.append(f"Net after discounts: {format_amount(totals.net)}")
     for line in totals.tax_lines:
         steps.append(
-            f"Plus {line.category.value} tax {(line.rate * 100).normalize():f}% on {format_amount(line.taxable_amount)}: {format_amount(line.tax)}"
+            f"Plus {line.category.value} tax {format_percent(line.rate)} on {format_amount(line.taxable_amount)}: {format_amount(line.tax)}"
         )
     steps.append(f"Total: {format_amount(totals.total)}")
     return tuple(steps)

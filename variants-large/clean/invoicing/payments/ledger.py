@@ -477,6 +477,10 @@ class Ledger:
             invoice for invoice in self.invoices(customer_id, on) if is_open(self.open_amount(invoice.number, on))
         )
 
+    def receivables(self, on: date | None = None) -> Decimal:
+        """Return everything customers owe on invoices on a day, without credit that is not set against an invoice."""
+        return sum_amounts(self.open_amount(invoice.number, on) for invoice in self.open_invoices(on=on))
+
     def oldest_open_invoice(self, customer_id: str | None = None, on: date | None = None) -> Invoice | None:
         """Return the open invoice with the earliest issue date, or None when nothing is open."""
         open_invoices = self.open_invoices(customer_id, on)

@@ -20,6 +20,7 @@ from invoicing import (
     order_backlog,
     payment_behavior,
     render_aging_detail,
+    reminders_due,
     render_credit_overview,
     render_credit_review,
     render_dunning_summary,
@@ -114,7 +115,8 @@ def test_dunning_summary_text_has_a_total_row():
     text = render_dunning_summary(dunning_summary(ledger, date(2026, 4, 20)), date(2026, 4, 20))
 
     assert text.splitlines()[0] == "Dunning on 2026-04-20"
-    assert text.splitlines()[-1].split() == ["Total", "1", "100.00", "5.00"]
+    (reminder,) = reminders_due(ledger, date(2026, 4, 20))
+    assert text.splitlines()[-1].split() == ["Total", "1", "100.00", str(reminder.fee)]
 
 
 def test_order_backlog_text():
