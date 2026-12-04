@@ -292,45 +292,8 @@ class Fulfillment:
         self._invoice_count = 0
         self._cancelled: dict[str, int] = {}
 
-    def ship(self, sku: str, quantity: int, on: date, tracking: str = "") -> Shipment:
-        """Record a shipment and return it.
 
-        Raise OrderError if the SKU was not ordered or the quantity is more
-        than what is still on backorder.
-        """
-        shipment = Shipment(sku, quantity, on, tracking=tracking)
-        if shipment.sku not in self._ordered:
-            raise OrderError(f"order has no SKU {shipment.sku}")
-        waiting = self.backorder.get(shipment.sku, 0)
-        if shipment.quantity > waiting:
-            raise OrderError(f"cannot ship {shipment.quantity} of {shipment.sku}, only {waiting} on backorder")
-        self._shipments.append(shipment)
-        return shipment
 
-    def ship_available(self, stock: Mapping[str, int], on: date) -> tuple[Shipment, ...]:
-        """Ship what stock allows of every SKU on backorder and return the shipments.
-
-        A SKU gets one shipment of the smaller of its backorder and its stock.
-        SKUs without stock stay on backorder. Stock is not changed.
-        """
-        shipments = []
-        for sku, waiting in self.backorder.items():
-            quantity = min(waiting, max(stock.get(sku, 0), 0))
-            if quantity:
-                shipments.append(self.ship(sku, quantity, on))
-        return tuple(shipments)
-
-    def close_backorder(self) -> dict[str, int]:
-        """Cancel the goods that have not shipped and return them per SKU.
-
-        Raise OrderError if nothing has shipped yet. The order would then be empty.
-        """
-        if not self.is_started:
-            raise OrderError("an order that has not shipped cannot close its backorder")
-        closed = self.backorder
-        for sku, quantity in closed.items():
-            self._cancelled[sku] = self._cancelled.get(sku, 0) + quantity
-        return closed
 
     @property
     def cancelled(self) -> dict[str, int]:
@@ -1503,10 +1466,6 @@ class Order:
             raise OrderError(f"an order that is {self._status.value} cannot ship")
         return self._fulfillment
 
-    def _update_status_after_shipping(self, on: date) -> None:
-        new = OrderStatus.SHIPPED if self._fulfillment.is_complete else OrderStatus.PARTLY_SHIPPED
-        if new is not self._status:
-            self._change_status(new, on)
 
     def _change_status(self, status: OrderStatus, on: date | None) -> None:
         self._status = status

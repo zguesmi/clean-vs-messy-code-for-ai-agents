@@ -443,7 +443,7 @@ def quote_pause(subscription: "Subscription", on: date) -> ChangeQuote:
 def quote_plan_change(subscription: "Subscription", plan: Plan, on: date) -> ChangeQuote:
     """Return what moving to a plan on a day would cost, without moving.
 
-    Raise SubscriptionError for the cases plan_change refuses.
+    Raise SubscriptionError for the cases change_plan refuses.
     """
     change = make_plan_change(subscription, plan, on)
     start, end = subscription.current_period(on)
@@ -480,7 +480,7 @@ def credit_curve(subscription: "Subscription", on: date) -> tuple[tuple[date, De
 def explain_plan_change(subscription: "Subscription", plan: Plan, on: date) -> tuple[str, ...]:
     """Explain what a plan change on a day costs, in the order of the calculation, without making it.
 
-    Raise SubscriptionError for the cases plan_change refuses.
+    Raise SubscriptionError for the cases change_plan refuses.
     """
     change = make_plan_change(subscription, plan, on)
     start, end = subscription.current_period(on)

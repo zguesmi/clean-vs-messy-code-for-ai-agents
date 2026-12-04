@@ -1377,20 +1377,6 @@ def _remaining_quantities(invoice: Invoice) -> dict[LineItem, int]:
     return remaining
 
 
-def _take_requested(remaining: dict[LineItem, int], lines: Iterable[LineItem]) -> list[LineItem]:
-    """Take the requested units from remaining and return the lines to credit."""
-    chosen = []
-    for line in lines:
-        key = _line_key(line)
-        if key not in remaining:
-            raise CreditNoteError(f"invoice has no line {line.description!r}")
-        if line.quantity > remaining[key]:
-            raise CreditNoteError(
-                f"cannot credit {line.quantity} of {line.description!r}, only {remaining[key]} left"
-            )
-        remaining[key] -= line.quantity
-        chosen.append(line)
-    return chosen
 
 
 def _check_amount_limit(invoice: Invoice, credit_note: CreditNote) -> None:

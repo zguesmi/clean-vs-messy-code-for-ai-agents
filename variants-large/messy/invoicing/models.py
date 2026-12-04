@@ -1019,8 +1019,7 @@ def suggest_limit_from_spend(customer: Customer, trailing_spend: Decimal) -> Dec
 def normalize_sku(sku: str) -> str:
     """Return the SKU as stored: trimmed and in upper case.
 
-    Every lookup and every comparison of SKUs goes through this function, so
-    one rule decides when two codes mean the same product.
+    Two codes mean the same product when their normalized forms are equal.
     """
     return sku.strip().upper()
 
@@ -2645,9 +2644,6 @@ def get_discount(c: Customer | None) -> Decimal:
     return TIER_DISCOUNT_RATES[t]
 
 
-def tier_discount(subtotal: Decimal, customer: Customer | None) -> Decimal:
-    """Return the loyalty discount on a subtotal, rounded to cents."""
-    return rnd(subtotal * get_discount(customer))
 
 
 # Spend over the last twelve months that earns each tier, highest tier first.
@@ -3316,9 +3312,6 @@ def subtotals_by_category(line_items: Sequence[LineItem]) -> dict[TaxCategory, D
     return subtotals
 
 
-def lines_subtotal(line_items: Iterable[LineItem]) -> Decimal:
-    """Return the sum of the line totals. An empty list gives 0.00."""
-    return sum_amounts(item.total for item in line_items)
 
 
 def quantities_by_sku(line_items: Iterable[LineItem]) -> dict[str, int]:
@@ -3389,7 +3382,7 @@ class InvoiceTotals:
 def net_by_category(line_items: Sequence[LineItem], totals: InvoiceTotals) -> dict[TaxCategory, Decimal]:
     """Return the net of a document split over its tax categories, in TaxCategory order.
 
-    Reports use it to show revenue by category. It uses the same split as the tax.
+    Reports use it to show revenue by category. It splits the net the same way as the tax.
     """
     amounts = split_net(subtotals_by_category(line_items), totals.net)
     return {category: amounts[category] for category in TaxCategory if category in amounts}
@@ -3613,14 +3606,8 @@ TEXT_WIDTH = 62
 RULE_CHARACTER = "-"
 
 
-def rule(width: int = TEXT_WIDTH) -> str:
-    """Return a horizontal line of the given width."""
-    return RULE_CHARACTER * width
 
 
-def centered(text: str, width: int = TEXT_WIDTH) -> str:
-    """Return the text centered in a line of the given width, without trailing spaces."""
-    return text.center(width).rstrip()
 
 
 def wrap(text: str, width: int = TEXT_WIDTH, indent: str = "") -> list[str]:
