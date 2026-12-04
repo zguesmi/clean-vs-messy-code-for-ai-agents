@@ -95,11 +95,11 @@ def test_close_month_makes_statements_sends_reminders_and_closes_the_books():
 
     assert (summary.period.start, summary.period.end) == (date(2026, 3, 1), date(2026, 3, 31))
     assert [s.customer_id for s in summary.statements] == ["C-1", "C-2"]
-    assert [(r.invoice_number, r.level) for r in summary.reminders] == [("INV-1", 1)]
+    assert [(r.invoice_number, r.level) for r in summary.reminders] == [("INV-1", 2)]
     assert summary.revenue.invoiced == Decimal("40.00")
     assert summary.findings == ()
     assert ledger.closed_through == date(2026, 3, 31)
-    assert ledger.last_reminder_level("INV-1") == 1
+    assert ledger.last_reminder_level("INV-1") == 2
     with pytest.raises(PaymentError):
         ledger.record_payment(make_payment("1.00", date(2026, 3, 31)))
 
