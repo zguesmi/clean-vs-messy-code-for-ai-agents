@@ -7,6 +7,8 @@ from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku
 from invoicing.core.errors import OrderError
+from invoicing.core.money import ZERO
+from invoicing.customers.credit_limit import CreditCheck, credit_check
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.line_item import LineItem
@@ -115,14 +117,22 @@ class Order:
         """Amount the customer pays for the whole order, after discounts and tax."""
         return self.totals.total
 
-    def confirm(self) -> None:
+    def credit_check(self, outstanding: Decimal = ZERO) -> CreditCheck:
+        """Return how this order uses the credit of its customer.
+
+        outstanding is what the customer already owes on other orders and invoices.
+        """
+        return credit_check(self._customer, self.total, outstanding)
+
+    def confirm(self, *, outstanding: Decimal = ZERO) -> None:
         """Check the order and freeze it.
 
+        outstanding is what the customer already owes. It counts against the credit limit.
         Raise OrderError if the order is invalid or not a draft, and
-        CreditLimitError if its total is above the credit limit of the customer.
+        CreditLimitError if the total and outstanding are above the credit limit of the customer.
         """
         require_change(self._status, OrderStatus.CONFIRMED)
-        validate_order(self)
+        validate_order(self, outstanding)
         self._fulfillment = Fulfillment({sku: self._lines.quantity_of(sku) for sku in self._ordered_skus()})
         self._status = OrderStatus.CONFIRMED
 

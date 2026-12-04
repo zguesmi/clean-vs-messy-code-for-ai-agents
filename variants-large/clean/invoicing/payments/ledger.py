@@ -7,6 +7,7 @@ from decimal import Decimal
 from invoicing.core.dates import ReportPeriod
 from invoicing.core.errors import PaymentError
 from invoicing.core.money import sum_amounts
+from invoicing.core.numbering import next_number_after
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.invoices.invoice import Invoice
 from invoicing.payments.allocation import Allocation, allocate_payment
@@ -133,6 +134,10 @@ class Ledger:
     def payments(self, customer_id: str | None = None) -> tuple[Payment, ...]:
         """Return recorded payments in the order recorded. None means all customers."""
         return tuple(payment for payment in self._payments if customer_id is None or payment.customer_id == customer_id)
+
+    def next_invoice_number(self, prefix: str = "INV-") -> str:
+        """Return the next free invoice number of a prefix, such as INV-0008 after INV-0007."""
+        return next_number_after(prefix, self._invoices)
 
     def customer_ids(self) -> tuple[str, ...]:
         """Return the IDs of all customers that have an invoice, sorted."""

@@ -70,3 +70,53 @@ class ReportPeriod:
     def day_before(self) -> date:
         """The day before the period starts. Opening balances are taken on this day."""
         return previous_day(self.start)
+
+
+def is_business_day(day: date) -> bool:
+    """Return True for Monday to Friday. Holidays are not known."""
+    return day.weekday() < 5
+
+
+def add_business_days(day: date, count: int) -> date:
+    """Return the day a number of business days after day, or before it when count is negative.
+
+    Saturdays and Sundays do not count. With a count of zero a weekend day
+    moves on to the next Monday and a business day stays.
+    """
+    if count == 0:
+        while not is_business_day(day):
+            day += timedelta(days=1)
+        return day
+    step = 1 if count > 0 else -1
+    remaining = abs(count)
+    while remaining:
+        day += timedelta(days=step)
+        if is_business_day(day):
+            remaining -= 1
+    return day
+
+
+def month_period(year: int, month: int) -> ReportPeriod:
+    """Return the period of one calendar month. Raise ValueError for a month outside 1 to 12."""
+    if not 1 <= month <= 12:
+        raise ValueError(f"month must be 1 to 12, got {month}")
+    first = date(year, month, 1)
+    return ReportPeriod(first, month_end(first))
+
+
+def quarter_period(year: int, quarter: int) -> ReportPeriod:
+    """Return the period of one calendar quarter. Raise ValueError for a quarter outside 1 to 4."""
+    if not 1 <= quarter <= 4:
+        raise ValueError(f"quarter must be 1 to 4, got {quarter}")
+    first_month = 3 * (quarter - 1) + 1
+    return ReportPeriod(date(year, first_month, 1), month_end(date(year, first_month + 2, 1)))
+
+
+def months_of_year(year: int) -> tuple[ReportPeriod, ...]:
+    """Return the twelve month periods of a year."""
+    return tuple(month_period(year, month) for month in range(1, 13))
+
+
+def quarters_of_year(year: int) -> tuple[ReportPeriod, ...]:
+    """Return the four quarter periods of a year."""
+    return tuple(quarter_period(year, quarter) for quarter in range(1, 5))

@@ -1,9 +1,31 @@
 """The registry of customers a business serves."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
 
 from invoicing.core.errors import InvoicingError
-from invoicing.customers.customer import Customer
+from invoicing.core.money import parse_amount
+from invoicing.customers.address import Address
+from invoicing.customers.customer import Customer, CustomerTier
+
+_TRUE_TEXTS = {"1", "true", "yes", "y"}
+
+
+@dataclass(frozen=True)
+class RowError:
+    """A row of an import that was left out. row counts from 1."""
+
+    row: int
+    message: str
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    """The customers an import built and the rows it left out."""
+
+    registry: "CustomerRegistry"
+    errors: tuple[RowError, ...]
 
 
 class CustomerRegistry:
@@ -14,11 +36,43 @@ class CustomerRegistry:
         for customer in customers:
             self.add(customer)
 
+    @classmethod
+    def from_rows(cls, rows: Iterable[Mapping[str, str]]) -> ImportResult:
+        """Build a registry from rows of text fields, for example the lines of a CSV file.
+
+        A row needs customer_id, name and country. It may have region, street,
+        city, postal_code, tier, tax_exempt, credit_limit, email and vat_id.
+        tax_exempt is true for "1", "true", "yes" and "y", in any case. A bad
+        row does not stop the import. It is left out and reported with its
+        row number.
+        """
+        registry = cls()
+        errors = []
+        for number, row in enumerate(rows, start=1):
+            try:
+                registry.add(_customer_from_row(row))
+            except (ValueError, TypeError, InvoicingError) as error:
+                errors.append(RowError(number, str(error)))
+        return ImportResult(registry, tuple(errors))
+
     def add(self, customer: Customer) -> None:
         """Add a customer. Raise InvoicingError if the customer ID is taken."""
         if customer.customer_id in self._customers:
             raise InvoicingError(f"registry already has a customer with ID {customer.customer_id}")
         self._customers[customer.customer_id] = customer
+
+    def replace(self, customer: Customer) -> None:
+        """Swap in a changed customer. It keeps its place in the order.
+
+        Raise InvoicingError if the registry has no customer with this ID.
+        """
+        self.get(customer.customer_id)
+        self._customers[customer.customer_id] = customer
+
+    def remove(self, customer_id: str) -> None:
+        """Take a customer out. Raise InvoicingError if there is none with this ID."""
+        self.get(customer_id)
+        del self._customers[customer_id.strip()]
 
     def get(self, customer_id: str) -> Customer:
         """Return the customer with this ID. Raise InvoicingError if there is none."""
@@ -33,8 +87,39 @@ class CustomerRegistry:
         The customers come back in the order they were added. Empty text
         matches every customer.
         """
+        return self.search(name=name)
+
+    def search(
+        self,
+        *,
+        name: str = "",
+        country: str = "",
+        tier: CustomerTier | None = None,
+    ) -> tuple[Customer, ...]:
+        """Return the customers that match every filter given, in the order they were added.
+
+        Args:
+            name: Text the name contains, ignoring case.
+            country: A country code, ignoring case.
+            tier: A customer tier.
+        """
         needle = name.strip().casefold()
-        return tuple(customer for customer in self._customers.values() if needle in customer.name.casefold())
+        wanted_country = country.strip().upper()
+        return tuple(
+            customer
+            for customer in self._customers.values()
+            if needle in customer.name.casefold()
+            and (not wanted_country or customer.address.country == wanted_country)
+            and (tier is None or customer.tier is tier)
+        )
+
+    def tier_counts(self) -> dict[CustomerTier, int]:
+        """Return how many customers each tier has. Tiers without customers count zero."""
+        return {tier: sum(1 for customer in self if customer.tier is tier) for tier in CustomerTier}
+
+    def customer_ids(self) -> tuple[str, ...]:
+        """Return all customer IDs, sorted."""
+        return tuple(sorted(self._customers))
 
     def __contains__(self, customer_id: object) -> bool:
         return isinstance(customer_id, str) and customer_id.strip() in self._customers
@@ -44,3 +129,51 @@ class CustomerRegistry:
 
     def __iter__(self) -> Iterator[Customer]:
         return iter(self._customers.values())
+
+
+def _customer_from_row(row: Mapping[str, str]) -> Customer:
+    customer_id = _required(row, "customer_id")
+    name = _required(row, "name")
+    country = _required(row, "country")
+    address = Address(
+        country,
+        row.get("region", ""),
+        row.get("street", ""),
+        row.get("city", ""),
+        row.get("postal_code", ""),
+    )
+    return Customer(
+        customer_id,
+        name,
+        address,
+        _tier_from_text(row.get("tier", "")),
+        row.get("tax_exempt", "").strip().lower() in _TRUE_TEXTS,
+        _limit_from_text(row.get("credit_limit", "")),
+        row.get("email", ""),
+        row.get("vat_id", ""),
+    )
+
+
+def _required(row: Mapping[str, str], field: str) -> str:
+    value = row.get(field, "").strip()
+    if not value:
+        raise ValueError(f"{field} is required")
+    return value
+
+
+def _tier_from_text(text: str) -> CustomerTier:
+    if not text.strip():
+        return CustomerTier.STANDARD
+    try:
+        return CustomerTier(text.strip().lower())
+    except ValueError:
+        raise ValueError(f"unknown tier {text.strip()!r}") from None
+
+
+def _limit_from_text(text: str) -> Decimal | None:
+    if not text.strip():
+        return None
+    try:
+        return parse_amount(text)
+    except ValueError:
+        raise ValueError(f"credit_limit is not an amount: {text.strip()!r}") from None

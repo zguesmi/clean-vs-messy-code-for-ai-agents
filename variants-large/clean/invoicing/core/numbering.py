@@ -1,5 +1,7 @@
 """Document numbers: a prefix plus a counter, such as INV-0001."""
 
+from collections.abc import Iterable
+
 
 def format_number(prefix: str, sequence: int, width: int = 4) -> str:
     """Return the document number for a sequence value.
@@ -40,3 +42,31 @@ class NumberSequence:
     def issued(self) -> int:
         """How many numbers this sequence has handed out, counting from its start."""
         return self._next - 1
+
+
+def counter_of(number: str, prefix: str) -> int | None:
+    """Return the counter of a document number, or None if it does not fit the prefix.
+
+    "INV-0042" with the prefix "INV-" has the counter 42. A number with another
+    prefix, or with text after the prefix, has none.
+    """
+    if not number.startswith(prefix):
+        return None
+    digits = number[len(prefix):]
+    return int(digits) if digits.isascii() and digits.isdigit() else None
+
+
+def next_number_after(prefix: str, existing: Iterable[str], width: int = 4) -> str:
+    """Return the number that follows the highest existing number of a prefix.
+
+    Numbers of other prefixes are ignored. The counter keeps the width of the
+    highest existing counter when that is wider than width.
+    """
+    highest = 0
+    highest_width = width
+    for number in existing:
+        counter = counter_of(number, prefix)
+        if counter is not None and counter >= highest:
+            highest = counter
+            highest_width = max(width, len(number) - len(prefix))
+    return format_number(prefix, highest + 1, highest_width)

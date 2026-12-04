@@ -8,7 +8,8 @@ that leaves a calculation passes through round_to_cents. Between the two,
 calculations keep full precision.
 """
 
-from collections.abc import Iterable
+import re
+from collections.abc import Iterable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 
 CENT = Decimal("0.01")
@@ -79,3 +80,69 @@ def sum_amounts(amounts: Iterable[Decimal]) -> Decimal:
 def format_amount(amount: Decimal) -> str:
     """Format an amount with two decimals and thousands separators, for example 1,234.50."""
     return f"{round_to_cents(amount):,.2f}"
+
+
+def percent_of(amount: Decimal, percent: Decimal) -> Decimal:
+    """Return a percentage of an amount, rounded to cents: 5 percent of 19.99 is 1.00."""
+    return round_to_cents(amount * percent / HUNDRED)
+
+
+def split_amount(amount: Decimal, parts: int) -> tuple[Decimal, ...]:
+    """Split an amount into parts that differ by at most one cent and add up to the amount.
+
+    The parts at the front get the leftover cents. Splitting 100.00 in three
+    gives 33.34, 33.33 and 33.33.
+
+    Raises:
+        ValueError: If parts is below one or amount is negative.
+    """
+    if parts < 1:
+        raise ValueError("parts must be at least 1")
+    return allocate_amount(amount, [1] * parts)
+
+
+def allocate_amount(amount: Decimal, weights: Sequence[Decimal | int]) -> tuple[Decimal, ...]:
+    """Share an amount out in proportion to weights, in whole cents.
+
+    Each share is rounded down to a cent first. The cents that are left go,
+    one each, to the shares with the largest fraction of a cent lost. On a
+    tie the earlier share wins. The shares always add up to the amount.
+
+    Raises:
+        ValueError: If amount is negative, a weight is negative, or the weights add up to zero.
+    """
+    if amount < 0:
+        raise ValueError("amount must not be negative")
+    if any(weight < 0 for weight in weights):
+        raise ValueError("weights must not be negative")
+    total_weight = sum(Decimal(weight) for weight in weights)
+    if total_weight <= 0:
+        raise ValueError("weights must add up to more than zero")
+    cents = int(round_to_cents(amount) / CENT)
+    exact = [Decimal(cents) * Decimal(weight) / total_weight for weight in weights]
+    shares = [int(value) for value in exact]
+    by_lost_fraction = sorted(range(len(shares)), key=lambda index: (shares[index] - exact[index], index))
+    for index in by_lost_fraction[: cents - sum(shares)]:
+        shares[index] += 1
+    return tuple(Decimal(share) * CENT for share in shares)
+
+
+_PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?")
+_GROUPED_NUMBER = re.compile(r"-?\d{1,3}(,\d{3})+(\.\d+)?")
+
+
+def parse_amount(text: str) -> Decimal:
+    """Read an amount from text such as "12.50" or "1,234.50".
+
+    Commas may only group thousands. A dot is the decimal mark.
+
+    Raises:
+        TypeError: If text is not a string.
+        ValueError: If text is not a plain or grouped number.
+    """
+    if not isinstance(text, str):
+        raise TypeError(f"amount must be text, got {type(text).__name__}")
+    stripped = text.strip()
+    if not (_PLAIN_NUMBER.fullmatch(stripped) or _GROUPED_NUMBER.fullmatch(stripped)):
+        raise ValueError(f"not an amount: {text!r}")
+    return Decimal(stripped.replace(",", ""))
