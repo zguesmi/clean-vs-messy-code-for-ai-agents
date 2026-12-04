@@ -163,7 +163,7 @@ class Invoice:
         The line uses the price from price_list if given, else the list price.
         """
         self._require_draft()
-        return self._lines.add_product(product, quantity, price_list)
+        return self._lines.add_product(product, quantity, price_list, self._issue_date)
 
     def remove(self, line_item: LineItem) -> None:
         """Remove the first line equal to line_item. Raise InvoicingError if there is none."""

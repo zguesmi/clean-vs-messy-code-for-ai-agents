@@ -96,10 +96,13 @@ class PriceList:
         return price
 
     def __contains__(self, sku: object) -> bool:
-        return isinstance(sku, str) and normalize_sku(sku) in self._prices
+        return isinstance(sku, str) and normalize_sku(sku) in self._skus()
 
     def __len__(self) -> int:
-        return len(self._prices)
+        return len(self._skus())
+
+    def _skus(self) -> set[str]:
+        return set(self._prices) | set(self._breaks)
 
 
 def _clean_breaks(sku: str, pairs: Sequence[tuple[int, Decimal]]) -> tuple[tuple[int, Decimal], ...]:

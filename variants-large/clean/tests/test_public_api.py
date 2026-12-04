@@ -46,6 +46,8 @@ PUBLIC_NAMES = {
     "InvoiceStatus",
     "LateFeePolicy",
     "PaymentTerms",
+    "DEFAULT_SHIPPING_RATES",
+    "ShippingRates",
     # Everything else
     "Address",
     "Allocation",

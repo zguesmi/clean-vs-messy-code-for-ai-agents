@@ -1,11 +1,14 @@
 """The order: what a customer wants to buy, and how it is shipped."""
 
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 
+from invoicing.catalog.catalog import Catalog
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku
+from invoicing.core.dates import add_business_days
 from invoicing.core.errors import OrderError
 from invoicing.core.money import ZERO
 from invoicing.customers.credit_limit import CreditCheck, credit_check
@@ -16,7 +19,7 @@ from invoicing.documents.lines import LineList
 from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders import conversion
-from invoicing.orders.fulfillment import Fulfillment, Shipment
+from invoicing.orders.fulfillment import Fulfillment, Shipment, ShippingRates
 from invoicing.orders.status import OrderStatus, require_change
 from invoicing.orders.validation import validate_order
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
@@ -33,6 +36,10 @@ class Order:
 
     Totals follow the invoice rules: line totals, tier discount, coupon, then
     tax on what is left.
+
+    purchase_order is the customer's order reference. It goes on the
+    invoices. With shipping_rates, every invoice carries a shipping charge for
+    the goods it bills.
     """
 
     def __init__(
@@ -42,16 +49,25 @@ class Order:
         order_date: date | None = None,
         number: str = "",
         tax_table: TaxTable = DEFAULT_TAX_TABLE,
+        purchase_order: str = "",
+        notes: str = "",
+        shipping_rates: ShippingRates | None = None,
     ) -> None:
         tax_rates_for(customer, tax_table)  # fail now, not when totals are first read
         self._customer = customer
         self._order_date = order_date or date.today()
         self._number = number.strip()
         self._tax_table = tax_table
+        self._purchase_order = purchase_order.strip()
+        self._notes = notes.strip()
+        self._shipping_rates = shipping_rates
         self._lines = LineList("order")
+        self._products: dict[str, Product] = {}
         self._coupon: Coupon | None = None
         self._status = OrderStatus.DRAFT
+        self._cancel_reason = ""
         self._fulfillment: Fulfillment | None = None
+        self._invoices: list[Invoice] = []
 
     @property
     def customer(self) -> Customer:
@@ -70,8 +86,25 @@ class Order:
         return self._tax_table
 
     @property
+    def purchase_order(self) -> str:
+        return self._purchase_order
+
+    @property
+    def notes(self) -> str:
+        return self._notes
+
+    @property
+    def shipping_rates(self) -> ShippingRates | None:
+        return self._shipping_rates
+
+    @property
     def status(self) -> OrderStatus:
         return self._status
+
+    @property
+    def cancel_reason(self) -> str:
+        """Why the order was cancelled. Empty unless it is cancelled with a reason."""
+        return self._cancel_reason
 
     def add(self, line_item: LineItem) -> None:
         """Add a line. Raise OrderError unless the order is a draft."""
@@ -79,9 +112,57 @@ class Order:
         self._lines.add(line_item)
 
     def add_product(self, product: Product, quantity: int, price_list: PriceList | None = None) -> LineItem:
-        """Add a line for a catalog product and return it. Raise OrderError unless the order is a draft."""
+        """Add a line for a catalog product and return it.
+
+        The price list may give a lower price for the quantity ordered.
+        Raise OrderError unless the order is a draft, or if the product is no
+        longer sold. The quantity rules of the product are checked when the
+        order is confirmed.
+        """
         self._require_draft()
-        return self._lines.add_product(product, quantity, price_list)
+        if not product.active:
+            raise OrderError(f"product {product.sku} is no longer sold")
+        line = self._lines.add_product(product, quantity, price_list, self._order_date)
+        self._products[product.sku] = product
+        return line
+
+    def update_quantity(self, sku: str, quantity: int) -> LineItem:
+        """Change the quantity of the one line with this SKU and return the new line.
+
+        Raise OrderError unless the order is a draft, and InvoicingError if
+        the order has no line or more than one line with the SKU.
+        """
+        self._require_draft()
+        found = self._lines.find(normalize_sku(sku))
+        if len(found) != 1:
+            raise OrderError(f"order has {len(found)} lines with SKU {normalize_sku(sku)}, expected one")
+        replacement = found[0].with_quantity(quantity)
+        self._lines.remove(found[0])
+        self._lines.add(replacement)
+        return replacement
+
+    def merge_duplicate_lines(self) -> None:
+        """Join lines that differ only in quantity. Raise OrderError unless the order is a draft."""
+        self._require_draft()
+        self._lines.merge_duplicates()
+
+    @property
+    def known_products(self) -> Mapping[str, Product]:
+        """The catalog products added with add_product, by SKU. Their quantity rules are checked on confirm."""
+        return dict(self._products)
+
+    def quantity_of(self, sku: str) -> int:
+        """Return how many units of a SKU the order holds, over all its lines."""
+        return self._lines.quantity_of(normalize_sku(sku))
+
+    @property
+    def total_weight_grams(self) -> int:
+        """Weight of all ordered units. Lines without a known weight count as zero."""
+        return self._lines.total_weight_grams
+
+    def promised_date(self, lead_business_days: int) -> date:
+        """Return the day goods are promised: the order day plus a number of business days."""
+        return add_business_days(self._order_date, lead_business_days)
 
     def remove(self, line_item: LineItem) -> None:
         """Remove the first line equal to line_item.
@@ -136,24 +217,62 @@ class Order:
         self._fulfillment = Fulfillment({sku: self._lines.quantity_of(sku) for sku in self._ordered_skus()})
         self._status = OrderStatus.CONFIRMED
 
-    def cancel(self) -> None:
+    def cancel(self, reason: str = "") -> None:
         """Cancel a draft or confirmed order. Raise OrderError once goods have shipped."""
         require_change(self._status, OrderStatus.CANCELLED)
         self._status = OrderStatus.CANCELLED
+        self._cancel_reason = reason.strip()
 
-    def ship(self, sku: str, quantity: int, on: date) -> Shipment:
+    def ship(self, sku: str, quantity: int, on: date, tracking: str = "") -> Shipment:
         """Ship goods of a confirmed order and return the shipment.
 
         The order becomes SHIPPED when the last unit ships and PARTLY_SHIPPED before.
+        tracking is the parcel number of the carrier, if there is one.
 
         Raises:
             OrderError: If the order is not confirmed, the SKU is not in the
                 order, or the quantity is more than what is on backorder.
         """
         fulfillment = self._require_fulfillment()
-        shipment = fulfillment.ship(sku, quantity, on)
-        self._status = OrderStatus.SHIPPED if fulfillment.is_complete else OrderStatus.PARTLY_SHIPPED
+        shipment = fulfillment.ship(sku, quantity, on, tracking)
+        self._update_status_after_shipping()
         return shipment
+
+    def ship_available(self, stock: Mapping[str, int], on: date) -> tuple[Shipment, ...]:
+        """Ship what the stock allows of every SKU on backorder, and return the shipments.
+
+        stock maps a SKU to the units in the warehouse. Goods without stock stay on backorder.
+        """
+        fulfillment = self._require_fulfillment()
+        normalized = {normalize_sku(sku): quantity for sku, quantity in stock.items()}
+        shipments = fulfillment.ship_available(normalized, on)
+        if shipments:
+            self._update_status_after_shipping()
+        return shipments
+
+    def close_backorder(self) -> dict[str, int]:
+        """Cancel the goods that did not ship, and return them per SKU.
+
+        The order becomes SHIPPED. Raise OrderError if nothing has shipped yet.
+        """
+        fulfillment = self._require_fulfillment()
+        closed = fulfillment.close_backorder()
+        self._update_status_after_shipping()
+        return closed
+
+    def picking_list(self, catalog: Catalog) -> dict[str, int]:
+        """Return the units to pick for the goods on backorder, per SKU, sorted by SKU.
+
+        A bundle in the catalog is picked as its components. Raise
+        UnknownProductError if a SKU on backorder is not in the catalog.
+        """
+        picks: dict[str, int] = {}
+        for sku, quantity in self.backorder.items():
+            catalog.get(sku)
+            wanted = catalog.bundle(sku).expand(quantity) if _is_bundle(catalog, sku) else {sku: quantity}
+            for pick_sku, pick_quantity in wanted.items():
+                picks[pick_sku] = picks.get(pick_sku, 0) + pick_quantity
+        return dict(sorted(picks.items()))
 
     @property
     def shipments(self) -> tuple[Shipment, ...]:
@@ -176,6 +295,20 @@ class Order:
         """
         return conversion.invoice_shipped(self, self._require_fulfillment(), on)
 
+    @property
+    def invoices(self) -> tuple[Invoice, ...]:
+        """The invoices this order has produced, in the order made."""
+        return tuple(self._invoices)
+
+    def remember_invoice(self, invoice: Invoice) -> None:
+        """Keep an invoice that invoice_shipped made. invoice_shipped calls this."""
+        self._invoices.append(invoice)
+
+    @property
+    def invoiced_total(self) -> Decimal:
+        """The total of all invoices of this order so far."""
+        return sum((invoice.total for invoice in self._invoices), Decimal("0.00"))
+
     def _ordered_skus(self) -> list[str]:
         return list(dict.fromkeys(line.sku for line in self.line_items))
 
@@ -187,3 +320,10 @@ class Order:
         if self._fulfillment is None or self._status is OrderStatus.CANCELLED:
             raise OrderError(f"an order that is {self._status.value} cannot ship")
         return self._fulfillment
+
+    def _update_status_after_shipping(self) -> None:
+        self._status = OrderStatus.SHIPPED if self._fulfillment.is_complete else OrderStatus.PARTLY_SHIPPED
+
+
+def _is_bundle(catalog: Catalog, sku: str) -> bool:
+    return normalize_sku(sku) in {bundle.sku for bundle in catalog.bundles}

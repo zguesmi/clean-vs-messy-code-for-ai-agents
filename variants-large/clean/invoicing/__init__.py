@@ -32,7 +32,7 @@ from invoicing.documents.totals import InvoiceTotals
 from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus
 from invoicing.invoices.late_fees import LateFeePolicy
 from invoicing.invoices.payment_terms import PaymentTerms
-from invoicing.orders.fulfillment import Shipment
+from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Shipment, ShippingRates
 from invoicing.orders.order import Order
 from invoicing.orders.status import OrderStatus
 from invoicing.payments.allocation import Allocation
@@ -61,7 +61,7 @@ from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import TaxTreatment, tax_treatment
 
 __all__ = [
-    "DEFAULT_TAX_TABLE", "Address", "Installment", "InvoiceError", "InvoiceStatus", "LateFeePolicy", "PaymentTerms", "CouponBook", "PriceChange", "TaxTreatment", "spend_to_next_tier", "tax_treatment", "tier_for_spend", "CreditCheck", "ImportResult", "RowError", "ReportPeriod", "add_business_days", "add_months", "allocate_amount", "month_period", "parse_amount", "quarter_period", "split_amount", "AgingReport", "AgingRow", "RevenueReport", "RevenueRow", "Statement", "StatementEntry", "TaxReport", "TaxReportRow", "Allocation", "BillingPeriod", "Bundle", "Catalog", "Coupon", "CouponError", "CreditLimitError", "CreditNote", "CreditNoteError", "Customer", "CustomerRegistry", "CustomerTier",
+    "DEFAULT_SHIPPING_RATES", "DEFAULT_TAX_TABLE", "ShippingRates", "Address", "Installment", "InvoiceError", "InvoiceStatus", "LateFeePolicy", "PaymentTerms", "CouponBook", "PriceChange", "TaxTreatment", "spend_to_next_tier", "tax_treatment", "tier_for_spend", "CreditCheck", "ImportResult", "RowError", "ReportPeriod", "add_business_days", "add_months", "allocate_amount", "month_period", "parse_amount", "quarter_period", "split_amount", "AgingReport", "AgingRow", "RevenueReport", "RevenueRow", "Statement", "StatementEntry", "TaxReport", "TaxReportRow", "Allocation", "BillingPeriod", "Bundle", "Catalog", "Coupon", "CouponError", "CreditLimitError", "CreditNote", "CreditNoteError", "Customer", "CustomerRegistry", "CustomerTier",
     "DuplicateProductError", "Invoice", "InvoiceTotals", "InvoicingError", "LineItem", "Ledger", "Order", "OrderError", "OrderStatus", "Payment", "PaymentError", "Plan", "PlanChange", "PriceList",
     "Product", "Reminder", "Shipment", "Subscription", "SubscriptionError", "SubscriptionStatus", "TaxCategory", "TaxLine", "TaxRates", "TaxTable", "UnknownJurisdictionError",
     "UnknownProductError", "aging_report", "credit_invoice", "customer_statement", "deferred_revenue", "render_aging_report", "render_credit_note", "render_reminder", "render_statement", "report_to_csv", "revenue_report", "tax_report", "render_invoice", "reminders_due",

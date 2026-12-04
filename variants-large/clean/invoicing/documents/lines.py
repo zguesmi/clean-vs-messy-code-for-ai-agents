@@ -1,6 +1,7 @@
 """The list of lines that invoices, orders and credit notes share."""
 
 from collections.abc import Iterable, Sequence
+from datetime import date
 from decimal import Decimal
 
 from invoicing.catalog.product import Product
@@ -25,12 +26,15 @@ class LineList:
     def add(self, line_item: LineItem) -> None:
         self._items.append(line_item)
 
-    def add_product(self, product: Product, quantity: int, price_list: PriceList | None = None) -> LineItem:
+    def add_product(
+        self, product: Product, quantity: int, price_list: PriceList | None = None, on: date | None = None
+    ) -> LineItem:
         """Add a line for a catalog product and return it.
 
         The line uses the price from price_list if given, else the list price.
+        The price list may give a lower price for the quantity and for the day on.
         """
-        unit_price = price_list.price_for(product) if price_list else product.unit_price
+        unit_price = price_list.price_for(product, quantity, on) if price_list is not None else product.unit_price
         line_item = LineItem.from_product(product, quantity, unit_price)
         self.add(line_item)
         return line_item
