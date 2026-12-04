@@ -198,7 +198,7 @@ class Ledger:
                 amount = self.open_amount(invoice.number, on)
                 if room is not None:
                     amount = min(amount, room)
-                if amount <= 0:
+                if not is_open(amount):
                     break
                 payment = Payment(
                     mandate.customer_id,

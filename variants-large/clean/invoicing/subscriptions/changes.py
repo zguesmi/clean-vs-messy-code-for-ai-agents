@@ -14,7 +14,7 @@ from invoicing.core.money import format_amount
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.documents.line_item import LineItem
 from invoicing.subscriptions.plan import Plan
-from invoicing.subscriptions.proration import days_used, period_days, unused_amount
+from invoicing.subscriptions.proration import period_days, unused_amount, unused_days
 
 if TYPE_CHECKING:
     from invoicing.subscriptions.subscription import Subscription
@@ -130,18 +130,14 @@ def quote_plan_change(subscription: "Subscription", plan: Plan, on: date) -> Cha
     """
     change = plan_change(subscription, plan, on)
     start, end = subscription.current_period(on)
-    return ChangeQuote("change plan", on, _unused_days(start, end, on), period_days(start, end), change.net)
+    return ChangeQuote("change plan", on, unused_days(start, end, on), period_days(start, end), change.net)
 
 
 def _quote_credit(subscription: "Subscription", on: date, action: str) -> ChangeQuote:
     subscription.require_active(f"{action}")
     start, end = subscription.current_period(on)
     amount = unused_amount(subscription.billed_price_with(subscription.plan, on), start, end, on)
-    return ChangeQuote(action, on, _unused_days(start, end, on), period_days(start, end), amount)
-
-
-def _unused_days(start: date, end: date, on: date) -> int:
-    return period_days(start, end) - days_used(start, on)
+    return ChangeQuote(action, on, unused_days(start, end, on), period_days(start, end), amount)
 
 
 def credit_curve(subscription: "Subscription", on: date) -> tuple[tuple[date, Decimal], ...]:
@@ -167,7 +163,7 @@ def explain_plan_change(subscription: "Subscription", plan: Plan, on: date) -> t
     change = plan_change(subscription, plan, on)
     start, end = subscription.current_period(on)
     days = period_days(start, end)
-    unused = days - days_used(start, on)
+    unused = unused_days(start, end, on)
     return (
         f"Billing period: {start.isoformat()} to {end.isoformat()} ({days} days)",
         f"Unused days on {on.isoformat()}: {unused}",

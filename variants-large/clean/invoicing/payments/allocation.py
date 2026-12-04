@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from invoicing.core.dates import add_months
 from invoicing.core.money import ZERO, allocate_amount, split_amount
+from invoicing.payments.balances import is_open
 
 if TYPE_CHECKING:
     from invoicing.payments.payment import Payment
@@ -239,7 +240,7 @@ def _allocate_pro_rata(amount: Decimal, ordered: Sequence[Candidate], target: st
     first = [candidate for candidate in ordered if candidate.invoice_number == target]
     allocations = list(allocate_payment(amount, [(candidate.invoice_number, candidate.open_amount) for candidate in first]))
     remaining = amount - sum((allocation.amount for allocation in allocations), ZERO)
-    others = [candidate for candidate in ordered if candidate.invoice_number != target and candidate.open_amount > 0]
+    others = [candidate for candidate in ordered if candidate.invoice_number != target and is_open(candidate.open_amount)]
     total_open = sum((candidate.open_amount for candidate in others), ZERO)
     if remaining > 0 and total_open > 0:
         spread = min(remaining, total_open)

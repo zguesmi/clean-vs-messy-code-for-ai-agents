@@ -25,6 +25,11 @@ def period_days(period_start: date, period_end: date) -> int:
     return days_between(period_start, period_end) + 1
 
 
+def unused_days(period_start: date, period_end: date, on: date) -> int:
+    """Return the days of a billing period that are not used up on a day: the days of the period less the used days."""
+    return period_days(period_start, period_end) - days_used(period_start, on)
+
+
 def unused_amount(price: Decimal, period_start: date, period_end: date, on: date) -> Decimal:
     """Return the part of a period price that covers the unused days, rounded to cents.
 
@@ -37,8 +42,7 @@ def unused_amount(price: Decimal, period_start: date, period_end: date, on: date
         on: The day of the change, inside the period.
     """
     total_days = period_days(period_start, period_end)
-    unused_days = total_days - days_used(period_start, on)
-    return round_to_cents(price * unused_days / total_days)
+    return round_to_cents(price * unused_days(period_start, period_end, on) / total_days)
 
 
 def used_amount(price: Decimal, period_start: date, period_end: date, on: date) -> Decimal:
