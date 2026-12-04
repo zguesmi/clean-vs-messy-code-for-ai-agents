@@ -1,0 +1,168 @@
+import csv
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from harness.rounds import QUOTA_STOP_STATUS, run_rounds
+from harness.run import DO_NOTHING_AGENT, TASKS_DIR, USAGE_LIMIT_AGENT, VARIANTS_DIR
+
+TASK = "01-bulk-discount"
+RESULT_EVENT = {"type": "result", "subtype": "success", "total_cost_usd": 0.12, "num_turns": 9, "duration_ms": 1000}
+
+
+def _agent_from_source(tmp_path: Path, source: str, name: str = "agent.py") -> list[str]:
+    script = tmp_path / name
+    script.write_text(source)
+    return [sys.executable, str(script)]
+
+
+def _paid_agent(tmp_path: Path) -> list[str]:
+    """A fake agent that changes nothing and prints a result event like a real paid Run."""
+    return _agent_from_source(tmp_path, f"import sys\nsys.stdin.read()\nprint({json.dumps(RESULT_EVENT)!r})\n")
+
+
+def _read_rows(results: Path) -> list[dict]:
+    with results.open(newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def test_rounds_run_one_rep_per_pair_until_every_pair_has_the_target(tmp_path):
+    results = tmp_path / "results.csv"
+
+    status = run_rounds(
+        reps=2, agent_command=_paid_agent(tmp_path), results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    assert status == 0
+    rows = _read_rows(results)
+    assert [(row["variant"], row["rep"]) for row in rows] == [
+        ("clean", "1"), ("messy", "1"), ("clean", "2"), ("messy", "2"),
+    ]
+    assert (tmp_path / "diffs" / TASK / "messy-rep2.diff").exists()
+
+
+def _agent_that_hits_the_quota_after(tmp_path: Path, good_runs: int) -> list[str]:
+    """A fake agent that makes good_runs paid Runs, then fails like the usage-limit fake agent."""
+    counter = tmp_path / "runs.txt"
+    return _agent_from_source(tmp_path, f"""
+import json, pathlib, runpy, sys
+counter = pathlib.Path({str(counter)!r})
+done = int(counter.read_text()) if counter.exists() else 0
+counter.write_text(str(done + 1))
+if done >= {good_runs}:
+    sys.argv = [{str(USAGE_LIMIT_AGENT[1])!r}]
+    runpy.run_path(sys.argv[0], run_name="__main__")
+sys.stdin.read()
+print({json.dumps(RESULT_EVENT)!r})
+""", name="quota_agent.py")
+
+
+def test_rounds_stop_on_a_usage_limit_error_and_remove_the_failed_run(tmp_path):
+    results = tmp_path / "results.csv"
+
+    status = run_rounds(
+        reps=2, agent_command=_agent_that_hits_the_quota_after(tmp_path, good_runs=1), results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    assert status == QUOTA_STOP_STATUS
+    assert [(row["variant"], row["rep"]) for row in _read_rows(results)] == [("clean", "1")]
+    assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == ["clean-rep1.diff"]
+
+
+def test_rounds_kill_a_run_stuck_on_rate_limit_retries_before_it_records_a_row(tmp_path):
+    results = tmp_path / "results.csv"
+    pid_file = tmp_path / "agent.pid"
+    retrying_agent = _agent_from_source(tmp_path, f"""
+import os, pathlib, sys, time
+sys.stdin.read()
+pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid()))
+print("API Error: 429 rate_limit_error, retrying in 60 seconds", file=sys.stderr, flush=True)
+time.sleep(120)
+""")
+    started = time.monotonic()
+
+    status = run_rounds(
+        reps=1, agent_command=retrying_agent, results_path=results,
+        tasks=[TASK], variants=["clean"], poll_seconds=0.2,
+    )
+
+    assert status == QUOTA_STOP_STATUS
+    assert time.monotonic() - started < 30
+    assert not results.exists()
+    agent_pid = int(pid_file.read_text())
+    time.sleep(0.5)
+    assert not _is_running(agent_pid)
+
+
+def _is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_a_restart_after_the_quota_resets_continues_from_the_results_file(tmp_path):
+    results = tmp_path / "results.csv"
+    first = run_rounds(
+        reps=2, agent_command=_agent_that_hits_the_quota_after(tmp_path, good_runs=1), results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    second = run_rounds(
+        reps=2, agent_command=_paid_agent(tmp_path), results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    assert (first, second) == (QUOTA_STOP_STATUS, 0)
+    assert [(row["variant"], row["rep"]) for row in _read_rows(results)] == [
+        ("clean", "1"), ("messy", "1"), ("clean", "2"), ("messy", "2"),
+    ]
+    assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == [
+        "clean-rep1.diff", "clean-rep2.diff", "messy-rep1.diff", "messy-rep2.diff",
+    ]
+
+
+def test_rounds_stop_on_a_run_with_no_cost_even_without_an_error_message(tmp_path):
+    results = tmp_path / "results.csv"
+
+    status = run_rounds(
+        reps=1, agent_command=DO_NOTHING_AGENT, results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    assert status == QUOTA_STOP_STATUS
+    assert _read_rows(results) == []
+    assert list((tmp_path / "diffs" / TASK).iterdir()) == []
+
+
+def test_the_command_line_exits_with_the_quota_status_on_the_usage_limit_fake_agent(tmp_path):
+    results = tmp_path / "out" / "results.csv"
+
+    finished = subprocess.run(
+        [sys.executable, "-m", "harness.rounds", "--fake-agent", "usage-limit", "--reps", "1",
+         "--out", str(results), "--diffs-dir", str(tmp_path / "diffs"),
+         "--variants-dir", str(VARIANTS_DIR), "--tasks-dir", str(TASKS_DIR),
+         "--tasks", TASK, "--variants", "clean"],
+        cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True,
+    )
+
+    assert finished.returncode == QUOTA_STOP_STATUS, finished.stderr
+    assert "usage_limit_reached" in finished.stdout
+    assert not results.exists() or _read_rows(results) == []
+
+
+def test_rounds_stop_with_status_1_when_the_harness_itself_fails(tmp_path):
+    results = tmp_path / "results.csv"
+
+    status = run_rounds(
+        reps=1, agent_command=_paid_agent(tmp_path), results_path=results,
+        tasks=["no-such-task"], variants=["clean"], poll_seconds=0.1,
+    )
+
+    assert status == 1

@@ -131,17 +131,40 @@ def spread_table(runs: list[dict], column: str, decimals: int) -> str:
 
 
 def report_tables(runs: list[dict]) -> str:
-    """The per-Task markdown report: success rate, then the spread of cost and turns."""
+    """The per-Task markdown report: success rate, then the spread of cost, turns, files read and searches."""
     sections = [
         ("Success rate", per_task_table(runs)),
         ("Cost per Run in USD", spread_table(runs, "cost_usd", decimals=3)),
         ("Turns per Run", spread_table(runs, "turns", decimals=1)),
+        ("Files read per Run", spread_table(runs, "files_read", decimals=1)),
+        ("Searches per Run", spread_table(runs, "searches", decimals=1)),
     ]
     note = (
-        "Cost and turn cells show the mean, then min to max, the sample standard"
+        "Cost, turn, files read and search cells show the mean, then min to max, the sample standard"
         " deviation and n, the number of Runs that recorded the value.\n"
     )
+    mixed_note = _mixed_files_read_note(runs)
+    if mixed_note:
+        note += "\n" + mixed_note
     return "\n".join(f"## {title}\n\n{table}" for title, table in sections) + "\n" + note
+
+
+def _mixed_files_read_note(runs: list[dict]) -> str | None:
+    """A warning when some Runs use the old files_read count and some the new one.
+
+    Commit 8c8ce30 changed files_read from Read calls only to Read, Grep and Bash
+    reads, and added the searches column in the same commit. So a Run with
+    files_read and no searches used the old count.
+    """
+    with_files_read = [run for run in runs if _has_value(run, "files_read")]
+    old = sum(not _has_value(run, "searches") for run in with_files_read)
+    if old == 0 or old == len(with_files_read):
+        return None
+    return (
+        f"Warning: {old} of the {len(with_files_read)} Runs with files_read use the old count."
+        " Runs before commit 8c8ce30 counted only Read calls, so their files_read is lower."
+        " Do not compare files_read across the two groups.\n"
+    )
 
 
 def _task_table(runs: list[dict], cell_of) -> str:

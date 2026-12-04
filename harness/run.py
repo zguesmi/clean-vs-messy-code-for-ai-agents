@@ -25,7 +25,8 @@ FAKE_AGENTS_DIR = Path(__file__).resolve().parent / "fake_agents"
 
 REFERENCE_AGENT = [sys.executable, str(FAKE_AGENTS_DIR / "apply_reference.py")]
 DO_NOTHING_AGENT = [sys.executable, str(FAKE_AGENTS_DIR / "do_nothing.py")]
-FAKE_AGENTS = {"reference": REFERENCE_AGENT, "do-nothing": DO_NOTHING_AGENT}
+USAGE_LIMIT_AGENT = [sys.executable, str(FAKE_AGENTS_DIR / "usage_limit.py")]
+FAKE_AGENTS = {"reference": REFERENCE_AGENT, "do-nothing": DO_NOTHING_AGENT, "usage-limit": USAGE_LIMIT_AGENT}
 
 # The agent command seam. The harness runs this command in the Run's working copy
 # and sends the Task text on stdin. It tells the agent nothing else, so the agent
@@ -296,6 +297,10 @@ def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: fl
             agent.wait()
             print(f"agent killed after {timeout_s} s", file=sys.stderr)
             return {**_agent_stats({}, None, None), "capped": True}
+        except BaseException:
+            # The harness itself is being stopped, for example by the round runner.
+            _kill_process_group(agent.pid)
+            raise
         # Processes the agent left running must not change the working copy during grading.
         _kill_process_group(agent.pid)
         stdout_file.seek(0)
@@ -513,7 +518,13 @@ def _subdirectories(directory: Path) -> list[str]:
     return sorted(path.name for path in directory.iterdir() if path.is_dir())
 
 
+def _exit_on_sigterm(_signal_number, _frame) -> None:
+    sys.exit(128 + signal.SIGTERM)
+
+
 def main() -> None:
+    # SIGTERM raises SystemExit, so a running agent is killed on the way out.
+    signal.signal(signal.SIGTERM, _exit_on_sigterm)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     agent = parser.add_mutually_exclusive_group()
     agent.add_argument("--agent-command", help="agent command line, with absolute paths; overrides AGENT_COMMAND")

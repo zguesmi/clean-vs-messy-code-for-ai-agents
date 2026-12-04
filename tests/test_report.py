@@ -1,6 +1,8 @@
 import pytest
 
-from harness.report import DEFAULT_RESULTS_PATH, load_runs, main, per_task_table, spread_table, summarize
+from harness.report import (
+    DEFAULT_RESULTS_PATH, load_runs, main, per_task_table, report_tables, spread_table, summarize,
+)
 
 HEADER = "task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,capped\n"
 
@@ -230,3 +232,41 @@ def test_report_draws_the_chart_from_rows_with_the_new_columns(tmp_path):
     main(["--results", str(results), "--chart", str(chart), "--table", str(tmp_path / "t.md")])
 
     assert chart.read_bytes().startswith(b"\x89PNG")
+
+
+SEARCHES_HEADER = (
+    HEADER.strip()
+    + ",input_tokens,output_tokens,cache_read_tokens,cache_write_tokens"
+    + ",files_read,searches,files_changed,lines_added,lines_removed\n"
+)
+
+
+def test_report_tables_show_searches_next_to_files_read(tmp_path):
+    results = tmp_path / "results.csv"
+    results.write_text(
+        SEARCHES_HEADER
+        + "01-a,clean,1,true,true,true,0.10,10,20.0,false,400,50,300,20,6,3,1,3,1\n"
+        + "01-a,messy,1,true,true,true,0.20,12,20.0,false,600,50,300,20,8,5,2,10,2\n"
+    )
+
+    text = report_tables(load_runs(results))
+
+    assert "## Files read per Run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 6.0 (6.0 to 6.0" in text
+    assert "## Searches per Run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 3.0 (3.0 to 3.0" in text
+    assert text.index("## Files read per Run") < text.index("## Searches per Run")
+    assert "commit 8c8ce30" not in text
+
+
+def test_report_tables_say_when_one_file_mixes_the_old_and_new_files_read_count(tmp_path):
+    results = tmp_path / "results.csv"
+    results.write_text(
+        SEARCHES_HEADER
+        # Written before commit 8c8ce30: files_read counted only Read calls, and searches did not exist.
+        + "01-a,clean,1,true,true,true,0.10,10,20.0,false,400,50,300,20,2,,1,3,1\n"
+        + "01-a,clean,2,true,true,true,0.10,10,20.0,false,400,50,300,20,6,3,1,3,1\n"
+    )
+
+    text = report_tables(load_runs(results))
+
+    assert "1 of the 2 Runs with files_read use the old count" in text
+    assert "commit 8c8ce30" in text
