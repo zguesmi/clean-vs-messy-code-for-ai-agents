@@ -2,9 +2,10 @@
 
 from collections.abc import Iterable
 from datetime import date, timedelta
+from decimal import Decimal
 
 from invoicing.core.money import format_amount
-from invoicing.payments.dunning import Reminder, total_fees
+from invoicing.payments.dunning import LevelSummary, NextReminder, Reminder, total_fees
 from invoicing.rendering import layout
 
 # The title of each dunning level. Level 3 is the final notice.
@@ -71,3 +72,24 @@ def render_dunning_run(reminders: Iterable[Reminder], on: date) -> str:
     table = layout.table(["Invoice", "Customer", "Level", "Days", "Open", "Fee"], rows, right_aligned={2, 3, 4, 5})
     summary = [f"{layout.plural(len(reminders), 'reminder')}, fees {format_amount(total_fees(reminders))}"]
     return layout.join_sections([[f"Dunning run on {on.isoformat()}"], table, summary])
+
+
+def render_next_reminder(next_step: NextReminder | None) -> str:
+    """Return when an invoice reaches its next dunning level, or say that it is at the last level."""
+    if next_step is None:
+        return "Invoice is at the last dunning level"
+    return (
+        f"Invoice {next_step.invoice_number} reaches level {next_step.level} ({LEVEL_TITLES[next_step.level].lower()}) "
+        f"on {next_step.starts_on.isoformat()}, in {layout.plural(next_step.days_to_go, 'day')}"
+    )
+
+
+def render_dunning_summary(summaries: Iterable[LevelSummary], on: date) -> str:
+    """Return the reminders of a day by level as a table: how many, what is open on them and the fees."""
+    summaries = list(summaries)
+    rows = [
+        [f"{s.level} {LEVEL_TITLES[s.level]}", str(s.reminders), format_amount(s.open_amount), format_amount(s.fees)]
+        for s in summaries
+    ]
+    rows.append(["Total", str(sum(s.reminders for s in summaries)), format_amount(sum((s.open_amount for s in summaries), Decimal("0.00"))), format_amount(sum((s.fees for s in summaries), Decimal("0.00")))])
+    return layout.join_sections([[f"Dunning on {on.isoformat()}"], layout.table(["Level", "Reminders", "Open", "Fees"], rows, right_aligned={1, 2, 3})])

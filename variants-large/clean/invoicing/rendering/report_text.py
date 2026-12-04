@@ -1,15 +1,25 @@
 """Plain-text rendering of reports: aging, revenue, tax, cash and subscriptions."""
 
 from collections.abc import Iterable
+from datetime import date
+from decimal import Decimal
 
 from invoicing.core.money import format_amount
 from invoicing.payments.ledger import LedgerEvent
 from invoicing.rendering import layout
-from invoicing.reporting.aging import AgingReport, AgingRow
-from invoicing.reporting.deferred import SubscriptionSummary
-from invoicing.reporting.revenue import CashReport, CustomerRevenue, PeriodRevenue, RevenueReport
+from invoicing.reporting.aging import AgingDetail, AgingReport, AgingRow, PaymentBehavior
+from invoicing.reporting.deferred import ForecastMonth, MrrMovement, SubscriptionSummary
+from invoicing.reporting.revenue import (
+    BacklogRow,
+    CashReport,
+    CustomerRevenue,
+    InvoiceStatistics,
+    PeriodRevenue,
+    RevenueReport,
+    TierRecommendation,
+)
 from invoicing.reporting.statement import AccountSummary
-from invoicing.reporting.tax_report import TaxReport
+from invoicing.reporting.tax_report import TaxReport, VatReturn
 
 COLUMN_LABELS = ("Current", "1-30", "31-60", "61-90", "Over 90", "Total")
 
@@ -144,3 +154,76 @@ def _share(amount, total) -> str:
     if total <= 0:
         return "-"
     return f"{amount * 100 / total:.1f}%"
+
+
+def render_order_backlog(rows: Iterable[BacklogRow]) -> str:
+    """Return what is left to ship per order status as a table, with a total row."""
+    rows = list(rows)
+    cells = [[row.status.value, str(row.orders), str(row.unshipped_units), format_amount(row.unshipped_value)] for row in rows]
+    cells.append(["Total", str(sum(r.orders for r in rows)), str(sum(r.unshipped_units for r in rows)), format_amount(sum((r.unshipped_value for r in rows), Decimal("0.00")))])
+    return layout.join_sections([["Order backlog"], layout.table(["Status", "Orders", "Units", "Value"], cells, right_aligned={1, 2, 3})])
+
+
+def render_payment_behavior(rows: Iterable[PaymentBehavior]) -> str:
+    """Return how customers pay as a table, the slowest payer first as given."""
+    cells = [[r.customer_id, r.customer_name, str(r.settled), str(r.average_days), f"{r.late_share * 100:.0f}%"] for r in rows]
+    return layout.join_sections([["Payment behavior"], layout.table(["ID", "Customer", "Settled", "Avg days", "Late"], cells, right_aligned={2, 3, 4})])
+
+
+def render_aging_detail(details: Iterable[AgingDetail], on: date) -> str:
+    """Return the open invoices behind the aging report as a table, the most overdue first as given."""
+    cells = [
+        [d.invoice_number, d.customer_id, d.due_date.isoformat(), str(d.days_overdue), format_amount(d.open_amount), d.bucket.value]
+        for d in details
+    ]
+    return layout.join_sections([[f"Open invoices on {on.isoformat()}"], layout.table(["Invoice", "Customer", "Due", "Days", "Open", "Bucket"], cells, right_aligned={3, 4})])
+
+
+def render_invoice_statistics(stats: InvoiceStatistics) -> str:
+    """Return the invoice statistics of a period as label and value lines."""
+    pairs = [
+        ("Invoices", str(stats.count)),
+        ("Total net", format_amount(stats.total)),
+        ("Average", format_amount(stats.average)),
+        ("Median", format_amount(stats.median)),
+        ("Largest", format_amount(stats.largest)),
+        ("Smallest", format_amount(stats.smallest)),
+    ]
+    return layout.join_sections([["Invoice statistics"], layout.key_value_rows(pairs)])
+
+
+def render_vat_return(figures: VatReturn) -> str:
+    """Return the figures of a tax return as label and value lines."""
+    pairs = [
+        ("Standard-rated sales", format_amount(figures.standard_net)),
+        ("Reduced-rated sales", format_amount(figures.reduced_net)),
+        ("Zero-rated sales", format_amount(figures.zero_rated_net)),
+        ("Tax exempt sales", format_amount(figures.exempt_net)),
+        ("Reverse charge sales", format_amount(figures.reverse_charge_net)),
+        ("Output tax", format_amount(figures.output_tax)),
+    ]
+    heading = f"Tax return {figures.jurisdiction} from {figures.start.isoformat()} to {figures.end.isoformat()}"
+    return layout.join_sections([[heading], layout.key_value_rows(pairs)])
+
+
+def render_renewal_forecast(months: Iterable[ForecastMonth]) -> str:
+    """Return the expected billing per month as a table, with a total row."""
+    months = list(months)
+    cells = [[m.label, str(m.renewals), format_amount(m.expected)] for m in months]
+    cells.append(["Total", str(sum(m.renewals for m in months)), format_amount(sum((m.expected for m in months), Decimal("0.00")))])
+    return layout.join_sections([["Renewal forecast"], layout.table(["Month", "Renewals", "Expected"], cells, right_aligned={1, 2})])
+
+
+def render_mrr_movement(movement: MrrMovement) -> str:
+    """Return the movement of recurring revenue as label and value lines, with signs."""
+    pairs = [("New", layout.signed(movement.new)), ("Lost", layout.signed(-movement.lost)), ("Net", layout.signed(movement.net))]
+    return layout.join_sections([["Monthly recurring revenue movement"], layout.key_value_rows(pairs)])
+
+
+def render_tier_recommendations(rows: Iterable[TierRecommendation]) -> str:
+    """Return the tier each customer has earned as a table, with the change that would follow."""
+    cells = [
+        [r.customer_id, r.customer_name, r.current_tier.value, format_amount(r.spend), r.recommended_tier.value, r.change]
+        for r in rows
+    ]
+    return layout.join_sections([["Tier recommendations"], layout.table(["ID", "Customer", "Tier", "Spend", "Earned", "Change"], cells, right_aligned={3})])
