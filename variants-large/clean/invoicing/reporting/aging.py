@@ -152,3 +152,46 @@ def customers_at_risk(report: AgingReport, minimum_overdue: Decimal = Decimal("1
     """
     risky = [row for row in report.rows if row.days_61_90 + row.over_90 >= minimum_overdue]
     return tuple(sorted(risky, key=lambda row: (-(row.days_61_90 + row.over_90), row.customer_id)))
+
+
+@dataclass(frozen=True)
+class PaymentBehavior:
+    """How one customer pays: invoices settled, how long it took on average, and how many were late.
+
+    An invoice is late when it took longer to settle than its payment terms.
+    """
+
+    customer_id: str
+    customer_name: str
+    settled: int
+    average_days: Decimal
+    late: int
+
+    @property
+    def late_share(self) -> Decimal:
+        """The late invoices as a fraction of the settled ones, to four decimals."""
+        return (Decimal(self.late) / self.settled).quantize(Decimal("0.0001"))
+
+
+def payment_behavior(ledger: Ledger) -> tuple[PaymentBehavior, ...]:
+    """Return how each customer with a settled invoice pays, the slowest payer first.
+
+    Customers are sorted by average days, longest first, and by customer ID on a tie.
+    """
+    rows = []
+    for customer_id in ledger.customer_ids():
+        invoices = ledger.invoices(customer_id)
+        days = [(invoice, ledger.days_to_pay(invoice.number)) for invoice in invoices]
+        settled = [(invoice, taken) for invoice, taken in days if taken is not None]
+        if not settled:
+            continue
+        rows.append(
+            PaymentBehavior(
+                customer_id,
+                invoices[0].customer.name,
+                len(settled),
+                ledger.average_days_to_pay(customer_id),
+                sum(1 for invoice, taken in settled if taken > invoice.payment_terms_days),
+            )
+        )
+    return tuple(sorted(rows, key=lambda row: (-row.average_days, row.customer_id)))

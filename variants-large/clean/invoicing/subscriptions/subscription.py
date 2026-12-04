@@ -174,6 +174,39 @@ class Subscription:
         """
         return periods.current_period(self._anchor, self._plan.period, on)
 
+    def quote_cancellation(self, on: date) -> changes.ChangeQuote:
+        """Return what cancelling on a day would credit, before tax. The subscription does not change."""
+        return changes.quote_cancellation(self, on)
+
+    def quote_pause(self, on: date) -> changes.ChangeQuote:
+        """Return what pausing on a day would credit, before tax. The subscription does not change."""
+        return changes.quote_pause(self, on)
+
+    def quote_plan_change(self, plan: Plan, on: date) -> changes.ChangeQuote:
+        """Return what moving to another plan on a day would cost, before tax. The subscription does not change."""
+        return changes.quote_plan_change(self, plan, on)
+
+    def is_renewal_day(self, day: date) -> bool:
+        """Return True if a billing period starts on a day."""
+        return periods.is_period_start(self._anchor, self._plan.period, day)
+
+    def renewal_dates(self, first: date, last: date) -> tuple[date, ...]:
+        """Return the days from first to last, both included, on which a billing period starts."""
+        return periods.renewal_dates_in(self._anchor, self._plan.period, first, last)
+
+    def next_anniversary(self, on: date) -> date:
+        """Return the next anniversary of the start date on or after a day."""
+        return periods.anniversary(self._start_date, on)
+
+    @property
+    def periods_per_year(self) -> int:
+        """How many billing periods a year has on the plan: 12 for monthly, 1 for yearly."""
+        return periods.periods_per_year(self._plan.period)
+
+    def periods_billed_since_start(self, on: date) -> int:
+        """Return how many billing periods have started from the start of the subscription up to and including a day."""
+        return periods.periods_started(self._anchor, self._plan.period, on)
+
     def renew(self, on: date) -> Invoice:
         """Bill the period that contains a day and return the invoice.
 

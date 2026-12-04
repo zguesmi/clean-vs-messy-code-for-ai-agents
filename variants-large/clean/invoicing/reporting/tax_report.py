@@ -139,3 +139,52 @@ def _documents(ledger: Ledger, period: ReportPeriod):
         yield 1, invoice
     for note in ledger.credit_notes_between(period):
         yield -1, note
+
+
+@dataclass(frozen=True)
+class VatReturn:
+    """The figures of a periodic tax return for one jurisdiction.
+
+    The net amounts are sales to customers of the jurisdiction, by tax
+    category. output_tax is the tax charged less the tax credited.
+    reverse_charge_net and exempt_net are sales outside the jurisdiction's
+    tax, as in TaxReport.
+    """
+
+    jurisdiction: str
+    start: date
+    end: date
+    standard_net: Decimal
+    reduced_net: Decimal
+    output_tax: Decimal
+    zero_rated_net: Decimal
+    exempt_net: Decimal
+    reverse_charge_net: Decimal
+
+    @property
+    def taxable_net(self) -> Decimal:
+        return self.standard_net + self.reduced_net
+
+
+def vat_return(ledger: Ledger, start: date, end: date, jurisdiction: str = "DE") -> VatReturn:
+    """Return the figures a business files for one jurisdiction and period.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    report = tax_report(ledger, start, end)
+    key = jurisdiction.strip().upper()
+    rows = [row for row in report.rows if row.jurisdiction == key]
+    by_category = {category: sum_amounts(row.taxable_amount for row in rows if row.category is category) for category in TaxCategory}
+    reverse = sum_amounts(row.net for row in reverse_charge_report(ledger, start, end))
+    return VatReturn(
+        key,
+        report.start,
+        report.end,
+        by_category[TaxCategory.STANDARD],
+        by_category[TaxCategory.REDUCED],
+        sum_amounts(row.tax for row in rows),
+        report.zero_rated_net,
+        report.exempt_net,
+        reverse,
+    )

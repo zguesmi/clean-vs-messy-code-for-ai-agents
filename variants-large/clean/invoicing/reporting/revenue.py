@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicing.core.dates import ReportPeriod, add_months, months_of_year, quarter_label, quarters_of_year
-from invoicing.core.money import ZERO, percent_rate, sum_amounts
+from invoicing.core.money import ZERO, average_amount, median_amount, percent_rate, sum_amounts
 from invoicing.customers.customer import CustomerTier
 from invoicing.discounts.tiers import tier_for_spend
 from invoicing.documents.totals import net_by_category
@@ -159,6 +159,18 @@ class BacklogRow:
     orders: int
     unshipped_units: int
     unshipped_value: Decimal
+
+
+@dataclass(frozen=True)
+class InvoiceStatistics:
+    """How big the invoices of a period were, by net revenue. All amounts are zero for a period without invoices."""
+
+    count: int
+    total: Decimal
+    average: Decimal
+    median: Decimal
+    largest: Decimal
+    smallest: Decimal
 
 
 def net_revenue(invoice: Invoice) -> Decimal:
@@ -353,3 +365,28 @@ def _lines_with_sign(ledger: Ledger, period: ReportPeriod):
 def _add(target: dict[TaxCategory, Decimal], amounts: dict[TaxCategory, Decimal]) -> None:
     for category, amount in amounts.items():
         target[category] = target.get(category, ZERO) + amount
+
+
+def invoice_statistics(ledger: Ledger, start: date, end: date) -> InvoiceStatistics:
+    """Return the number of invoices of a period and the total, average, median, largest and smallest net revenue.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    nets = [net_revenue(invoice) for invoice in ledger.invoices_between(ReportPeriod(start, end))]
+    if not nets:
+        return InvoiceStatistics(0, ZERO, ZERO, ZERO, ZERO, ZERO)
+    return InvoiceStatistics(len(nets), sum_amounts(nets), average_amount(nets), median_amount(nets), max(nets), min(nets))
+
+
+def customer_concentration(ledger: Ledger, start: date, end: date, top: int = 3) -> Decimal | None:
+    """Return the share of the net revenue that the top customers bring, as a fraction rounded to four decimals.
+
+    A business that earns most of its revenue from a few customers is at
+    risk when one of them leaves. Returns None when the period has no revenue.
+    """
+    rows = revenue_by_customer(ledger, start, end)
+    total = sum_amounts(row.net for row in rows)
+    if total <= 0:
+        return None
+    return (sum_amounts(row.net for row in rows[: max(top, 0)]) / total).quantize(Decimal("0.0001"))

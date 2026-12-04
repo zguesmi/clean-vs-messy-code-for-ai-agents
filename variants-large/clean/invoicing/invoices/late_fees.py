@@ -2,7 +2,7 @@
 
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicing.core.dates import days_between
@@ -57,3 +57,42 @@ def late_fee(total: Decimal, due: date, paid_on: date, policy: LateFeePolicy = D
     if policy.cap_percent is not None:
         fee = min(fee, percent_of(total, policy.cap_percent))
     return fee
+
+
+def late_fee_schedule(total: Decimal, due: date, periods: int, policy: LateFeePolicy = DEFAULT_LATE_FEE_POLICY) -> tuple[tuple[date, Decimal], ...]:
+    """Return the first day of each late period and the fee that is due from that day on.
+
+    The first entry is the day after the grace days. The fee grows by the
+    rate of the policy every period, up to the minimum and cap of the policy.
+
+    Raises:
+        ValueError: If periods is below one.
+    """
+    if periods < 1:
+        raise ValueError("periods must be at least 1")
+    first_day = due + timedelta(days=policy.grace_days + 1)
+    return tuple(
+        (first_day + timedelta(days=index * policy.period_days), late_fee(total, due, first_day + timedelta(days=index * policy.period_days), policy))
+        for index in range(periods)
+    )
+
+
+def late_interest(total: Decimal, due: date, paid_on: date, annual_rate: Decimal) -> Decimal:
+    """Return the interest on an overdue total: simple interest per day, rounded to cents.
+
+    It is an alternative to the late fee, for customers whose contract says
+    "statutory interest". Paying on or before the due date costs nothing.
+
+    Args:
+        total: The amount that was not paid on time.
+        due: The due date.
+        paid_on: The day the amount is paid.
+        annual_rate: The yearly rate as a fraction: Decimal("0.08") is 8 percent.
+    """
+    days_late = days_between(due, paid_on)
+    if days_late <= 0:
+        return ZERO
+    return round_to_cents(total * to_non_negative(annual_rate, "annual_rate") * days_late / DAYS_PER_YEAR)
+
+
+DAYS_PER_YEAR = 365

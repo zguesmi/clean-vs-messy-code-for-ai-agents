@@ -203,3 +203,13 @@ def days_of(period: ReportPeriod) -> tuple[date, ...]:
 def business_days_in(period: ReportPeriod) -> int:
     """Return how many business days a period has, both ends included."""
     return sum(1 for day in days_of(period) if is_business_day(day))
+
+
+def months_in(period: ReportPeriod) -> tuple[ReportPeriod, ...]:
+    """Return the calendar months a period touches, each as a whole month, earliest first."""
+    months = []
+    day = month_start(period.start)
+    while day <= period.end:
+        months.append(month_period(day.year, day.month))
+        day = add_months(day, 1)
+    return tuple(months)

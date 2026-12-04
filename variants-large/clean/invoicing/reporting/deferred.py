@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.dates import ReportPeriod
+from invoicing.core.dates import ReportPeriod, months_in
+from invoicing.core.errors import SubscriptionError
 from invoicing.core.money import ZERO, round_to_cents, sum_amounts
 from invoicing.subscriptions.proration import unused_amount, used_amount
 from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
@@ -92,6 +93,65 @@ def subscription_summary(subscriptions: Iterable[Subscription], on: date) -> Sub
     )
 
 
+@dataclass(frozen=True)
+class ForecastMonth:
+    """The billing expected in one calendar month."""
+
+    label: str
+    renewals: int
+    expected: Decimal
+
+
+@dataclass(frozen=True)
+class MrrMovement:
+    """How the monthly recurring revenue moved in a period: what new subscriptions added and cancelled ones took away."""
+
+    new: Decimal
+    lost: Decimal
+
+    @property
+    def net(self) -> Decimal:
+        return self.new - self.lost
+
+
+def renewal_forecast(subscriptions: Iterable[Subscription], start: date, end: date) -> tuple[ForecastMonth, ...]:
+    """Forecast what active subscriptions will bill from start to end, month by month.
+
+    A renewal counts on the day its billing period starts and with the total
+    a preview gives, including tax. Subscriptions that cannot be billed on
+    such a day, for example after the end of a fixed term, are left out for
+    it. Months without renewals are shown with zero.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    period = ReportPeriod(start, end)
+    subscriptions = [subscription for subscription in subscriptions if subscription.status is SubscriptionStatus.ACTIVE]
+    months: dict[str, list[Decimal]] = {}
+    for month in months_in(period):
+        months[f"{month.start:%Y-%m}"] = []
+    for subscription in subscriptions:
+        for day in subscription.renewal_dates(period.start, period.end):
+            try:
+                months[f"{day:%Y-%m}"].append(subscription.preview_renewal(day).total)
+            except SubscriptionError:
+                continue
+    return tuple(ForecastMonth(label, len(totals), sum_amounts(totals)) for label, totals in months.items())
+
+
+def mrr_movement(subscriptions: Iterable[Subscription], start: date, end: date) -> MrrMovement:
+    """Return the recurring revenue that began and ended in a period, per month, before tax.
+
+    A subscription is new when it started in the period and lost when it was
+    cancelled in the period. One that did both counts for both.
+    """
+    period = ReportPeriod(start, end)
+    subscriptions = list(subscriptions)
+    new = sum_amounts(_monthly_amount(s) for s in subscriptions if period.contains(s.start_date))
+    lost = sum_amounts(_monthly_amount(s) for s in subscriptions if s.ended_on is not None and period.contains(s.ended_on))
+    return MrrMovement(new, lost)
+
+
 def churn_rate(subscriptions: Iterable[Subscription], start: date, end: date) -> Decimal | None:
     """Return the share of subscriptions that were cancelled in a period, as a fraction rounded to four decimals.
 
@@ -116,7 +176,7 @@ def _is_recurring(subscription: Subscription, on: date) -> bool:
 
 
 def _monthly_amount(subscription: Subscription) -> Decimal:
-    return round_to_cents(subscription.period_price / subscription.plan.period.months)
+    return round_to_cents(subscription.period_price * subscription.periods_per_year / 12)
 
 
 def _deferred_amount(subscription: Subscription, on: date) -> Decimal:

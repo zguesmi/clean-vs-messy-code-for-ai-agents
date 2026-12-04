@@ -1,11 +1,12 @@
 """Payment terms: when an invoice is due, and what early payment earns."""
 
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicing.core.dates import month_end
-from invoicing.core.money import ZERO, to_non_negative
+from invoicing.core.money import HUNDRED, ZERO, to_non_negative
 from invoicing.customers.customer import Customer, CustomerTier
 
 # Days the customer has to pay, counted from the issue date.
@@ -60,6 +61,61 @@ class PaymentTerms:
         if not self.has_early_discount:
             return None
         return issue_date + timedelta(days=self.discount_days)
+
+
+    def describe(self) -> str:
+        """Return the terms in the form businesses write them: "net 30", "2/10 net 30" or "net 30 end of month"."""
+        text = f"net {self.net_days}"
+        if self.has_early_discount:
+            text = f"{self.discount_percent.normalize():f}/{self.discount_days} {text}"
+        return f"{text} end of month" if self.end_of_month else text
+
+    @classmethod
+    def parse(cls, text: str) -> "PaymentTerms":
+        """Read terms written as "net 30", "2/10 net 30", "net 30 eom" or "2/10 net 30 end of month".
+
+        Case and extra spaces do not matter.
+
+        Raises:
+            ValueError: If the text does not follow one of these forms.
+        """
+        cleaned = " ".join(text.lower().split())
+        match = _TERMS_PATTERN.fullmatch(cleaned)
+        if match is None:
+            raise ValueError(f"not payment terms: {text!r}")
+        percent, discount_days, net_days, eom = match.groups()
+        return cls(
+            int(net_days),
+            Decimal(percent) if percent else ZERO,
+            int(discount_days) if discount_days else 0,
+            eom is not None,
+        )
+
+    def cost_of_skipping_discount(self) -> Decimal | None:
+        """Return the yearly interest rate in percent that a customer pays by skipping the discount, to one decimal.
+
+        With 2/10 net 30, skipping a 2 percent discount to pay 20 days later
+        costs about 37.2 percent a year. None when the terms have no discount.
+        """
+        if not self.has_early_discount or self.net_days == self.discount_days:
+            return None
+        rate = self.discount_percent / (HUNDRED - self.discount_percent)
+        periods_per_year = Decimal(365) / (self.net_days - self.discount_days)
+        return (rate * periods_per_year * HUNDRED).quantize(Decimal("0.1"))
+
+
+# The forms PaymentTerms.parse reads: an optional discount, the net days and an optional end of month.
+_TERMS_PATTERN = re.compile(r"(?:(\d+(?:\.\d+)?)/(\d+) )?net (\d+)( eom| end of month)?")
+
+# Terms that many businesses use, by the name they are known under.
+PAYMENT_TERMS_PRESETS = {
+    "due on receipt": PaymentTerms(0),
+    "net 15": PaymentTerms(15),
+    "net 30": PaymentTerms(30),
+    "net 60": PaymentTerms(60),
+    "2/10 net 30": PaymentTerms(30, Decimal("2"), 10),
+    "net 30 eom": PaymentTerms(30, end_of_month=True),
+}
 
 
 def payment_terms_days(customer: Customer | None) -> int:

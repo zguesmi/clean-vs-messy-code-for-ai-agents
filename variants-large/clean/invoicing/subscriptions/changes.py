@@ -13,7 +13,7 @@ from invoicing.core.errors import SubscriptionError
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.documents.line_item import LineItem
 from invoicing.subscriptions.plan import Plan
-from invoicing.subscriptions.proration import unused_amount
+from invoicing.subscriptions.proration import days_used, period_days, unused_amount
 
 if TYPE_CHECKING:
     from invoicing.subscriptions.subscription import Subscription
@@ -88,3 +88,56 @@ def plan_change(subscription: "Subscription", plan: Plan, on: date) -> PlanChang
         credit=unused_amount(subscription.billed_price_with(current, on), start, end, on),
         charge=unused_amount(subscription.billed_price_with(plan, on), start, end, on),
     )
+
+
+@dataclass(frozen=True)
+class ChangeQuote:
+    """What a change would cost or give back on a day, worked out without making it.
+
+    amount is the money before tax: the credit for cancel and pause, and
+    PlanChange.net for a plan change, which is negative when the customer
+    gets money back.
+    """
+
+    action: str
+    on: date
+    unused_days: int
+    period_days: int
+    amount: Decimal
+
+
+def quote_cancellation(subscription: "Subscription", on: date) -> ChangeQuote:
+    """Return what cancelling on a day would credit, without cancelling.
+
+    Raise SubscriptionError unless the subscription is active.
+    """
+    return _quote_credit(subscription, on, "cancel")
+
+
+def quote_pause(subscription: "Subscription", on: date) -> ChangeQuote:
+    """Return what pausing on a day would credit, without pausing.
+
+    Raise SubscriptionError unless the subscription is active.
+    """
+    return _quote_credit(subscription, on, "pause")
+
+
+def quote_plan_change(subscription: "Subscription", plan: Plan, on: date) -> ChangeQuote:
+    """Return what moving to a plan on a day would cost, without moving.
+
+    Raise SubscriptionError for the cases plan_change refuses.
+    """
+    change = plan_change(subscription, plan, on)
+    start, end = subscription.current_period(on)
+    return ChangeQuote("change plan", on, _unused_days(start, end, on), period_days(start, end), change.net)
+
+
+def _quote_credit(subscription: "Subscription", on: date, action: str) -> ChangeQuote:
+    subscription.require_active(f"{action}")
+    start, end = subscription.current_period(on)
+    amount = unused_amount(subscription.billed_price_with(subscription.plan, on), start, end, on)
+    return ChangeQuote(action, on, _unused_days(start, end, on), period_days(start, end), amount)
+
+
+def _unused_days(start: date, end: date, on: date) -> int:
+    return period_days(start, end) - days_used(start, on)

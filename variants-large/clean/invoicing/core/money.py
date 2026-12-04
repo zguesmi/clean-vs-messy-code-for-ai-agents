@@ -156,3 +156,24 @@ def parse_amount(text: str) -> Decimal:
     if not (_PLAIN_NUMBER.fullmatch(stripped) or _GROUPED_NUMBER.fullmatch(stripped)):
         raise ValueError(f"not an amount: {text!r}")
     return Decimal(stripped.replace(",", ""))
+
+
+def average_amount(amounts: Sequence[Decimal]) -> Decimal:
+    """Return the average of amounts, rounded to cents. An empty sequence gives 0.00."""
+    if not amounts:
+        return ZERO
+    return round_to_cents(sum(amounts, ZERO) / len(amounts))
+
+
+def median_amount(amounts: Sequence[Decimal]) -> Decimal:
+    """Return the median of amounts, rounded to cents. With an even count it is the mean of the middle two.
+
+    An empty sequence gives 0.00.
+    """
+    if not amounts:
+        return ZERO
+    ordered = sorted(amounts)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return round_to_cents(ordered[middle])
+    return round_to_cents((ordered[middle - 1] + ordered[middle]) / 2)

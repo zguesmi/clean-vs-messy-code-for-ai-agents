@@ -68,3 +68,38 @@ def periods_between(anchor: date, period: BillingPeriod, first: date, last: date
 def label(start: date, end: date) -> str:
     """Return a period as text for invoice lines: "2026-01-01 to 2026-01-31"."""
     return f"{start.isoformat()} to {end.isoformat()}"
+
+
+def is_period_start(anchor: date, period: BillingPeriod, day: date) -> bool:
+    """Return True if a billing period starts on a day. A day before the anchor never starts one."""
+    return day >= anchor and period_start(anchor, period, period_index(anchor, period, day)) == day
+
+
+def renewal_dates_in(anchor: date, period: BillingPeriod, first: date, last: date) -> tuple[date, ...]:
+    """Return the days from first to last, both included, on which a billing period starts.
+
+    The first period starts on the anchor. Days before it do not count.
+    """
+    return tuple(start for start, _ in periods_between(anchor, period, max(first, anchor), last))
+
+
+def periods_per_year(period: BillingPeriod) -> int:
+    """Return how many billing periods a year has: 12 for monthly and 1 for yearly."""
+    return 12 // period.months
+
+
+def anniversary(anchor: date, on: date) -> date:
+    """Return the next anniversary of the anchor on or after a day.
+
+    February 29 has an anniversary on February 28 in years without a 29th.
+    """
+    candidate = add_months(anchor, 12 * max(on.year - anchor.year, 0))
+    return candidate if candidate >= on else add_months(anchor, 12 * (on.year - anchor.year + 1))
+
+
+def periods_started(anchor: date, period: BillingPeriod, on: date) -> int:
+    """Return how many billing periods have started from the anchor up to and including a day.
+
+    Zero before the anchor. The period that starts on the anchor counts as the first.
+    """
+    return 0 if on < anchor else period_index(anchor, period, on) + 1

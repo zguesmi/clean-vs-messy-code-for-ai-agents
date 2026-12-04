@@ -254,6 +254,39 @@ class Invoice:
         """Total plus any late fee, less any early payment discount, if the invoice is paid on the given day."""
         return self.total + self.late_fee_on(day) - self.early_payment_discount_on(day)
 
+    def status_on(self, day: date) -> str:
+        """Return where the invoice stands on a day, by its due date: "not due", "due today" or "overdue".
+
+        It looks at the due date only. The ledger knows whether money came in.
+        """
+        if day < self.due_date:
+            return "not due"
+        return "due today" if day == self.due_date else "overdue"
+
+    def late_interest_on(self, day: date, annual_rate: Decimal) -> Decimal:
+        """Interest owed if the invoice is paid on a day, at a yearly rate as a fraction."""
+        return late_fees.late_interest(self.total, self.due_date, day, annual_rate)
+
+    def copy_for(self, customer: Customer | None, issue_date: date, number: str = "") -> "Invoice":
+        """Return a draft with the lines, coupon, terms and notes of this invoice, for another customer or day.
+
+        Use it for invoices that repeat. The coupon is kept only if it is valid on the new day.
+        """
+        copy = Invoice(
+            customer,
+            issue_date=issue_date,
+            number=number,
+            tax_table=self._tax_table,
+            terms=self._terms,
+            purchase_order=self._purchase_order,
+            notes=self._notes,
+        )
+        for line in self.line_items:
+            copy.add(line)
+        if self._coupon is not None and self._coupon.is_valid_on(issue_date):
+            copy.apply_coupon(self._coupon)
+        return copy
+
     def installments(self, count: int, first_due: date | None = None) -> tuple[Installment, ...]:
         """Split the total into equal monthly payments.
 
