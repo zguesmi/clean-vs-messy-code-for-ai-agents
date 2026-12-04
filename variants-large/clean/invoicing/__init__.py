@@ -179,7 +179,14 @@ from invoicing.reporting.tax_report import (
     tax_report_by_quarter,
     vat_return,
 )
-from invoicing.rendering.invoice_text import render_installments, render_invoice, render_order, render_picking_list
+from invoicing.rendering.invoice_text import (
+    render_installments,
+    render_invoice,
+    render_invoice_html,
+    render_invoice_markdown,
+    render_order,
+    render_picking_list,
+)
 from invoicing.subscriptions.changes import ChangeQuote, PlanChange
 from invoicing.subscriptions.renewal import ScheduledRenewal, overdue_renewals, renewal_invoices, suspend_overdue
 from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan, PlanCatalog
@@ -404,6 +411,8 @@ __all__ = [
     "render_dunning_summary",
     "render_installments",
     "render_invoice",
+    "render_invoice_html",
+    "render_invoice_markdown",
     "render_invoice_statistics",
     "render_ledger_events",
     "render_mrr_movement",

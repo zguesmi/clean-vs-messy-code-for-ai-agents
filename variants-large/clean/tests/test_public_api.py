@@ -218,6 +218,8 @@ PUBLIC_NAMES = {
     "render_dunning_summary",
     "render_installments",
     "render_invoice",
+    "render_invoice_html",
+    "render_invoice_markdown",
     "render_invoice_statistics",
     "render_ledger_events",
     "render_mrr_movement",

@@ -1,5 +1,7 @@
 """Plain-text rendering of the documents that bill: invoices and orders."""
 
+from html import escape
+
 from invoicing.core.money import format_amount
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders.order import Order
@@ -105,3 +107,55 @@ def _backorder(order: Order) -> list[str]:
     if not order.backorder:
         return []
     return ["On backorder", *(f"{sku}: {layout.plural(quantity, 'unit')}" for sku, quantity in order.backorder.items())]
+
+
+def render_invoice_markdown(invoice: Invoice) -> str:
+    """Return the invoice as Markdown: a heading, a table of lines and a list of totals.
+
+    Characters that Markdown reads as markup are escaped in names and descriptions.
+    """
+    title = f"# Invoice {_escape_markdown(invoice.number)}" if invoice.number else "# Invoice"
+    meta = [f"Issued: {invoice.issue_date.isoformat()}  ", f"Due: {invoice.due_date.isoformat()}  "]
+    if invoice.customer is not None:
+        meta.append(f"Bill to: {_escape_markdown(invoice.customer.name)} ({_escape_markdown(invoice.customer.customer_id)})")
+    rows = ["| Description | Quantity | Unit price | Total |", "|---|---:|---:|---:|"]
+    rows += [
+        f"| {_escape_markdown(item.description)} | {item.quantity} | {format_amount(item.unit_price)} | {format_amount(item.total)} |"
+        for item in invoice.line_items
+    ]
+    totals = invoice.totals
+    lines = [f"- Subtotal: {format_amount(totals.subtotal)}"]
+    if totals.discount_total:
+        lines.append(f"- Discounts: -{format_amount(totals.discount_total)}")
+    lines.extend(f"- Tax {line.category.value} {layout.percent(line.rate)}: {format_amount(line.tax)}" for line in totals.tax_lines)
+    lines.append(f"- **Total: {format_amount(totals.total)}**")
+    return "\n\n".join(["\n".join([title]), "\n".join(meta), "\n".join(rows), "\n".join(lines)])
+
+
+def render_invoice_html(invoice: Invoice) -> str:
+    """Return the invoice as a small HTML document with a table of lines and the totals.
+
+    All text is escaped, so a description with markup shows as text.
+    """
+    heading = escape(f"Invoice {invoice.number}" if invoice.number else "Invoice")
+    rows = "".join(
+        f"<tr><td>{escape(item.description)}</td><td class=\"num\">{item.quantity}</td>"
+        f"<td class=\"num\">{format_amount(item.unit_price)}</td><td class=\"num\">{format_amount(item.total)}</td></tr>"
+        for item in invoice.line_items
+    )
+    totals = invoice.totals
+    footer = f"<tr><th colspan=\"3\">Total</th><td class=\"num\">{format_amount(totals.total)}</td></tr>"
+    bill_to = f"<p>Bill to: {escape(invoice.customer.name)} ({escape(invoice.customer.customer_id)})</p>" if invoice.customer else ""
+    return (
+        f"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{heading}</title></head><body>\n"
+        f"<h1>{heading}</h1>\n<p>Issued {invoice.issue_date.isoformat()}, due {invoice.due_date.isoformat()}</p>\n{bill_to}\n"
+        f"<table><thead><tr><th>Description</th><th>Quantity</th><th>Unit price</th><th>Total</th></tr></thead>\n"
+        f"<tbody>{rows}</tbody><tfoot>{footer}</tfoot></table>\n</body></html>"
+    )
+
+
+_MARKDOWN_SPECIAL = "\\`*_{}[]<>()#+-.!|"
+
+
+def _escape_markdown(text: str) -> str:
+    return "".join(f"\\{character}" if character in _MARKDOWN_SPECIAL else character for character in text)
