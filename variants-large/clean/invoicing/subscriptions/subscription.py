@@ -1,17 +1,22 @@
 """The subscription: a customer on a plan, billed in periods."""
 
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 from enum import Enum
 
+from invoicing.core.dates import months_between
 from invoicing.core.errors import SubscriptionError
+from invoicing.core.money import sum_amounts
 from invoicing.core.numbering import NumberSequence
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.customers.customer import Customer
+from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.totals import InvoiceTotals
 from invoicing.invoices.invoice import Invoice
 from invoicing.subscriptions import changes, periods, renewal
 from invoicing.subscriptions.changes import PlanChange
-from invoicing.subscriptions.plan import Plan
+from invoicing.subscriptions.plan import AddOn, Plan
+from invoicing.subscriptions.renewal import ScheduledRenewal
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
@@ -36,6 +41,12 @@ class Subscription:
     one after the other, each as long as the plan period. renew() bills the
     period of a day. cancel(), pause() and change_plan() end the paid period
     early and give the unused days back as credit.
+
+    The subscription has a number of seats, and add-ons that bill in every
+    period. A change of seats or add-ons counts from the next renewal on.
+    A subscription can have a fixed term of term_periods billing periods:
+    after that many renewals it cannot be billed. A coupon takes money off
+    the next renewals.
     """
 
     def __init__(
@@ -45,8 +56,13 @@ class Subscription:
         start_date: date,
         *,
         tax_table: TaxTable = DEFAULT_TAX_TABLE,
+        seats: int = 1,
+        term_periods: int | None = None,
     ) -> None:
         tax_rates_for(customer, tax_table)  # fail now, not when the first renewal is billed
+        plan.price_for(seats)  # checks the number of seats
+        if term_periods is not None and term_periods < 1:
+            raise SubscriptionError("term_periods must be at least 1")
         self._customer = customer
         self._plan = plan
         self._start_date = start_date
@@ -54,6 +70,13 @@ class Subscription:
         self._status = SubscriptionStatus.ACTIVE
         self._anchor = start_date
         self._renewal_count = 0
+        self._seats = seats
+        self._term_periods = term_periods
+        self._add_ons: dict[str, AddOn] = {}
+        self._coupon: Coupon | None = None
+        self._coupon_periods_left = 0
+        self._scheduled_end: date | None = None
+        self._setup_fee_billed = False
         self._credit_numbers = NumberSequence(f"CN-{self.reference}-", width=2)
 
     @property
@@ -82,6 +105,58 @@ class Subscription:
         return self._renewal_count
 
     @property
+    def seats(self) -> int:
+        return self._seats
+
+    @property
+    def term_periods(self) -> int | None:
+        return self._term_periods
+
+    @property
+    def anchor(self) -> date:
+        """The day the current billing periods are counted from. It moves when a paused subscription resumes."""
+        return self._anchor
+
+    @property
+    def add_ons(self) -> tuple[AddOn, ...]:
+        return tuple(self._add_ons.values())
+
+    @property
+    def scheduled_end(self) -> date | None:
+        """The last day of the subscription when it ends at the end of its period, else None."""
+        return self._scheduled_end
+
+    @property
+    def setup_fee_billed(self) -> bool:
+        return self._setup_fee_billed
+
+    @property
+    def trial_ends_on(self) -> date:
+        """The first day after the free trial. It is the start date when the plan has no trial."""
+        return self._start_date + timedelta(days=self._plan.trial_days)
+
+    def in_trial(self, on: date) -> bool:
+        """Return True if a day is inside the free trial: from the start up to the trial end, without it."""
+        return self._start_date <= on < self.trial_ends_on
+
+    @property
+    def period_price(self) -> Decimal:
+        """The price of one billing period before tax: the plan with its seats, plus the add-ons."""
+        return self.price_with(self._plan)
+
+    def price_with(self, plan: Plan) -> Decimal:
+        """Return the price of one billing period on a plan, with the seats and add-ons of this subscription."""
+        return plan.price_for(self._seats) + sum_amounts(add_on.price for add_on in self._add_ons.values())
+
+    def billed_price_with(self, plan: Plan, on: date) -> Decimal:
+        """Return what a period on a plan costs on a day: zero during the trial, else price_with."""
+        return Decimal("0.00") if self.in_trial(on) else self.price_with(plan)
+
+    def tenure_months(self, on: date) -> int:
+        """Return the whole months from the start of the subscription to a day. Zero before the start."""
+        return max(months_between(self._start_date, on), 0)
+
+    @property
     def reference(self) -> str:
         """A code for this subscription. Numbers of its invoices and credit notes start with it."""
         return f"SUB-{self._customer.customer_id}-{self._start_date:%Y%m%d}"
@@ -96,11 +171,87 @@ class Subscription:
     def renew(self, on: date) -> Invoice:
         """Bill the period that contains a day and return the invoice.
 
-        Raise SubscriptionError if the subscription is not active on that day.
+        The invoice carries the plan, the add-ons, the setup fee when it is
+        due, and the coupon when it has periods left.
+
+        Raise SubscriptionError if the subscription cannot be billed on that
+        day: it is not active, it ended, or its term is used up.
         """
         invoice = renewal.renewal_invoice(self, on)
         self._renewal_count += 1
+        if not self.in_trial(on):
+            self._setup_fee_billed = True
+        if self._coupon_periods_left:
+            self._coupon_periods_left -= 1
         return invoice
+
+    def renewal_schedule(self, on: date, count: int) -> tuple[ScheduledRenewal, ...]:
+        """Return a forecast of the next renewals, starting with the period of a day."""
+        return renewal.renewal_schedule(self, on, count)
+
+    def next_renewal_date(self, on: date) -> date:
+        """Return the first day of the billing period after the one that contains a day."""
+        return periods.next_period_start(self._anchor, self._plan.period, on)
+
+    def coupon_for_next_renewal(self) -> Coupon | None:
+        """The coupon the next renewal carries, or None when the coupon is used up or there is none."""
+        return self._coupon if self._coupon_periods_left else None
+
+    def apply_coupon(self, coupon: Coupon, on: date, periods: int = 1) -> None:
+        """Give the next renewals a coupon.
+
+        Args:
+            coupon: The coupon. It must be valid on the day on and open to the customer.
+            on: The day the coupon is applied.
+            periods: How many renewals it applies to.
+
+        Raises:
+            CouponError: If a coupon is applied already or the coupon is not valid.
+            SubscriptionError: If periods is below one.
+        """
+        if periods < 1:
+            raise SubscriptionError("a coupon needs at least one period")
+        self._coupon = attach_coupon(self.coupon_for_next_renewal(), coupon, on, self._customer)
+        self._coupon_periods_left = periods
+
+    def add_add_on(self, add_on: AddOn) -> None:
+        """Add an add-on from the next renewal on. Raise SubscriptionError if it is there already or the subscription is not active."""
+        self.require_active("add an add-on")
+        if add_on.code in self._add_ons:
+            raise SubscriptionError(f"subscription has add-on {add_on.code} already")
+        self._add_ons[add_on.code] = add_on
+
+    def remove_add_on(self, code: str) -> None:
+        """Remove an add-on from the next renewal on. Raise SubscriptionError if the subscription does not have it."""
+        if self._add_ons.pop(code.strip().upper(), None) is None:
+            raise SubscriptionError(f"subscription has no add-on {code.strip().upper()}")
+
+    def change_seats(self, seats: int) -> None:
+        """Change the number of seats from the next renewal on.
+
+        Raise SubscriptionError if the subscription is not active or seats is below one.
+        """
+        self.require_active("change its seats")
+        self._plan.price_for(seats)  # checks the number of seats
+        self._seats = seats
+
+    def schedule_cancellation(self, on: date) -> date:
+        """End the subscription when the period of a day ends. Return the last day.
+
+        Nothing is credited, because the customer keeps the service until
+        then. Renewals after that day are refused.
+
+        Raise SubscriptionError if the subscription is not active.
+        """
+        self.require_active("be cancelled")
+        self._scheduled_end = self.current_period(on)[1]
+        return self._scheduled_end
+
+    def undo_cancellation(self) -> None:
+        """Take back a scheduled cancellation. Raise SubscriptionError if none is scheduled."""
+        if self._scheduled_end is None:
+            raise SubscriptionError("subscription has no scheduled end")
+        self._scheduled_end = None
 
     def preview_renewal(self, on: date) -> InvoiceTotals:
         """Return the totals a renewal on a day would have. The subscription does not change."""
@@ -122,6 +273,7 @@ class Subscription:
         """Start billing again. A new billing period starts on the given day."""
         self.require_paused()
         self._anchor = on
+        self._scheduled_end = None
         self._status = SubscriptionStatus.ACTIVE
 
     def change_plan(self, plan: Plan, on: date) -> PlanChange:

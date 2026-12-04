@@ -51,7 +51,8 @@ from invoicing.reporting.statement import Statement, StatementEntry, customer_st
 from invoicing.reporting.tax_report import TaxReport, TaxReportRow, tax_report
 from invoicing.rendering.invoice_text import render_invoice
 from invoicing.subscriptions.changes import PlanChange
-from invoicing.subscriptions.plan import BillingPeriod, Plan
+from invoicing.subscriptions.renewal import ScheduledRenewal
+from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan
 from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
 from invoicing.tax.calculation import TaxLine
 from invoicing.tax.category import TaxCategory
@@ -61,6 +62,7 @@ from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import TaxTreatment, tax_treatment
 
 __all__ = [
+    "AddOn",
     "Address",
     "AgingReport",
     "AgingRow",
@@ -111,6 +113,7 @@ __all__ = [
     "RevenueReport",
     "RevenueRow",
     "RowError",
+    "ScheduledRenewal",
     "Shipment",
     "ShippingRates",
     "Statement",

@@ -35,20 +35,30 @@ class PlanChange:
     def net(self) -> Decimal:
         return self.charge - self.credit
 
+    @property
+    def is_upgrade(self) -> bool:
+        """True when the customer pays extra for the rest of the period."""
+        return self.net > 0
+
+    @property
+    def is_downgrade(self) -> bool:
+        """True when the customer gets money back for the rest of the period."""
+        return self.net < 0
+
 
 def credit_unused_days(subscription: "Subscription", on: date, reason: str) -> CreditNote:
     """Return a credit note for the unused days of the period that contains a day.
 
     Cancel and pause use it. The note has one line with the unused amount.
     The amount is before tax. The note adds tax and tier discount like any
-    other credit note.
+    other credit note. During the trial nothing was billed, so the amount is zero.
 
     Raise SubscriptionError unless the subscription is active.
     """
     subscription.require_active("end its period")
     start, end = subscription.current_period(on)
     plan = subscription.plan
-    amount = unused_amount(plan.price, start, end, on)
+    amount = unused_amount(subscription.billed_price_with(plan, on), start, end, on)
     line = LineItem(f"Unused days of {plan.name}", amount, 1, plan.tax_category, plan.code)
     return CreditNote(
         subscription.customer,
@@ -75,6 +85,6 @@ def plan_change(subscription: "Subscription", plan: Plan, on: date) -> PlanChang
         raise SubscriptionError("a plan change must keep the billing period")
     start, end = subscription.current_period(on)
     return PlanChange(
-        credit=unused_amount(current.price, start, end, on),
-        charge=unused_amount(plan.price, start, end, on),
+        credit=unused_amount(subscription.billed_price_with(current, on), start, end, on),
+        charge=unused_amount(subscription.billed_price_with(plan, on), start, end, on),
     )

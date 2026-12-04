@@ -6,6 +6,7 @@ import pytest
 import invoicing
 
 PUBLIC_NAMES = {
+    "AddOn",
     "Address",
     "AgingReport",
     "AgingRow",
@@ -56,6 +57,7 @@ PUBLIC_NAMES = {
     "RevenueReport",
     "RevenueRow",
     "RowError",
+    "ScheduledRenewal",
     "Shipment",
     "ShippingRates",
     "Statement",

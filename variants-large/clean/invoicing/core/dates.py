@@ -26,6 +26,21 @@ def add_months(day: date, months: int) -> date:
     return date(year, month, min(day.day, days_in_month(year, month)))
 
 
+def months_between(start: date, end: date) -> int:
+    """Return the whole months from start to end. The result is negative when end is before start.
+
+    A month is whole when its day is reached, or when end is the last day of a
+    shorter month. January 31 to February 28 is one month, like add_months
+    gives. January 15 to February 10 is none.
+    """
+    months = (end.year - start.year) * 12 + (end.month - start.month)
+    if months > 0 and end.day < start.day and end != month_end(end):
+        months -= 1
+    if months < 0 and end.day > start.day:
+        months += 1
+    return months
+
+
 def days_between(start: date, end: date) -> int:
     """Return the days from start to end. The result is negative when end is before start."""
     return (end - start).days
