@@ -4,14 +4,17 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.dates import ReportPeriod
+from invoicing.core.dates import ReportPeriod, month_period
 from invoicing.core.errors import PaymentError
 from invoicing.core.money import sum_amounts
 from invoicing.customers.credit_limit import CreditReview, credit_limit_for, review_credit_limit
 from invoicing.customers.customer import Customer
 from invoicing.invoices.payment_terms import payment_terms_days
 from invoicing.payments.balances import credit_utilization, is_open
+from invoicing.payments.dunning import Reminder, send_reminders
 from invoicing.payments.ledger import Ledger
+from invoicing.reporting.aging import LedgerFinding, ledger_findings
+from invoicing.reporting.revenue import RevenueReport, revenue_report
 
 INVOICE = "invoice"
 CREDIT_NOTE = "credit note"
@@ -197,3 +200,35 @@ def statement_run(ledger: Ledger, start: date, end: date, *, only_with_activity:
     if not only_with_activity:
         return tuple(statements)
     return tuple(statement for statement in statements if statement.entries or statement.closing_balance)
+
+
+@dataclass(frozen=True)
+class MonthEnd:
+    """What closing a month did: the statements made, the reminders sent, the revenue and what looked wrong."""
+
+    period: ReportPeriod
+    statements: tuple[Statement, ...]
+    reminders: tuple[Reminder, ...]
+    revenue: RevenueReport
+    findings: tuple[LedgerFinding, ...]
+
+
+def close_month(ledger: Ledger, year: int, month: int) -> MonthEnd:
+    """Close the books for a calendar month and return what the close produced.
+
+    The steps are: make the statements of customers with activity or a
+    balance, send the reminders that are due on the last day and record them
+    as sent, work out the revenue, look for findings, and close the books
+    through the last day so nothing can be recorded in the month any more.
+
+    Raises:
+        ValueError: If month is outside 1 to 12.
+        PaymentError: If the books are closed past the last day of the month already.
+    """
+    period = month_period(year, month)
+    statements = statement_run(ledger, period.start, period.end)
+    reminders = send_reminders(ledger, period.end)
+    revenue = revenue_report(ledger, period.start, period.end)
+    findings = ledger_findings(ledger, period.end)
+    ledger.close_period(period.end)
+    return MonthEnd(period, statements, reminders, revenue, findings)

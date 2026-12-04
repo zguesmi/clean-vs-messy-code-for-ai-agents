@@ -7,18 +7,19 @@ from decimal import Decimal
 from invoicing.core.money import format_amount
 from invoicing.payments.ledger import LedgerEvent
 from invoicing.rendering import layout
-from invoicing.reporting.aging import AgingDetail, AgingReport, AgingRow, PaymentBehavior
+from invoicing.reporting.aging import AgingDetail, AgingReport, AgingRow, LedgerFinding, PaymentBehavior
 from invoicing.reporting.deferred import ForecastMonth, MrrMovement, SubscriptionSummary
 from invoicing.reporting.revenue import (
     BacklogRow,
     CashReport,
     CustomerRevenue,
+    Dashboard,
     InvoiceStatistics,
     PeriodRevenue,
     RevenueReport,
     TierRecommendation,
 )
-from invoicing.reporting.statement import AccountSummary
+from invoicing.reporting.statement import AccountSummary, MonthEnd
 from invoicing.reporting.tax_report import TaxReport, VatReturn
 
 COLUMN_LABELS = ("Current", "1-30", "31-60", "61-90", "Over 90", "Total")
@@ -233,3 +234,41 @@ def render_revenue_chart(periods: Iterable[PeriodRevenue], title: str = "Net rev
     """Return the net revenue of months or quarters as a bar chart, the longest bar for the highest net."""
     periods = list(periods)
     return layout.join_sections([[title], layout.bar_chart([(period.label, period.net) for period in periods])])
+
+
+def render_dashboard(figures: Dashboard) -> str:
+    """Return the key figures of a business as label and value lines."""
+    share = "none open" if figures.overdue_share is None else f"{figures.overdue_share * 100:.1f}%"
+    pairs = [
+        ("Revenue this month", format_amount(figures.revenue_to_date)),
+        ("Credited this month", format_amount(figures.credited_to_date)),
+        ("Net revenue", format_amount(figures.net_revenue_to_date)),
+        ("Cash received", format_amount(figures.cash_received_to_date)),
+        ("Open invoices", format_amount(figures.open_total)),
+        ("Overdue share", share),
+        ("Reminders due", str(figures.reminders_due)),
+        ("Monthly recurring revenue", format_amount(figures.monthly_recurring_revenue)),
+        ("Units to ship", str(figures.backlog_units)),
+    ]
+    return layout.join_sections([[f"Dashboard on {figures.on.isoformat()}"], layout.key_value_rows(pairs)])
+
+
+def render_findings(findings: Iterable[LedgerFinding]) -> str:
+    """Return the findings of a ledger check as a table. No findings says so."""
+    rows = [[finding.kind, finding.reference, finding.message] for finding in findings]
+    if not rows:
+        return "No findings"
+    return "\n".join(layout.table(["Check", "Reference", "Message"], rows))
+
+
+def render_month_end(summary: MonthEnd) -> str:
+    """Return what a month end close did, in short lines, followed by the findings."""
+    pairs = [
+        ("Statements", str(len(summary.statements))),
+        ("Reminders sent", str(len(summary.reminders))),
+        ("Reminder fees", format_amount(sum((r.fee for r in summary.reminders), Decimal("0.00")))),
+        ("Net revenue", format_amount(summary.revenue.net)),
+        ("Findings", str(len(summary.findings))),
+    ]
+    heading = f"Month end {summary.period.start:%Y-%m}"
+    return layout.join_sections([[heading], layout.key_value_rows(pairs), [render_findings(summary.findings)] if summary.findings else []])

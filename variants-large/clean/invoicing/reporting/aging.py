@@ -7,6 +7,7 @@ from enum import Enum
 
 from invoicing.core.dates import ReportPeriod
 from invoicing.core.money import ZERO, sum_amounts
+from invoicing.core.numbering import counter_of, format_number
 from invoicing.payments.balances import collection_effectiveness, is_open, weighted_average_age
 from invoicing.payments.dunning import days_overdue
 from invoicing.payments.ledger import Ledger
@@ -231,3 +232,59 @@ def collection_effectiveness_index(ledger: Ledger, start: date, end: date) -> De
     billed = sum_amounts(invoice.total for invoice in ledger.invoices_between(period))
     closing_report = aging_report(ledger, period.end)
     return collection_effectiveness(opening, billed, closing_report.totals.total, closing_report.totals.current)
+
+
+@dataclass(frozen=True)
+class LedgerFinding:
+    """Something in the ledger that a person should look at.
+
+    kind names the check: "number_gap", "overpaid", "unapplied_credit" or "old_dispute".
+    reference is the invoice number or the customer ID the finding is about.
+    """
+
+    kind: str
+    reference: str
+    message: str
+
+
+def invoice_number_gaps(ledger: Ledger, prefix: str = "INV-") -> tuple[str, ...]:
+    """Return the invoice numbers of a prefix that are missing between the lowest and the highest used number.
+
+    Tax authorities in many countries want invoice numbers without gaps.
+    Numbers use the width of the highest number. Numbers of other prefixes are ignored.
+    """
+    counters = sorted(
+        counter for counter in (counter_of(invoice.number, prefix) for invoice in ledger.invoices()) if counter is not None
+    )
+    if not counters:
+        return ()
+    width = max(len(invoice.number) - len(prefix) for invoice in ledger.invoices() if counter_of(invoice.number, prefix) is not None)
+    used = set(counters)
+    return tuple(format_number(prefix, counter, width) for counter in range(counters[0], counters[-1] + 1) if counter not in used)
+
+
+def ledger_findings(
+    ledger: Ledger, on: date, *, credit_limit: Decimal = Decimal("500.00"), dispute_days: int = 30, prefix: str = "INV-"
+) -> tuple[LedgerFinding, ...]:
+    """Check the ledger for things that look wrong on a day and return what it finds, in the order of the checks.
+
+    The checks are gaps in the invoice numbers of a prefix, invoices that
+    are open for less than zero (paid too much), customers with unapplied
+    credit above credit_limit, and disputes that have lasted longer than
+    dispute_days.
+    """
+    findings = [
+        LedgerFinding("number_gap", number, f"invoice number {number} is missing") for number in invoice_number_gaps(ledger, prefix)
+    ]
+    for invoice in ledger.invoices(on=on):
+        amount = ledger.open_amount(invoice.number, on)
+        if amount < 0:
+            findings.append(LedgerFinding("overpaid", invoice.number, f"invoice {invoice.number} is overpaid by {-amount}"))
+    for customer_id in ledger.customer_ids():
+        credit = ledger.unapplied_credit(customer_id)
+        if credit > credit_limit:
+            findings.append(LedgerFinding("unapplied_credit", customer_id, f"customer {customer_id} has {credit} of unapplied credit"))
+    for event in ledger.events():
+        if event.kind == "dispute" and ledger.is_disputed(event.reference) and (on - event.day).days > dispute_days:
+            findings.append(LedgerFinding("old_dispute", event.reference, f"dispute of {event.reference} is open since {event.day}"))
+    return tuple(findings)

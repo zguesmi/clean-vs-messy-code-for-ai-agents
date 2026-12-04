@@ -14,7 +14,10 @@ from invoicing.documents.totals import net_by_category
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders.order import Order
 from invoicing.orders.status import OrderStatus
+from invoicing.payments.dunning import reminders_due
 from invoicing.payments.ledger import Ledger
+from invoicing.reporting.aging import aging_report, overdue_share
+from invoicing.reporting.deferred import monthly_recurring_revenue
 from invoicing.payments.payment import PaymentMethod
 from invoicing.tax.category import TaxCategory
 
@@ -384,3 +387,51 @@ def customer_concentration(ledger: Ledger, start: date, end: date, top: int = 3)
     if total <= 0:
         return None
     return (sum_amounts(row.net for row in rows[: max(top, 0)]) / total).quantize(Decimal("0.0001"))
+
+
+@dataclass(frozen=True)
+class Dashboard:
+    """The key figures of a business on one day, for the month that day is in.
+
+    Revenue is the net of the documents issued from the first day of the
+    month up to the day. open_total is everything customers owe and
+    overdue_share the part of it past its due date. mrr and backlog_units
+    are zero when no subscriptions or orders are given.
+    """
+
+    on: date
+    revenue_to_date: Decimal
+    credited_to_date: Decimal
+    cash_received_to_date: Decimal
+    open_total: Decimal
+    overdue_share: Decimal | None
+    reminders_due: int
+    monthly_recurring_revenue: Decimal
+    backlog_units: int
+
+    @property
+    def net_revenue_to_date(self) -> Decimal:
+        return self.revenue_to_date - self.credited_to_date
+
+
+def dashboard(ledger: Ledger, on: date, subscriptions: Iterable = (), orders: Iterable[Order] = ()) -> Dashboard:
+    """Collect the key figures of a business on a day into one record.
+
+    The revenue and cash figures cover the month of the day up to the day.
+    Subscriptions and orders are optional.
+    """
+    month_start = on.replace(day=1)
+    revenue = revenue_report(ledger, month_start, on)
+    cash = cash_report(ledger, month_start, on)
+    aging = aging_report(ledger, on)
+    return Dashboard(
+        on,
+        revenue.invoiced,
+        revenue.credited,
+        cash.amount,
+        aging.totals.total,
+        overdue_share(aging),
+        len(reminders_due(ledger, on)),
+        monthly_recurring_revenue(subscriptions, on),
+        sum(row.unshipped_units for row in order_backlog(orders)),
+    )
