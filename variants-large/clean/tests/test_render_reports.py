@@ -38,7 +38,7 @@ def test_statement_text_with_entries_and_open_items():
 
 
 def test_statement_text_without_entries_or_open_items_has_no_open_section():
-    ledger = ledger_with(make_invoice("INV-1", "100.00"))
+    ledger = ledger_with(make_invoice("INV-1", "100.00", issue_date=date(2026, 2, 1)))
     ledger.record_payment(make_payment("100.00", date(2026, 2, 20)))
 
     text = render_statement(customer_statement(ledger, "C-1", START, END))
