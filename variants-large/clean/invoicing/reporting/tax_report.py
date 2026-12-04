@@ -222,3 +222,38 @@ def eu_consumer_sales(ledger: Ledger, start: date, end: date) -> tuple[ConsumerS
         entry[0] += sign * document.totals.net
         entry[1] += sign * document.totals.tax
     return tuple(ConsumerSalesRow(country, net, tax) for country, (net, tax) in sorted(sales.items()) if net or tax)
+
+
+@dataclass(frozen=True)
+class CustomerTax:
+    """What one customer paid in net sales and tax in a period, credit notes taken off."""
+
+    customer_id: str
+    customer_name: str
+    net: Decimal
+    tax: Decimal
+
+    @property
+    def total(self) -> Decimal:
+        return self.net + self.tax
+
+
+def tax_by_customer(ledger: Ledger, start: date, end: date) -> tuple[CustomerTax, ...]:
+    """Return the net sales and the tax of each customer from start to end, sorted by customer ID.
+
+    Customers whose sales and tax net to zero are left out. A customer
+    asks for it when a tax statement is needed for its books.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    period = ReportPeriod(start, end)
+    rows: dict[str, list] = {}
+    for sign, document in _documents(ledger, period):
+        customer = document.customer
+        if customer is None:
+            continue
+        entry = rows.setdefault(customer.customer_id, [customer.name, ZERO, ZERO])
+        entry[1] += sign * document.totals.net
+        entry[2] += sign * document.totals.tax
+    return tuple(CustomerTax(cid, name, net, tax) for cid, (name, net, tax) in sorted(rows.items()) if net or tax)

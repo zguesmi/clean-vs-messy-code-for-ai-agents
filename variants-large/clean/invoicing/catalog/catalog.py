@@ -181,6 +181,28 @@ class Catalog:
                 return product
         raise UnknownProductError(f"no product with barcode {wanted}")
 
+    def substitutes(self, sku: str, tolerance_percent: Decimal = Decimal("25")) -> tuple[Product, ...]:
+        """Return the products that could replace a product that is out of stock, the closest price first.
+
+        A substitute is another product that is still sold, in the same tax
+        category and the same SKU family, with a list price within the
+        tolerance of the price of the product.
+
+        Raises:
+            UnknownProductError: If there is no product with the SKU.
+        """
+        original = self.get(sku)
+        margin = original.unit_price * tolerance_percent / 100
+        found = [
+            product
+            for product in self.family(original.sku)
+            if product.sku != original.sku
+            and product.active
+            and product.tax_category is original.tax_category
+            and abs(product.unit_price - original.unit_price) <= margin
+        ]
+        return tuple(sorted(found, key=lambda product: (abs(product.unit_price - original.unit_price), product.sku)))
+
     def in_category(self, category: TaxCategory) -> tuple[Product, ...]:
         """Return the products of one tax category, in catalog order."""
         return tuple(product for product in self._products.values() if product.tax_category is category)

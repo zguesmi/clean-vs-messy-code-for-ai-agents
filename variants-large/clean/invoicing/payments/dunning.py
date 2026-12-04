@@ -239,3 +239,24 @@ def fees_charged(ledger: Ledger, customer_id: str) -> Decimal:
     return sum_amounts(
         fee for invoice in ledger.invoices(customer_id) for _, _, fee in reminder_history(ledger, invoice.number)
     )
+
+
+@dataclass(frozen=True)
+class ReminderStep:
+    """One step of the dunning calendar of an invoice: the level, the first day, the fee and how it is sent."""
+
+    level: int
+    starts_on: date
+    fee: Decimal
+    channel: str
+
+
+def reminder_calendar(invoice: Invoice) -> tuple[ReminderStep, ...]:
+    """Return the whole dunning plan of an invoice, level 1 first.
+
+    It shows what a customer faces if the invoice stays unpaid: each level
+    with its first day, its fee and the way it is sent.
+    """
+    return tuple(
+        ReminderStep(level, starts_on, reminder_fee(level), reminder_channel(level)) for level, starts_on in reminder_schedule(invoice)
+    )

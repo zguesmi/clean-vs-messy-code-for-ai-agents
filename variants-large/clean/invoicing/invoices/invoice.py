@@ -16,11 +16,12 @@ from invoicing.core.money import ZERO, percent_of, round_to_step, split_amount
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.line_item import LineItem
-from invoicing.documents.lines import LineList
+from invoicing.documents.lines import LineList, subtotals_by_category
 from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.invoices import late_fees, payment_terms
 from invoicing.invoices.late_fees import LateFeePolicy
 from invoicing.invoices.payment_terms import PaymentTerms
+from invoicing.tax.category import TaxCategory
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
@@ -175,6 +176,10 @@ class Invoice:
         """Join lines that differ only in quantity into one line with the summed quantity."""
         self._require_draft()
         self._lines.merge_duplicates()
+
+    def subtotals_by_category(self) -> dict[TaxCategory, Decimal]:
+        """Return the line total of each tax category that has lines, in TaxCategory order, before discounts."""
+        return subtotals_by_category(self.line_items)
 
     @property
     def largest_line(self) -> LineItem | None:
