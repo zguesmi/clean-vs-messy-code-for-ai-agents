@@ -60,7 +60,7 @@ Every error is a ValueError and an InvoicingError, with a code.
 
 from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.catalog import Catalog, CatalogImport, CatalogRowError, PriceChange, Stock
-from invoicing.catalog.sku import ean13_check_digit, group_by_family, is_valid_ean13, next_sku, normalize_sku, sku_prefix, sku_suffix
+from invoicing.catalog.sku import ean13_check_digit, group_by_family, is_valid_ean13, suggest_sku, next_sku, normalize_sku, sku_prefix, sku_suffix
 from invoicing.catalog.price_list import PriceList, PriceQuote
 from invoicing.catalog.product import Product
 from invoicing.core.dates import (
@@ -679,6 +679,7 @@ __all__ = [
     "statement_run",
     "subscription_summary",
     "suggest_limit_from_spend",
+    "suggest_sku",
     "suspend_overdue",
     "tax_by_category",
     "tax_by_customer",

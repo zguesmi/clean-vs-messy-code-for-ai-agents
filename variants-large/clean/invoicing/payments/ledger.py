@@ -477,6 +477,18 @@ class Ledger:
             invoice for invoice in self.invoices(customer_id, on) if is_open(self.open_amount(invoice.number, on))
         )
 
+    def oldest_open_invoice(self, customer_id: str | None = None, on: date | None = None) -> Invoice | None:
+        """Return the open invoice with the earliest issue date, or None when nothing is open."""
+        open_invoices = self.open_invoices(customer_id, on)
+        return open_invoices[0] if open_invoices else None
+
+    def largest_open_invoice(self, customer_id: str | None = None, on: date | None = None) -> Invoice | None:
+        """Return the invoice with the highest open amount, the older one on a tie, or None when nothing is open."""
+        open_invoices = self.open_invoices(customer_id, on)
+        if not open_invoices:
+            return None
+        return max(open_invoices, key=lambda invoice: self.open_amount(invoice.number, on))
+
     def standing(self, invoice_number: str, on: date | None = None) -> str:
         """Return "paid", "partly paid" or "unpaid" for an invoice, as the books stood on a day."""
         invoice = self.invoice(invoice_number)

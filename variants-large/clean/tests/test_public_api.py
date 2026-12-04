@@ -333,6 +333,7 @@ PUBLIC_NAMES = {
     "statement_run",
     "subscription_summary",
     "suggest_limit_from_spend",
+    "suggest_sku",
     "suspend_overdue",
     "tax_by_category",
     "tax_by_customer",

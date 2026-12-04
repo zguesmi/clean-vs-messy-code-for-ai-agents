@@ -1,5 +1,6 @@
 """Checks an order passes before it is confirmed."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -141,3 +142,11 @@ def nearest_allowed_quantity(minimum: int, multiple: int, wanted: int) -> int:
     quantity = max(wanted, minimum)
     remainder = quantity % multiple
     return quantity if not remainder else quantity + multiple - remainder
+
+
+def problem_counts(problems: Iterable[OrderProblem]) -> dict[str, int]:
+    """Count problems by severity: the number of errors and of warnings. Both keys are always in the result."""
+    counts = {ERROR: 0, WARNING: 0}
+    for problem in problems:
+        counts[problem.severity] += 1
+    return counts

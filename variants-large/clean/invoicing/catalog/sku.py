@@ -74,3 +74,19 @@ def is_valid_ean13(code: str) -> bool:
     """Return True if the text is thirteen digits whose last digit is the right check digit. Spaces are ignored."""
     digits = "".join(code.split())
     return len(digits) == 13 and digits.isascii() and digits.isdigit() and ean13_check_digit(digits[:12]) == int(digits[12])
+
+
+def suggest_sku(name: str, existing: Iterable[str], width: int = 2) -> str:
+    """Suggest a SKU for a new product from its name, such as "NB-03" for "Notebook A5".
+
+    The family is the first two letters of the first word of the name, in
+    upper case, or the whole word when it is shorter. The number follows the
+    highest number the family already has, as next_sku works it out.
+
+    Raises:
+        ValueError: If the name has no letters.
+    """
+    letters = [word for word in "".join(char if char.isalpha() else " " for char in name).split()]
+    if not letters:
+        raise ValueError(f"cannot make a SKU from the name {name!r}")
+    return next_sku(letters[0][:2].upper(), existing, width)

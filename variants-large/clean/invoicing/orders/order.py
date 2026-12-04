@@ -30,7 +30,14 @@ from invoicing.orders.fulfillment import (
     split_into_parcels,
 )
 from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, days_in_status, require_change, require_quote_change
-from invoicing.orders.validation import OrderProblem, nearest_allowed_quantity, order_problems, shipment_problem, validate_order
+from invoicing.orders.validation import (
+    OrderProblem,
+    nearest_allowed_quantity,
+    order_problems,
+    problem_counts,
+    shipment_problem,
+    validate_order,
+)
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
@@ -421,6 +428,10 @@ class Order:
         Errors would stop confirm. Warnings would not. outstanding is what the customer already owes.
         """
         return order_problems(self, outstanding)
+
+    def problem_counts(self, outstanding: Decimal = ZERO) -> dict[str, int]:
+        """Return how many errors and warnings the order has, as {"error": 1, "warning": 0}."""
+        return problem_counts(self.problems(outstanding))
 
     def parcels(self, max_grams: int = DEFAULT_SHIPPING_RATES.heaviest_parcel_grams) -> tuple[Parcel, ...]:
         """Pack the goods on backorder into parcels of at most max_grams each.

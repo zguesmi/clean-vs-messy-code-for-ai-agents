@@ -56,6 +56,13 @@ class Address:
         """Return True if both addresses are in the same country."""
         return self.country == other.country
 
+    def label(self, name: str) -> tuple[str, ...]:
+        """Return the lines of a mailing label: the name, then the address lines, in upper case.
+
+        Postal services read upper case best. Lines without content are left out.
+        """
+        return tuple(line.upper() for line in (name.strip(), *self.format_lines()) if line)
+
     def one_line(self) -> str:
         """Return the address as one line, the lines of format_lines joined by commas."""
         return ", ".join(self.format_lines())

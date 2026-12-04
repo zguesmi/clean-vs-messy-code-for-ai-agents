@@ -170,6 +170,18 @@ class PlanCatalog:
             return None
         return min(candidates, key=lambda plan: plan.price_for(seats))
 
+    def recommend(self, seats: int, budget: Decimal, period: BillingPeriod = BillingPeriod.MONTHLY) -> Plan | None:
+        """Return the plan with the most included seats that fits a budget for a number of seats, or None.
+
+        A plan fits when its price for the seats is within the budget. Among
+        the plans that fit, the one that costs most wins, because it gives
+        the most for the money. On a tie the plan with more included seats wins.
+        """
+        fitting = [plan for plan in self.for_period(period) if plan.price_for(seats) <= budget]
+        if not fitting:
+            return None
+        return max(fitting, key=lambda plan: (plan.price_for(seats), plan.included_seats))
+
     def upgrades_from(self, plan: Plan) -> tuple[Plan, ...]:
         """Return the plans of the same billing period that cost more than a plan, cheapest first.
 
