@@ -820,7 +820,7 @@ class InvoiceStatistics:
     smallest: Decimal
 
 
-def net_revenue(invoice: Invoice) -> Decimal:
+def invoice_total(invoice: Invoice) -> Decimal:
     """Return the revenue of one invoice: its net, without tax."""
     return invoice.totals.net
 
@@ -1001,7 +1001,7 @@ def invoice_statistics(ledger: Ledger, start: date, end: date) -> InvoiceStatist
     Raises:
         ValueError: If end is before start.
     """
-    nets = [net_revenue(invoice) for invoice in ledger.invoices_between(ReportPeriod(start, end))]
+    nets = [invoice_total(invoice) for invoice in ledger.invoices_between(ReportPeriod(start, end))]
     if not nets:
         return InvoiceStatistics(0, ZERO, ZERO, ZERO, ZERO, ZERO)
     return InvoiceStatistics(len(nets), sum_amounts(nets), average_amount(nets), median_amount(nets), max(nets), min(nets))

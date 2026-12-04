@@ -1180,7 +1180,7 @@ class Order:
         CreditLimitError if the total and outstanding are above the credit limit of the customer.
         """
         require_change(self._status, OrderStatus.CONFIRMED)
-        validate_order(self, outstanding)
+        self._val(outstanding)
         self._change_status(OrderStatus.CONFIRMED, on)
         self._fulfillment = Fulfillment(quantities_by_sku(self.line_items))
 
@@ -1465,6 +1465,12 @@ class Order:
     def _require_draft(self) -> None:
         if self._status is not OrderStatus.DRAFT:
             raise OrderError(f"an order that is {self._status.value} cannot change")
+
+    def _val(self, outstanding: Decimal = ZERO) -> None:
+        errs = [p for p in order_problems(self) if p.is_error and p.code != CREDIT_LIMIT_CODE]
+        if errs:
+            raise OrderError(errs[0].message)
+        check_new_order(self._c, self.total, outstanding)
 
     def _require_fulfillment(self) -> Fulfillment:
         if self._fulfillment is None or self._status is OrderStatus.CANCELLED:

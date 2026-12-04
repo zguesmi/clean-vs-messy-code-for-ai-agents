@@ -2636,15 +2636,15 @@ TIER_DISCOUNT_RATES = {
 }
 
 
-def tier_discount_rate(customer: Customer | None) -> Decimal:
+def get_discount(c: Customer | None) -> Decimal:
     """Return the loyalty discount rate of a customer. No customer gets the standard rate."""
-    tier = customer.tier if customer else CustomerTier.STANDARD
-    return TIER_DISCOUNT_RATES[tier]
+    t = c.tier if c else CustomerTier.STANDARD
+    return TIER_DISCOUNT_RATES[t]
 
 
 def tier_discount(subtotal: Decimal, customer: Customer | None) -> Decimal:
     """Return the loyalty discount on a subtotal, rounded to cents."""
-    return rnd(subtotal * tier_discount_rate(customer))
+    return rnd(subtotal * get_discount(customer))
 
 
 # Spend over the last twelve months that earns each tier, highest tier first.
@@ -3540,7 +3540,7 @@ def summary_rows(
     """Return the totals block: subtotal, discounts, tax and total."""
     rows = [summary_row("Subtotal", totals.subtotal)]
     if totals.tier_discount:
-        rate = pct(tier_discount_rate(customer))
+        rate = pct(get_discount(customer))
         rows.append(summary_row(f"{customer.tier.value.capitalize()} tier discount ({rate})", -totals.tier_discount))
     if totals.coupon_discount:
         rows.append(summary_row(f"Coupon {coupon.code}", -totals.coupon_discount))

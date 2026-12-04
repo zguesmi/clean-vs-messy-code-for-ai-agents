@@ -683,17 +683,7 @@ class Ledger:
 
     def record_invoice(self, invoice: Invoice) -> None:
         """Record an invoice. It needs a customer and a number that the ledger has not seen."""
-        self._require_open_books(invoice.issue_date, f"invoice {invoice.number}")
-        if invoice.customer is None:
-            raise PaymentError("an invoice needs a customer to enter the ledger")
-        if not invoice.number:
-            raise PaymentError("an invoice needs a number to enter the ledger")
-        if invoice.status is InvoiceStatus.VOID:
-            raise PaymentError(f"invoice {invoice.number} is void")
-        if invoice.number in self._invs:
-            raise PaymentError(f"ledger has invoice {invoice.number} already")
-        self._invs[invoice.number] = invoice
-        self._log(invoice.issue_date, "invoice", invoice.number, invoice.customer.customer_id, invoice.total)
+        return self._post("invoice", invoice)
 
     def record_credit_note(self, credit_note: CreditNote) -> None:
         """Record a credit note and set it against its invoice, up to what the invoice still owes.
@@ -702,20 +692,7 @@ class Ledger:
         number, or names an invoice that the ledger does not have or that
         belongs to another customer.
         """
-        self._require_open_books(credit_note.issue_date, f"credit note {credit_note.number}")
-        if credit_note.customer is None:
-            raise PaymentError("a credit note needs a customer to enter the ledger")
-        if not credit_note.number:
-            raise PaymentError("a credit note needs a number to enter the ledger")
-        if credit_note.number in self._credit_notes:
-            raise PaymentError(f"ledger has credit note {credit_note.number} already")
-        if credit_note.invoice_number:
-            invoice = self.invoice(credit_note.invoice_number)
-            if invoice.customer != credit_note.customer:
-                raise PaymentError(f"credit note {credit_note.number} belongs to another customer than invoice {invoice.number}")
-            self._apply(invoice.number, credit_note.total, credit_note.issue_date)
-        self._credit_notes[credit_note.number] = credit_note
-        self._log(credit_note.issue_date, "credit note", credit_note.number, credit_note.customer.customer_id, credit_note.total)
+        return self._post("credit", credit_note)
 
     def record_payment(
         self, payment: Payment, strategy: AllocationStrategy = AllocationStrategy.OLDEST_FIRST
@@ -726,15 +703,47 @@ class Ledger:
         or before the day it was received. The invoice it names comes first.
         The strategy orders the others, oldest first by default.
         """
-        self._require_open_books(payment.received_on, "a payment")
-        allocations = allocate_with_target(
-            payment.amount, self._candidates(payment.customer_id, payment.received_on), strategy, payment.invoice_number
-        )
-        self._pays.append(payment)
-        for allocation in allocations:
-            self._applied.append(_Applied(allocation.invoice_number, allocation.amount, payment.received_on))
-        self._log(payment.received_on, "payment", payment.reference, payment.customer_id, payment.amount)
-        return allocations
+        return self._post("payment", payment, strategy)
+
+    def _post(self, kind, x, strat=None):
+        if kind == "invoice":
+            self._require_open_books(x.issue_date, f"invoice {x.number}")
+            if x.customer is None:
+                raise PaymentError("an invoice needs a customer to enter the ledger")
+            if not x.number:
+                raise PaymentError("an invoice needs a number to enter the ledger")
+            if x.status is InvoiceStatus.VOID:
+                raise PaymentError(f"invoice {x.number} is void")
+            if x.number in self._invs:
+                raise PaymentError(f"ledger has invoice {x.number} already")
+            self._invs[x.number] = x
+            self._log(x.issue_date, "invoice", x.number, x.customer.customer_id, x.total)
+            return None
+        if kind == "credit":
+            self._require_open_books(x.issue_date, f"credit note {x.number}")
+            if x.customer is None:
+                raise PaymentError("a credit note needs a customer to enter the ledger")
+            if not x.number:
+                raise PaymentError("a credit note needs a number to enter the ledger")
+            if x.number in self._credit_notes:
+                raise PaymentError(f"ledger has credit note {x.number} already")
+            if x.invoice_number:
+                inv = self.invoice(x.invoice_number)
+                if inv.customer != x.customer:
+                    raise PaymentError(f"credit note {x.number} belongs to another customer than invoice {inv.number}")
+                self._apply(inv.number, x.total, x.issue_date)
+            self._credit_notes[x.number] = x
+            self._log(x.issue_date, "credit note", x.number, x.customer.customer_id, x.total)
+            return None
+        if kind == "payment":
+            self._require_open_books(x.received_on, "a payment")
+            res = allocate_with_target(x.amount, self._candidates(x.customer_id, x.received_on), strat, x.invoice_number)
+            self._pays.append(x)
+            for al in res:
+                self._applied.append(_Applied(al.invoice_number, al.amount, x.received_on))
+            self._log(x.received_on, "payment", x.reference, x.customer_id, x.amount)
+            return res
+        raise ValueError(kind)
 
     def reconcile(self, payments: Sequence[Payment], on: date | None = None) -> Reconciliation:
         """Match incoming payments to the open invoices of the ledger without recording them.
@@ -1195,7 +1204,7 @@ def days_overdue(invoice: Invoice, on: date) -> int:
     return max(days_between(invoice.due_date, on), 0)
 
 
-def dunning_level(invoice: Invoice, on: date) -> int:
+def calc_reminder(invoice: Invoice, on: date) -> int:
     """Return the dunning level of an invoice on a day.
 
     The level is 0 while the invoice is not overdue, 1 from the first day
@@ -1223,24 +1232,17 @@ def reminders_due(ledger: Ledger, on: date, *, skip_sent: bool = False) -> tuple
     day. Disputed invoices and invoices with a payment plan that is not behind get no reminder. With skip_sent, an invoice gets a
     reminder only when its level is above the highest level sent before.
     """
-    reminders = []
-    for invoice in ledger.invoices(on=on):
-        amount = ledger.open_amount(invoice.number, on)
-        level = dunning_level(invoice, on)
-        if skip_sent and level <= ledger.last_reminder_level(invoice.number):
+    out = []
+    table = {1: Decimal("0.00"), 2: Decimal("5.00"), 3: Decimal("10.00")}
+    for inv in ledger.invoices(on=on):
+        amt = ledger.open_amount(inv.number, on)
+        lv = calc_reminder(inv, on)
+        if skip_sent and lv <= ledger.last_reminder_level(inv.number):
             continue
-        if level and amount > 0 and not ledger.is_disputed(invoice.number) and not ledger.has_plan_in_good_standing(invoice.number, on):
-            reminders.append(
-                Reminder(
-                    invoice.number,
-                    invoice.customer.customer_id,
-                    level,
-                    days_overdue(invoice, on),
-                    amount,
-                    reminder_fee(level),
-                )
-            )
-    return tuple(reminders)
+        if lv and amt > 0 and not ledger.is_disputed(inv.number) and not ledger.has_plan_in_good_standing(inv.number, on):
+            late = max((on - inv.due_date).days, 0)
+            out.append(Reminder(inv.number, inv.customer.customer_id, lv, late, amt, table[lv]))
+    return tuple(out)
 
 
 def reminder_schedule(invoice: Invoice) -> tuple[tuple[int, date], ...]:
@@ -1333,7 +1335,7 @@ def next_reminder(invoice: Invoice, on: date) -> NextReminder | None:
 
     An invoice that is not overdue yet reaches level 1 the day after its due date.
     """
-    current = dunning_level(invoice, on)
+    current = calc_reminder(invoice, on)
     for level, starts_on in reminder_schedule(invoice):
         if level > current:
             return NextReminder(invoice.number, level, starts_on, (starts_on - on).days)

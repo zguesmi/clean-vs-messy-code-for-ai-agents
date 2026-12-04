@@ -545,7 +545,7 @@ def renewal_lines(subscription: "Subscription", on: date) -> list[LineItem]:
     The first line is the plan. Add-ons follow, then the setup fee if it has
     not been billed. Add-ons and the setup fee are free during the trial.
     """
-    price = renewal_price(subscription, on)
+    price = subscription._rp(on)
     start, end = subscription.current_period(on)
     plan = subscription.plan
     period = label(start, end)
@@ -991,6 +991,12 @@ class Subscription:
         if self._coupon_periods_left:
             self._coupon_periods_left -= 1
         return invoice
+
+    def _rp(self, on: date) -> Decimal:
+        require_billable(self, on)
+        if self.in_trial(on):
+            return ZERO
+        return self._plan.price_for(self._seats)
 
     def renewal_schedule(self, on: date, count: int) -> tuple[ScheduledRenewal, ...]:
         """Return a forecast of the next renewals, starting with the period of a day."""
