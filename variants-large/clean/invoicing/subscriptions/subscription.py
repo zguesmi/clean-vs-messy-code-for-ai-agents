@@ -78,6 +78,8 @@ class Subscription:
         self._scheduled_end: date | None = None
         self._setup_fee_billed = False
         self._ended_on: date | None = None
+        self._next_plan: Plan | None = None
+        self._next_plan_from: date | None = None
         self._paused_on: date | None = None
         self._resume_on: date | None = None
         self._credit_numbers = NumberSequence(f"CN-{self.reference}-", width=2)
@@ -223,6 +225,8 @@ class Subscription:
         Raise SubscriptionError if the subscription cannot be billed on that
         day: it is not active, it ended, or its term is used up.
         """
+        if self._next_plan is not None and self.current_period(on)[0] >= self._next_plan_from:
+            self._plan, self._next_plan, self._next_plan_from = self._next_plan, None, None
         invoice = renewal.renewal_invoice(self, on)
         self._renewal_count += 1
         if not self.in_trial(on):
@@ -374,6 +378,38 @@ class Subscription:
         plan_change = changes.plan_change(self, plan, on)
         self._plan = plan
         return plan_change
+
+    @property
+    def scheduled_plan(self) -> Plan | None:
+        """The plan the subscription moves to at the next renewal, or None."""
+        return self._next_plan
+
+    def schedule_plan_change(self, plan: Plan, on: date) -> date:
+        """Move to another plan at the start of the next billing period, with no credit and no extra charge.
+
+        Return the first day of the new plan. A renewal of a period that
+        starts on or after that day bills the new plan. Use change_plan to
+        move at once and settle the unused days.
+
+        Raises:
+            SubscriptionError: If the subscription is not active, the plan is the
+                current plan, or the plan bills in another period.
+        """
+        self.require_active("change its plan")
+        if plan == self._plan:
+            raise SubscriptionError(f"subscription is on plan {plan.code} already")
+        if plan.period is not self._plan.period:
+            raise SubscriptionError("a plan change must keep the billing period")
+        self._next_plan = plan
+        self._next_plan_from = self.next_renewal_date(on)
+        return self._next_plan_from
+
+    def cancel_scheduled_plan_change(self) -> None:
+        """Take back a scheduled plan change. Raise SubscriptionError if none is scheduled."""
+        if self._next_plan is None:
+            raise SubscriptionError("subscription has no scheduled plan change")
+        self._next_plan = None
+        self._next_plan_from = None
 
     def next_credit_number(self) -> str:
         """Return the number for the next credit note of this subscription."""

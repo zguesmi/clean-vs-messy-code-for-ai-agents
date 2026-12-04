@@ -24,7 +24,7 @@ from invoicing.discounts.coupons import Coupon
 from invoicing.discounts.tiers import tier_discount
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.lines import lines_subtotal, subtotals_by_category
-from invoicing.tax.calculation import TaxLine, effective_rate, split_net, tax_lines
+from invoicing.tax.calculation import TaxLine, effective_rate, net_from_gross, split_net, tax_lines
 from invoicing.tax.category import TaxCategory
 from invoicing.tax.rates import TaxRates
 from invoicing.tax.table import TaxTable
@@ -199,3 +199,26 @@ def totals_to_dict(totals: InvoiceTotals) -> dict[str, object]:
 def tax_by_category(totals: InvoiceTotals) -> dict[TaxCategory, Decimal]:
     """Return the tax of each category of a document, in the order of its tax lines."""
     return {line.category: line.tax for line in totals.tax_lines}
+
+
+def calculate_totals_from_gross(
+    line_items: Sequence[LineItem],
+    customer: Customer | None,
+    coupon: Coupon | None,
+    tax_table: TaxTable,
+    on: date | None = None,
+) -> InvoiceTotals:
+    """Return the totals of lines whose unit prices include tax.
+
+    Shops that show prices with tax use it. Each unit price is turned into a
+    net price at the rate of the line's tax category, rounded to cents, and
+    the lines then go through calculate_totals. A document without tax, such
+    as one for a tax exempt customer, keeps the prices as they are.
+    The tax on the result can differ from the tax inside the gross prices by a cent, because the tax
+    is worked out again on the whole document.
+    """
+    rates = tax_rates_for(customer, tax_table, on)
+    if rates is None:
+        return calculate_totals(line_items, customer, coupon, tax_table, on)
+    net_lines_ = [item.with_unit_price(net_from_gross(item.unit_price, rates.rate_for(item.tax_category))) for item in line_items]
+    return calculate_totals(net_lines_, customer, coupon, tax_table, on)

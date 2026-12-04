@@ -186,3 +186,31 @@ def plural(count: int, singular: str, plural_form: str | None = None) -> str:
     """Return the count with its noun: "1 day", "2 days"."""
     noun = singular if count == 1 else (plural_form or singular + "s")
     return f"{count} {noun}"
+
+
+BAR_FULL = "#"
+BAR_EMPTY = "."
+
+
+def bar(fraction: Decimal, width: int = 20) -> str:
+    """Return a text bar for a fraction from 0 to 1: "#####..........". Values outside 0 to 1 are cut to it."""
+    clamped = min(max(fraction, Decimal("0")), Decimal("1"))
+    filled = int((clamped * width).to_integral_value(rounding="ROUND_HALF_UP"))
+    return BAR_FULL * filled + BAR_EMPTY * (width - filled)
+
+
+def bar_chart(items: list[tuple[str, Decimal]], width: int = 20) -> list[str]:
+    """Return one line per item: a label, a bar scaled to the largest value, and the amount.
+
+    Negative values and values of zero get an empty bar. When no value is
+    above zero, every bar is empty.
+    """
+    if not items:
+        return []
+    label_width = max(len(label) for label, _ in items)
+    largest = max((value for _, value in items), default=Decimal("0"))
+    lines = []
+    for label, value in items:
+        fraction = value / largest if largest > 0 and value > 0 else Decimal("0")
+        lines.append(f"{label:<{label_width}} {bar(fraction, width)} {format_amount(value):>12}")
+    return lines

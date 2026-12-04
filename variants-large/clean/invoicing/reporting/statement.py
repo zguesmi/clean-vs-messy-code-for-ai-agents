@@ -180,3 +180,20 @@ def credit_review(ledger: Ledger, customer: Customer, on: date) -> CreditReview:
         overdue_total=summary.overdue_total,
         payment_terms_days=payment_terms_days(customer),
     )
+
+
+def statement_run(ledger: Ledger, start: date, end: date, *, only_with_activity: bool = True) -> tuple[Statement, ...]:
+    """Return the statement of every customer of the ledger for a period, sorted by customer ID.
+
+    Customers who only have a credit note or a payment have no invoice, so
+    they are not in customer_ids and get no statement. With only_with_activity,
+    customers without an entry in the period and without a balance at its end
+    are left out, so a monthly run does not send empty statements.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    statements = [customer_statement(ledger, customer_id, start, end) for customer_id in ledger.customer_ids()]
+    if not only_with_activity:
+        return tuple(statements)
+    return tuple(statement for statement in statements if statement.entries or statement.closing_balance)

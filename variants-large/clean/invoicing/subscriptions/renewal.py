@@ -176,3 +176,25 @@ def suspend_overdue(
         subscription.suspend(on)
         suspended.append(subscription)
     return tuple(suspended)
+
+
+def renewals_due_soon(subscriptions: "Iterable[Subscription]", on: date, days_ahead: int = 7) -> tuple[tuple["Subscription", date], ...]:
+    """Return the active subscriptions that renew within the next days, with the day each one renews.
+
+    A subscription renews on the first day of its next billing period. The
+    result is sorted by that day and then by the customer ID. Customers get a notice
+    before their card or account is charged.
+
+    Raises:
+        ValueError: If days_ahead is below zero.
+    """
+    if days_ahead < 0:
+        raise ValueError("days_ahead must not be negative")
+    due = []
+    for subscription in subscriptions:
+        if not subscription.is_active or on < subscription.start_date:
+            continue
+        renews_on = subscription.next_renewal_date(on)
+        if (renews_on - on).days <= days_ahead:
+            due.append((subscription, renews_on))
+    return tuple(sorted(due, key=lambda pair: (pair[1], pair[0].customer.customer_id)))

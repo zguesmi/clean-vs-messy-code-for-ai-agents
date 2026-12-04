@@ -10,7 +10,7 @@ from invoicing.customers.customer import Customer
 from invoicing.documents.totals import net_by_category
 from invoicing.payments.ledger import Ledger
 from invoicing.tax.category import TaxCategory
-from invoicing.tax.table import TaxTable
+from invoicing.tax.table import EU_COUNTRIES, TaxTable
 from invoicing.tax.taxable import TaxTreatment, tax_treatment
 
 
@@ -188,3 +188,37 @@ def vat_return(ledger: Ledger, start: date, end: date, jurisdiction: str = "DE")
         report.exempt_net,
         reverse,
     )
+
+
+@dataclass(frozen=True)
+class ConsumerSalesRow:
+    """Sales to private customers in one EU country other than the seller's, and the tax charged on them."""
+
+    country: str
+    net: Decimal
+    tax: Decimal
+
+
+def eu_consumer_sales(ledger: Ledger, start: date, end: date) -> tuple[ConsumerSalesRow, ...]:
+    """Return the net sales and the tax on them for each EU country of private customers, sorted by country.
+
+    A private customer has no VAT ID. Sales inside the seller's country are
+    left out, and so are sales to tax exempt customers. Credit notes take
+    sales off. Countries whose sales and tax net to zero are left out.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    period = ReportPeriod(start, end)
+    sales: dict[str, list[Decimal]] = {}
+    for sign, document in _documents(ledger, period):
+        customer = document.customer
+        if customer is None or customer.tax_exempt or customer.vat_id:
+            continue
+        country = customer.address.country
+        if country not in EU_COUNTRIES or country == document.tax_table.home_country:
+            continue
+        entry = sales.setdefault(country, [ZERO, ZERO])
+        entry[0] += sign * document.totals.net
+        entry[1] += sign * document.totals.tax
+    return tuple(ConsumerSalesRow(country, net, tax) for country, (net, tax) in sorted(sales.items()) if net or tax)

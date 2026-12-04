@@ -227,3 +227,9 @@ def render_tier_recommendations(rows: Iterable[TierRecommendation]) -> str:
         for r in rows
     ]
     return layout.join_sections([["Tier recommendations"], layout.table(["ID", "Customer", "Tier", "Spend", "Earned", "Change"], cells, right_aligned={3})])
+
+
+def render_revenue_chart(periods: Iterable[PeriodRevenue], title: str = "Net revenue") -> str:
+    """Return the net revenue of months or quarters as a bar chart, the longest bar for the highest net."""
+    periods = list(periods)
+    return layout.join_sections([[title], layout.bar_chart([(period.label, period.net) for period in periods])])

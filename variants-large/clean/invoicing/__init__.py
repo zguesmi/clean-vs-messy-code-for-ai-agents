@@ -127,6 +127,7 @@ from invoicing.documents.totals import (
     InvoiceTotals,
     LineNet,
     TotalsDifference,
+    calculate_totals_from_gross,
     calculation_steps,
     compare_totals,
     net_lines,
@@ -184,6 +185,7 @@ from invoicing.rendering.report_text import (
     render_payment_behavior,
     render_period_revenue,
     render_renewal_forecast,
+    render_revenue_chart,
     render_revenue_report,
     render_subscription_summary,
     render_tax_report,
@@ -246,12 +248,15 @@ from invoicing.reporting.statement import (
     account_summary,
     credit_review,
     customer_statement,
+    statement_run,
 )
 from invoicing.reporting.tax_report import (
     ReverseChargeRow,
     TaxReport,
+    ConsumerSalesRow,
     TaxReportRow,
     VatReturn,
+    eu_consumer_sales,
     reverse_charge_report,
     tax_payable,
     tax_report,
@@ -267,7 +272,7 @@ from invoicing.rendering.invoice_text import (
     render_picking_list,
 )
 from invoicing.subscriptions.changes import ChangeQuote, PlanChange
-from invoicing.subscriptions.renewal import ScheduledRenewal, overdue_renewals, renewal_invoices, suspend_overdue
+from invoicing.subscriptions.renewal import ScheduledRenewal, overdue_renewals, renewal_invoices, renewals_due_soon, suspend_overdue
 from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan, PlanCatalog
 from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
 from invoicing.tax.calculation import TaxLine, TaxSummary, merge_tax_lines, net_from_gross, tax_from_gross, tax_summary
@@ -299,6 +304,7 @@ __all__ = [
     "CatalogImport",
     "CatalogRowError",
     "ChangeQuote",
+    "ConsumerSalesRow",
     "Coupon",
     "CouponBook",
     "CouponError",
@@ -406,6 +412,7 @@ __all__ = [
     "average_amount",
     "average_open_age",
     "business_days_in",
+    "calculate_totals_from_gross",
     "calculation_steps",
     "can_change",
     "cash_report",
@@ -435,6 +442,7 @@ __all__ = [
     "easter_sunday",
     "error_code",
     "error_codes",
+    "eu_consumer_sales",
     "explain_treatment",
     "fiscal_year_of",
     "fiscal_year_period",
@@ -511,6 +519,7 @@ __all__ = [
     "render_reminder",
     "render_reminder_letter",
     "render_renewal_forecast",
+    "render_revenue_chart",
     "render_revenue_report",
     "render_statement",
     "render_statement_letter",
@@ -521,6 +530,7 @@ __all__ = [
     "render_vat_return",
     "renewal_forecast",
     "renewal_invoices",
+    "renewals_due_soon",
     "report_to_csv",
     "revenue_by_customer",
     "revenue_by_month",
@@ -536,6 +546,7 @@ __all__ = [
     "spend_to_next_tier",
     "split_amount",
     "split_into_parcels",
+    "statement_run",
     "subscription_summary",
     "suspend_overdue",
     "tax_by_category",
