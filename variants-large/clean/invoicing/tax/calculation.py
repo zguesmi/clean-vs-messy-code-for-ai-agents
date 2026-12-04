@@ -4,7 +4,7 @@ This module holds the one tax rule of the library. Every document that
 carries tax gets its tax lines from tax_lines, through calculate_totals.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -81,3 +81,53 @@ def effective_rate(tax: Decimal, net: Decimal) -> Decimal:
     if net <= 0:
         return ZERO
     return tax / net
+
+
+@dataclass(frozen=True)
+class TaxSummary:
+    """The tax lines of a document in short: what was taxed, the tax, and the average rate."""
+
+    taxable: Decimal
+    tax: Decimal
+
+    @property
+    def average_rate(self) -> Decimal:
+        """The tax as a fraction of the taxable amount, zero when nothing is taxed."""
+        return effective_rate(self.tax, self.taxable)
+
+
+def tax_summary(lines: Iterable[TaxLine]) -> TaxSummary:
+    """Add up tax lines."""
+    lines = list(lines)
+    return TaxSummary(sum_amounts(line.taxable_amount for line in lines), sum_amounts(line.tax for line in lines))
+
+
+def merge_tax_lines(lines: Iterable[TaxLine]) -> tuple[TaxLine, ...]:
+    """Join tax lines of the same category and rate into one line.
+
+    The taxable amounts and the tax are added. The lines come back in the
+    order of their first appearance. Use it to combine the tax lines of
+    several documents.
+    """
+    merged: dict[tuple[TaxCategory, Decimal], TaxLine] = {}
+    for line in lines:
+        key = (line.category, line.rate)
+        if key in merged:
+            old = merged[key]
+            merged[key] = TaxLine(line.category, line.rate, old.taxable_amount + line.taxable_amount, old.tax + line.tax)
+        else:
+            merged[key] = line
+    return tuple(merged.values())
+
+
+def net_from_gross(gross: Decimal, rate: Decimal) -> Decimal:
+    """Return the amount without tax, for a gross amount that includes tax at a rate.
+
+    The result is rounded to cents. A gross price of 119.00 at 19% has a net of 100.00.
+    """
+    return round_to_cents(gross / (1 + rate))
+
+
+def tax_from_gross(gross: Decimal, rate: Decimal) -> Decimal:
+    """Return the tax inside a gross amount: the gross amount less its net."""
+    return gross - net_from_gross(gross, rate)

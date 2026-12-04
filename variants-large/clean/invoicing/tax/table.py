@@ -86,6 +86,52 @@ class TaxTable:
         history = sorted([*self._changes.get(key, ()), (effective_from, rates)], key=lambda change: change[0])
         return TaxTable(self._rates, home_country=self._home_country, changes={**self._changes, key: tuple(history)})
 
+    def with_rates(self, jurisdiction: str, rates: TaxRates) -> "TaxTable":
+        """Return a copy of the table that has rates for one more jurisdiction, or other rates for one it has."""
+        return TaxTable(
+            {**self._rates, jurisdiction.strip().upper(): rates},
+            home_country=self._home_country,
+            changes=self._changes,
+        )
+
+    def without(self, jurisdiction: str) -> "TaxTable":
+        """Return a copy of the table without a jurisdiction and its rate changes.
+
+        Raise UnknownJurisdictionError if the table does not have it.
+        """
+        key = jurisdiction.strip().upper()
+        if key not in self._rates:
+            raise UnknownJurisdictionError(f"no tax rates for {jurisdiction}")
+        rates = {name: value for name, value in self._rates.items() if name != key}
+        changes = {name: value for name, value in self._changes.items() if name != key}
+        return TaxTable(rates, home_country=self._home_country, changes=changes)
+
+    def history(self, jurisdiction: str) -> tuple[tuple[date | None, TaxRates], ...]:
+        """Return the rates of a jurisdiction over time, earliest first.
+
+        The first entry has no day: they are the rates the table was built
+        with. Later entries are the rate changes with their first day.
+
+        Raise UnknownJurisdictionError if the table does not have the jurisdiction.
+        """
+        key = jurisdiction.strip().upper()
+        if key not in self._rates:
+            raise UnknownJurisdictionError(f"no tax rates for {jurisdiction}")
+        return ((None, self._rates[key]), *self._changes.get(key, ()))
+
+    def changes_on(self, day: date) -> dict[str, TaxRates]:
+        """Return the jurisdictions whose rates change on a day, with their new rates."""
+        return {
+            key: rates
+            for key, changes in sorted(self._changes.items())
+            for effective_from, rates in changes
+            if effective_from == day
+        }
+
+    def countries(self) -> tuple[str, ...]:
+        """Return the countries the table has rates for, sorted. A region such as US-CA counts as its country."""
+        return tuple(sorted({key.split("-", 1)[0] for key in self._rates}))
+
     def is_reverse_charge(self, customer: Customer) -> bool:
         """Return True if sales to the customer are reverse charged.
 

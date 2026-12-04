@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from invoicing.core.dates import ReportPeriod, add_months, months_of_year, quarters_of_year
+from invoicing.core.dates import ReportPeriod, add_months, months_of_year, quarter_label, quarters_of_year
 from invoicing.core.money import ZERO, percent_rate, sum_amounts
 from invoicing.customers.customer import CustomerTier
 from invoicing.discounts.tiers import tier_for_spend
@@ -195,7 +195,7 @@ def revenue_by_month(ledger: Ledger, year: int) -> tuple[PeriodRevenue, ...]:
 def revenue_by_quarter(ledger: Ledger, year: int) -> tuple[PeriodRevenue, ...]:
     """Return the revenue of each of the four quarters of a year."""
     return tuple(
-        _period_revenue(ledger, period, f"{year}-Q{number}") for number, period in enumerate(quarters_of_year(year), start=1)
+        _period_revenue(ledger, period, quarter_label(period.start)) for period in quarters_of_year(year)
     )
 
 

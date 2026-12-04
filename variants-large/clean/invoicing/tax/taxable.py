@@ -47,3 +47,22 @@ def tax_rates_for(customer: Customer | None, tax_table: TaxTable, on: date | Non
     if tax_treatment(customer, tax_table) is not TaxTreatment.TAXED:
         return None
     return tax_table.rates_for(customer.address, on)
+
+
+def explain_treatment(customer: Customer | None, tax_table: TaxTable, on: date | None = None) -> str:
+    """Return in a sentence how documents for a customer are taxed and why.
+
+    Support staff use it to answer "why is there no tax on my invoice".
+    """
+    treatment = tax_treatment(customer, tax_table)
+    if treatment is TaxTreatment.NO_CUSTOMER:
+        return "Documents without a customer carry no tax."
+    if treatment is TaxTreatment.EXEMPT:
+        return f"{customer.name} is tax exempt, so documents carry no tax."
+    if treatment is TaxTreatment.REVERSE_CHARGE:
+        return (
+            f"{customer.name} has VAT ID {customer.vat_id} in another EU country than the seller "
+            f"({tax_table.home_country}), so the buyer pays the tax: reverse charge."
+        )
+    rates = tax_table.rates_for(customer.address, on)
+    return f"{customer.name} is taxed in {tax_table.jurisdiction_for(customer.address)}: {rates.describe()}."

@@ -4,8 +4,30 @@ from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.catalog import Catalog, PriceChange
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
-from invoicing.core.dates import ReportPeriod, add_business_days, add_months, month_period, quarter_period
+from invoicing.core.dates import (
+    ReportPeriod,
+    add_business_days,
+    add_months,
+    business_days_in,
+    days_of,
+    days_until,
+    fiscal_year_of,
+    fiscal_year_period,
+    is_leap_year,
+    last_business_day_of_month,
+    month_period,
+    months_between,
+    previous_business_day,
+    quarter_label,
+    quarter_of,
+    quarter_period,
+    year_period,
+)
 from invoicing.core.errors import (
+    ALL_ERRORS,
+    error_code,
+    error_codes,
+    describe_error,
     CouponError,
     CreditLimitError,
     CreditNoteError,
@@ -116,14 +138,15 @@ from invoicing.subscriptions.changes import PlanChange
 from invoicing.subscriptions.renewal import ScheduledRenewal
 from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan
 from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
-from invoicing.tax.calculation import TaxLine
-from invoicing.tax.category import TaxCategory
-from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
+from invoicing.tax.calculation import TaxLine, TaxSummary, merge_tax_lines, net_from_gross, tax_from_gross, tax_summary
+from invoicing.tax.category import TaxCategory, describe_category, parse_category
+from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE, jurisdiction_name
 from invoicing.tax.rates import TaxRates
-from invoicing.tax.table import TaxTable
-from invoicing.tax.taxable import TaxTreatment, tax_treatment
+from invoicing.tax.table import EU_COUNTRIES, TaxTable
+from invoicing.tax.taxable import TaxTreatment, explain_treatment, tax_treatment
 
 __all__ = [
+    "ALL_ERRORS",
     "AccountSummary",
     "AddOn",
     "Address",
@@ -154,6 +177,7 @@ __all__ = [
     "DEFAULT_SHIPPING_RATES",
     "DEFAULT_TAX_TABLE",
     "DuplicateProductError",
+    "EU_COUNTRIES",
     "ImportResult",
     "Installment",
     "Invoice",
@@ -203,6 +227,7 @@ __all__ = [
     "TaxRates",
     "TaxReport",
     "TaxReportRow",
+    "TaxSummary",
     "TaxTable",
     "TaxTreatment",
     "TierRecommendation",
@@ -216,6 +241,7 @@ __all__ = [
     "aging_detail",
     "aging_report",
     "allocate_amount",
+    "business_days_in",
     "cash_report",
     "churn_rate",
     "collections_candidates",
@@ -227,16 +253,35 @@ __all__ = [
     "credit_summary",
     "customer_statement",
     "customers_at_risk",
+    "days_of",
+    "days_until",
     "deferred_revenue",
+    "describe_category",
+    "describe_error",
     "earned_revenue",
+    "error_code",
+    "error_codes",
+    "explain_treatment",
+    "fiscal_year_of",
+    "fiscal_year_period",
     "growth_percent",
+    "is_leap_year",
+    "jurisdiction_name",
+    "last_business_day_of_month",
+    "merge_tax_lines",
     "month_period",
     "monthly_recurring_revenue",
+    "months_between",
+    "net_from_gross",
     "net_lines",
     "order_backlog",
     "overdue_share",
     "overdue_total",
     "parse_amount",
+    "parse_category",
+    "previous_business_day",
+    "quarter_label",
+    "quarter_of",
     "quarter_period",
     "reminder_schedule",
     "reminders_due",
@@ -268,9 +313,11 @@ __all__ = [
     "spend_to_next_tier",
     "split_amount",
     "subscription_summary",
+    "tax_from_gross",
     "tax_payable",
     "tax_report",
     "tax_report_by_quarter",
+    "tax_summary",
     "tax_treatment",
     "tier_for_spend",
     "tier_recommendations",
@@ -278,4 +325,5 @@ __all__ = [
     "total_fees",
     "trailing_revenue",
     "uncredited_lines",
+    "year_period",
 ]

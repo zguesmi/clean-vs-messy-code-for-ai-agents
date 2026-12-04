@@ -135,3 +135,71 @@ def months_of_year(year: int) -> tuple[ReportPeriod, ...]:
 def quarters_of_year(year: int) -> tuple[ReportPeriod, ...]:
     """Return the four quarter periods of a year."""
     return tuple(quarter_period(year, quarter) for quarter in range(1, 5))
+
+
+def is_leap_year(year: int) -> bool:
+    """Return True if a year has 366 days."""
+    return calendar.isleap(year)
+
+
+def quarter_of(day: date) -> int:
+    """Return the calendar quarter of a day, from 1 to 4."""
+    return (day.month - 1) // 3 + 1
+
+
+def quarter_label(day: date) -> str:
+    """Return the quarter of a day as text, such as "2026-Q1"."""
+    return f"{day.year}-Q{quarter_of(day)}"
+
+
+def year_period(year: int) -> ReportPeriod:
+    """Return the period of one calendar year."""
+    return ReportPeriod(date(year, 1, 1), date(year, 12, 31))
+
+
+def fiscal_year_period(year: int, first_month: int = 4) -> ReportPeriod:
+    """Return the fiscal year that starts in a month of a year.
+
+    The fiscal year 2026 that starts in April runs from 2026-04-01 to
+    2027-03-31. With January as first month it is the calendar year.
+
+    Raises:
+        ValueError: If first_month is outside 1 to 12.
+    """
+    if not 1 <= first_month <= 12:
+        raise ValueError(f"month must be 1 to 12, got {first_month}")
+    start = date(year, first_month, 1)
+    return ReportPeriod(start, previous_day(add_months(start, 12)))
+
+
+def fiscal_year_of(day: date, first_month: int = 4) -> int:
+    """Return the year in which the fiscal year of a day starts."""
+    return day.year if day.month >= first_month else day.year - 1
+
+
+def days_until(day: date, target: date) -> int:
+    """Return the days from day until target, never below zero. A target in the past gives zero."""
+    return max(days_between(day, target), 0)
+
+
+def previous_business_day(day: date) -> date:
+    """Return the closest business day before a day."""
+    return add_business_days(day, -1)
+
+
+def last_business_day_of_month(day: date) -> date:
+    """Return the last Monday-to-Friday day of the month of a day."""
+    last = month_end(day)
+    while not is_business_day(last):
+        last -= timedelta(days=1)
+    return last
+
+
+def days_of(period: ReportPeriod) -> tuple[date, ...]:
+    """Return every day of a period in order, both ends included."""
+    return tuple(period.start + timedelta(days=offset) for offset in range(period.days))
+
+
+def business_days_in(period: ReportPeriod) -> int:
+    """Return how many business days a period has, both ends included."""
+    return sum(1 for day in days_of(period) if is_business_day(day))
