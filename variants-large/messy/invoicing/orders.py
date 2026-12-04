@@ -1,50 +1,52 @@
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 
 from invoicing.utils import (
-    HolidayCalendar,
-    ZERO,
     add_business_days,
     format_number,
+    HolidayCalendar,
+    HUNDRED,
     rnd,
     sum_amounts,
     to_non_negative,
+    ZERO,
 )
 from invoicing.models import (
-    Catalog,
-    Coupon,
-    CreditCheck,
-    Customer,
-    DEFAULT_TAX_TABLE,
-    InvoiceTotals,
-    LineItem,
-    LineList,
-    OrderError,
-    PriceList,
-    Product,
-    SHIPPING_SKU,
-    Stock,
-    TaxCategory,
-    TaxTable,
     attach_coupon,
     bill_to,
-    calculate_totals,
+    Catalog,
     check_new_order,
+    Coupon,
     credit_check,
+    CreditCheck,
+    Customer,
+    CustomerTier,
+    DEFAULT_TAX_TABLE,
+    InvoiceTotals,
     item_row,
     join_sections,
+    LineItem,
+    LineList,
     normalize_sku,
+    OrderError,
     plural,
+    PriceList,
+    Product,
     quantities_by_sku,
+    SHIPPING_SKU,
+    Stock,
     summary_rows,
     tax_rates_for,
+    TaxCategory,
+    TaxLine,
+    TaxTable,
     text_table,
     wrap,
 )
-from invoicing.invoice import Invoice
+from invoicing.invoice import _calc_inv, Invoice
 
 
 def render_order(order: Order) -> str:
@@ -1091,7 +1093,72 @@ class Order:
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self.line_items, self._c, self._cp, self._tt, self._order_date)
+        items = self.line_items
+        cu = self._c
+        cp = self._cp
+        tt = self._tt
+        dt = self._order_date
+        gross = ZERO
+        for l in items:
+            gross += rnd(l.unit_price * l.quantity)
+        if cu is None:
+            rt3 = ZERO
+        elif cu.tier is CustomerTier.GOLD:
+            rt3 = Decimal("0.10")
+        elif cu.tier is CustomerTier.SILVER:
+            rt3 = Decimal("0.05")
+        else:
+            rt3 = ZERO
+        disc1 = rnd(gross * rt3)
+        disc2 = ZERO
+        if cp is not None:
+            a = gross - disc1
+            if a >= cp.minimum_subtotal:
+                if cp.percent_off is not None:
+                    disc2 = rnd(a * cp.percent_off / HUNDRED)
+                else:
+                    disc2 = rnd(min(cp.amount_off, a))
+                if cp.max_discount is not None:
+                    disc2 = min(disc2, cp.max_discount)
+        netto = gross - disc1 - disc2
+        res = []
+        if cu is not None and not cu.tax_exempt and not tt.is_reverse_charge(cu):
+            rts = tt.rates_for(cu.address, dt)
+            sums = {}
+            for c2 in TaxCategory:
+                t = ZERO
+                has = False
+                for l in items:
+                    if l.tax_category is c2:
+                        t += rnd(l.unit_price * l.quantity)
+                        has = True
+                if has:
+                    sums[c2] = t
+            zr_amt = sums.pop(TaxCategory.ZERO, ZERO)
+            taxable_sum = ZERO
+            for c2 in sums:
+                taxable_sum += sums[c2]
+            if taxable_sum != 0:
+                netto2 = netto - zr_amt
+                rest = netto2
+                cats = list(sums)
+                for n in range(len(cats)):
+                    c2 = cats[n]
+                    if n == len(cats) - 1:
+                        basis = rest
+                    else:
+                        basis = rnd(netto2 * sums[c2] / taxable_sum)
+                        rest = rest - basis
+                    if c2 is TaxCategory.STANDARD:
+                        p = rts.standard
+                    elif c2 is TaxCategory.REDUCED:
+                        p = rts.reduced
+                    else:
+                        p = ZERO
+                    if p > 0:
+                        res.append(TaxLine(c2, p, basis, (basis * p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
+        res3 = InvoiceTotals(gross, disc1, disc2, tuple(res))
+        return res3
 
     @property
     def total(self) -> Decimal:
@@ -1286,7 +1353,7 @@ class Order:
         """
         used = rates or self._shipping_rates or DEFAULT_SHIPPING_RATES
         weights = {line.sku: line.weight_grams for line in self.line_items}
-        net = calculate_totals(self._backorder_lines(), self._c, None, self._tt, self._order_date).net
+        net = _calc_inv(self._backorder_lines(), self._c, None, self._tt, self._order_date).net
         return shipping_quote(self.backorder, weights, net, self._c.address.country, used)
 
     def _backorder_lines(self) -> list[LineItem]:

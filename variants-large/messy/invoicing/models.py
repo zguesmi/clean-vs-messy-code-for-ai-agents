@@ -9,20 +9,20 @@ from decimal import Decimal
 from enum import Enum
 
 from invoicing.utils import (
-    HUNDRED,
-    ZERO,
     allocate_amount,
     average_amount,
+    dec,
     fmt,
-    pct,
+    HUNDRED,
     parse_amount,
+    pct,
     percent_of,
     percent_rate,
     rnd,
     sum_amounts,
-    dec,
     to_non_negative,
     to_positive,
+    ZERO,
 )
 
 
@@ -2566,20 +2566,6 @@ def split_net(category_subtotals: Mapping[TaxCategory, Decimal], net: Decimal) -
     return amounts
 
 
-def tax_lines(
-    category_subtotals: Mapping[TaxCategory, Decimal], net: Decimal, rates: TaxRates
-) -> tuple[TaxLine, ...]:
-    """Return the tax on each category that has a rate above zero.
-
-    The tax on one category is its taxable amount times its rate, rounded to
-    cents with ties rounded away from zero.
-    """
-    lines = []
-    for category, taxable_amount in split_net(category_subtotals, net).items():
-        rate = rates.rate_for(category)
-        if rate > 0:
-            lines.append(TaxLine(category, rate, taxable_amount, rnd(taxable_amount * rate)))
-    return tuple(lines)
 
 
 def effective_rate(tax: Decimal, net: Decimal) -> Decimal:
@@ -3395,28 +3381,6 @@ class InvoiceTotals:
         return effective_rate(self.tax, self.net)
 
 
-def calculate_totals(
-    line_items: Sequence[LineItem],
-    customer: Customer | None,
-    coupon: Coupon | None,
-    tax_table: TaxTable,
-    on: date | None = None,
-) -> InvoiceTotals:
-    """Return the totals of a list of lines for a customer.
-
-    on is the day of the document. It picks the rates that were in force that
-    day. None takes the rates the tax table was built with.
-
-    Raise UnknownJurisdictionError if the customer is taxed and the table has
-    no rates for the customer's address.
-    """
-    subtotal = lines_subtotal(line_items)
-    tier_amount = tier_discount(subtotal, customer)
-    coupon_amount = coupon.discount_for(subtotal - tier_amount) if coupon else ZERO
-    net = subtotal - tier_amount - coupon_amount
-    rates = tax_rates_for(customer, tax_table, on)
-    lines = _tax_lines_for(line_items, net, rates)
-    return InvoiceTotals(subtotal, tier_amount, coupon_amount, lines)
 
 
 def net_by_category(line_items: Sequence[LineItem], totals: InvoiceTotals) -> dict[TaxCategory, Decimal]:
@@ -3428,10 +3392,6 @@ def net_by_category(line_items: Sequence[LineItem], totals: InvoiceTotals) -> di
     return {category: amounts[category] for category in TaxCategory if category in amounts}
 
 
-def _tax_lines_for(line_items: Sequence[LineItem], net: Decimal, rates: TaxRates | None) -> tuple[TaxLine, ...]:
-    if rates is None:
-        return ()
-    return tax_lines(subtotals_by_category(line_items), net, rates)
 
 
 @dataclass(frozen=True)
@@ -3532,27 +3492,6 @@ def tax_by_category(totals: InvoiceTotals) -> dict[TaxCategory, Decimal]:
     return {line.category: line.tax for line in totals.tax_lines}
 
 
-def calculate_totals_from_gross(
-    line_items: Sequence[LineItem],
-    customer: Customer | None,
-    coupon: Coupon | None,
-    tax_table: TaxTable,
-    on: date | None = None,
-) -> InvoiceTotals:
-    """Return the totals of lines whose unit prices include tax.
-
-    Shops that show prices with tax use it. Each unit price is turned into a
-    net price at the rate of the line's tax category, rounded to cents, and
-    the lines then go through calculate_totals. A document without tax, such
-    as one for a tax exempt customer, keeps the prices as they are.
-    The tax on the result can differ from the tax inside the gross prices by a cent, because the tax
-    is worked out again on the whole document.
-    """
-    rates = tax_rates_for(customer, tax_table, on)
-    if rates is None:
-        return calculate_totals(line_items, customer, coupon, tax_table, on)
-    net_lines_ = [item.with_unit_price(net_from_gross(item.unit_price, rates.rate_for(item.tax_category))) for item in line_items]
-    return calculate_totals(net_lines_, customer, coupon, tax_table, on)
 
 
 DESCRIPTION_WIDTH = 20

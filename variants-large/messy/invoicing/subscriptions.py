@@ -2,35 +2,37 @@ import dataclasses
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 
 from invoicing.utils import (
-    NumberSequence,
-    ZERO,
     add_months,
     days_between,
     fmt,
     format_number,
+    HUNDRED,
     is_open,
     months_between,
+    NumberSequence,
     previous_day,
     rnd,
     sum_amounts,
     to_non_negative,
+    ZERO,
 )
 from invoicing.models import (
+    attach_coupon,
     Coupon,
     Customer,
+    CustomerTier,
     DEFAULT_TAX_TABLE,
     InvoiceTotals,
     LineItem,
     SubscriptionError,
-    TaxCategory,
-    TaxTable,
-    attach_coupon,
-    calculate_totals,
     tax_rates_for,
+    TaxCategory,
+    TaxLine,
+    TaxTable,
 )
 from invoicing.invoice import CreditNote, Invoice
 
@@ -624,13 +626,72 @@ def renewal_invoice(subscription: "Subscription", on: date) -> Invoice:
 
 def preview_renewal(subscription: "Subscription", on: date) -> InvoiceTotals:
     """Return the totals a renewal on a day would have, without issuing an invoice."""
-    return calculate_totals(
-        renewal_lines(subscription, on),
-        subscription.customer,
-        subscription.coupon_for_next_renewal(),
-        subscription.tax_table,
-        on,
-    )
+    items = renewal_lines(subscription, on)
+    cu = subscription.customer
+    cp = subscription.coupon_for_next_renewal()
+    tt = subscription.tax_table
+    dt = on
+    s = ZERO
+    for it in items:
+        s += rnd(it.unit_price * it.quantity)
+    if cu is None:
+        rr4 = ZERO
+    elif cu.tier is CustomerTier.GOLD:
+        rr4 = Decimal("0.10")
+    elif cu.tier is CustomerTier.SILVER:
+        rr4 = Decimal("0.05")
+    else:
+        rr4 = ZERO
+    x1 = rnd(s * rr4)
+    x2 = ZERO
+    if cp is not None:
+        v = s - x1
+        if v >= cp.minimum_subtotal:
+            if cp.percent_off is not None:
+                x2 = rnd(v * cp.percent_off / HUNDRED)
+            else:
+                x2 = rnd(min(cp.amount_off, v))
+            if cp.max_discount is not None:
+                x2 = min(x2, cp.max_discount)
+    nt = s - x1 - x2
+    out = []
+    if cu is not None and not cu.tax_exempt and not tt.is_reverse_charge(cu):
+        rs = tt.rates_for(cu.address, dt)
+        d = {}
+        for ct in TaxCategory:
+            q = ZERO
+            ok = False
+            for it in items:
+                if it.tax_category is ct:
+                    q += rnd(it.unit_price * it.quantity)
+                    ok = True
+            if ok:
+                d[ct] = q
+        z0 = d.pop(TaxCategory.ZERO, ZERO)
+        s2 = ZERO
+        for ct in d:
+            s2 += d[ct]
+        if s2 != 0:
+            nt2 = nt - z0
+            lf = nt2
+            order = list(d)
+            for idx in range(len(order)):
+                ct = order[idx]
+                if idx == len(order) - 1:
+                    bs = lf
+                else:
+                    bs = rnd(nt2 * d[ct] / s2)
+                    lf = lf - bs
+                if ct is TaxCategory.STANDARD:
+                    rate_ = rs.standard
+                elif ct is TaxCategory.REDUCED:
+                    rate_ = rs.reduced
+                else:
+                    rate_ = ZERO
+                if rate_ > 0:
+                    out.append(TaxLine(ct, rate_, bs, (bs * rate_).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
+    res4 = InvoiceTotals(s, x1, x2, tuple(out))
+    return res4
 
 
 def renewal_schedule(subscription: "Subscription", on: date, count: int) -> tuple[ScheduledRenewal, ...]:

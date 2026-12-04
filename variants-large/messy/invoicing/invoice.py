@@ -1,30 +1,32 @@
 import json
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 from html import escape
 
 from invoicing.utils import (
-    HUNDRED,
-    ZERO,
     add_months,
     days_between,
     fmt,
     format_number,
-    pct,
+    HUNDRED,
     month_end,
+    pct,
     percent_of,
     rnd,
     round_to_step,
     split_amount,
     sum_amounts,
     to_non_negative,
+    ZERO,
 )
 from invoicing.models import (
+    attach_coupon,
+    bill_to,
     Bundle,
     Coupon,
     CreditNoteError,
@@ -34,23 +36,22 @@ from invoicing.models import (
     DEFAULT_TAX_TABLE,
     InvoiceError,
     InvoiceTotals,
-    LineItem,
-    LineList,
-    PriceList,
-    Product,
-    SHIPPING_SKU,
-    TaxCategory,
-    TaxTable,
-    attach_coupon,
-    bill_to,
-    calculate_totals,
     item_row,
     join_sections,
     key_value_rows,
+    LineItem,
+    LineList,
+    net_from_gross,
     plural,
+    PriceList,
+    Product,
+    SHIPPING_SKU,
     subtotals_by_category,
     summary_rows,
     tax_rates_for,
+    TaxCategory,
+    TaxLine,
+    TaxTable,
     text_table,
     wrap,
 )
@@ -488,7 +489,7 @@ class Invoice:
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self.line_items, self._c, self._cp, self._tt, self._dt)
+        return _calc_inv(self.line_items, self._c, self._cp, self._tt, self._dt)
 
     @property
     def subtotal(self) -> Decimal:
@@ -807,6 +808,7 @@ class CreditNote:
         self._cp = coupon
         self._tt = tax_table
         self._reason_code = reason_code
+        self._tot = None
 
     @property
     def number(self) -> str:
@@ -952,7 +954,9 @@ class CreditNote:
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self._li, self._c, self._cp, self._tt, self._dt)
+        if self._tot is None:
+            self._tot = _calc_inv(self._li, self._c, self._cp, self._tt, self._dt)
+        return self._tot
 
     @property
     def total(self) -> Decimal:
@@ -978,6 +982,93 @@ class CreditSummary:
     @property
     def fully_credited(self) -> bool:
         return self.remaining <= 0
+
+
+def _calc_inv(items, c, cp, tt, dt):
+    sub = ZERO
+    for li in items:
+        sub += rnd(li.unit_price * li.quantity)
+    if c is None:
+        r = ZERO
+    elif c.tier is CustomerTier.GOLD:
+        r = Decimal("0.10")
+    elif c.tier is CustomerTier.SILVER:
+        r = Decimal("0.05")
+    else:
+        r = ZERO
+    d1 = rnd(sub * r)
+    d2 = ZERO
+    if cp is not None:
+        amt = sub - d1
+        if amt >= cp.minimum_subtotal:
+            if cp.percent_off is not None:
+                d2 = rnd(amt * cp.percent_off / HUNDRED)
+            else:
+                d2 = rnd(min(cp.amount_off, amt))
+            if cp.max_discount is not None:
+                d2 = min(d2, cp.max_discount)
+    net = sub - d1 - d2
+    tl = []
+    if c is not None and not c.tax_exempt and not tt.is_reverse_charge(c):
+        rates = tt.rates_for(c.address, dt)
+        data = {}
+        for cat in TaxCategory:
+            tmp = ZERO
+            found = False
+            for li in items:
+                if li.tax_category is cat:
+                    tmp += rnd(li.unit_price * li.quantity)
+                    found = True
+            if found:
+                data[cat] = tmp
+        zr = data.pop(TaxCategory.ZERO, ZERO)
+        sub2 = ZERO
+        for cat in data:
+            sub2 += data[cat]
+        if sub2 != 0:
+            net2 = net - zr
+            left = net2
+            keys = list(data)
+            for i in range(len(keys)):
+                cat = keys[i]
+                if i == len(keys) - 1:
+                    base = left
+                else:
+                    base = rnd(net2 * data[cat] / sub2)
+                    left = left - base
+                if cat is TaxCategory.STANDARD:
+                    rate = rates.standard
+                elif cat is TaxCategory.REDUCED:
+                    rate = rates.reduced
+                else:
+                    rate = ZERO
+                if rate > 0:
+                    tl.append(TaxLine(cat, rate, base, (base * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
+    res = InvoiceTotals(sub, d1, d2, tuple(tl))
+    return res
+
+
+def calculate_totals_from_gross(
+    line_items: Sequence[LineItem],
+    customer: Customer | None,
+    coupon: Coupon | None,
+    tax_table: TaxTable,
+    on: date | None = None,
+) -> InvoiceTotals:
+    """Return the totals of lines whose unit prices include tax.
+
+    Shops that show prices with tax use it. Each unit price is turned into a
+    net price at the rate of the line's tax category, rounded to cents, and
+    the lines then go through the totals calculation. A document without tax, such
+    as one for a tax exempt customer, keeps the prices as they are.
+    The tax on the result can differ from the tax inside the gross prices by a cent, because the tax
+    is worked out again on the whole document.
+    """
+    rates = tax_rates_for(customer, tax_table, on)
+    if rates is None:
+        return _calc_inv(line_items, customer, coupon, tax_table, on)
+    net_lines_ = [item.with_unit_price(net_from_gross(item.unit_price, rates.rate_for(item.tax_category))) for item in line_items]
+    return _calc_inv(net_lines_, customer, coupon, tax_table, on)
 
 
 def credit_invoice(
@@ -1009,29 +1100,126 @@ def credit_invoice(
             units than are left, the invoice has nothing left to credit, or
             the credit notes of the invoice would add up to more than its total.
     """
-    credited_before = invoice.credit_notes
-    remaining = _remaining_quantities(invoice)
+    return _credit_inv(invoice, lines, issue_date, reason, reason_code)
+
+
+def _credit_inv(inv, lines, dt, why, code):
+    old = inv.credit_notes
+    rem = {}
+    for ln in inv.line_items:
+        k = ln.with_quantity(1)
+        rem[k] = rem.get(k, 0) + ln.quantity
+    for n in old:
+        if n.reason_code is CreditReason.PRICE_ADJUSTMENT:
+            continue
+        for ln in n.line_items:
+            k = ln.with_quantity(1)
+            if k in rem:
+                rem[k] -= ln.quantity
     if lines is None:
-        chosen = [key.with_quantity(quantity) for key, quantity in remaining.items() if quantity > 0]
+        chosen = [k.with_quantity(q) for k, q in rem.items() if q > 0]
     else:
-        chosen = _take_requested(remaining, lines)
+        chosen = []
+        for ln in lines:
+            k = ln.with_quantity(1)
+            if k not in rem:
+                raise CreditNoteError(f"invoice has no line {ln.description!r}")
+            if ln.quantity > rem[k]:
+                raise CreditNoteError(f"cannot credit {ln.quantity} of {ln.description!r}, only {rem[k]} left")
+            rem[k] -= ln.quantity
+            chosen.append(ln)
     if not chosen:
-        raise CreditNoteError(f"invoice {invoice.number} has nothing left to credit")
-    credits_whole_invoice = lines is None and not credited_before
-    credit_note = CreditNote(
-        invoice.customer,
-        format_number(f"CN-{invoice.number}-" if invoice.number else "CN-", len(credited_before) + 1, CREDIT_NUMBER_WIDTH),
+        raise CreditNoteError(f"invoice {inv.number} has nothing left to credit")
+    whole = lines is None and not old
+    num = format_number(f"CN-{inv.number}-" if inv.number else "CN-", len(old) + 1, CREDIT_NUMBER_WIDTH)
+    note = CreditNote(
+        inv.customer,
+        num,
         chosen,
-        invoice_number=invoice.number,
-        issue_date=issue_date,
-        reason=reason,
-        coupon=invoice.coupon if credits_whole_invoice else None,
-        tax_table=invoice.tax_table,
-        reason_code=reason_code,
+        invoice_number=inv.number,
+        issue_date=dt,
+        reason=why,
+        coupon=inv.coupon if whole else None,
+        tax_table=inv.tax_table,
+        reason_code=code,
     )
-    _check_amount_limit(invoice, credit_note)
-    invoice.record_credit_note(credit_note)
-    return credit_note
+    items = note.line_items
+    cu = note.customer
+    cp = note.coupon
+    tt = note.tax_table
+    dt = note.issue_date
+    tot = ZERO
+    for ln in items:
+        tot += rnd(ln.unit_price * ln.quantity)
+    if cu is None:
+        tr = ZERO
+    elif cu.tier is CustomerTier.GOLD:
+        tr = Decimal("0.10")
+    elif cu.tier is CustomerTier.SILVER:
+        tr = Decimal("0.05")
+    else:
+        tr = ZERO
+    dc_tier = rnd(tot * tr)
+    dc_cp = ZERO
+    if cp is not None:
+        rest = tot - dc_tier
+        if rest >= cp.minimum_subtotal:
+            if cp.percent_off is not None:
+                dc_cp = rnd(rest * cp.percent_off / HUNDRED)
+            else:
+                dc_cp = rnd(min(cp.amount_off, rest))
+            if cp.max_discount is not None:
+                dc_cp = min(dc_cp, cp.max_discount)
+    n = tot - dc_tier - dc_cp
+    lns = []
+    if cu is not None and not cu.tax_exempt and not tt.is_reverse_charge(cu):
+        rr = tt.rates_for(cu.address, dt)
+        by = {}
+        for k in TaxCategory:
+            acc = ZERO
+            seen = False
+            for ln in items:
+                if ln.tax_category is k:
+                    acc += rnd(ln.unit_price * ln.quantity)
+                    seen = True
+            if seen:
+                by[k] = acc
+        zero_part = by.pop(TaxCategory.ZERO, ZERO)
+        part = ZERO
+        for k in by:
+            part += by[k]
+        if part != 0:
+            n2 = n - zero_part
+            rem = n2
+            ks = list(by)
+            for j in range(len(ks)):
+                k = ks[j]
+                if j == len(ks) - 1:
+                    b = rem
+                else:
+                    b = rnd(n2 * by[k] / part)
+                    rem = rem - b
+                if k is TaxCategory.STANDARD:
+                    pc = rr.standard
+                elif k is TaxCategory.REDUCED:
+                    pc = rr.reduced
+                else:
+                    pc = ZERO
+                if pc > 0:
+                    lns.append(TaxLine(k, pc, b, (b * pc).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
+    res2 = InvoiceTotals(tot, dc_tier, dc_cp, tuple(lns))
+    note._tot = res2
+    done = ZERO
+    for n in old:
+        done += n.total
+    done += res2.total
+    if done > inv.total:
+        raise CreditNoteError(
+            f"credit notes of invoice {inv.number} would add up to {fmt(done)}, "
+            f"more than its total {fmt(inv.total)}"
+        )
+    inv.record_credit_note(note)
+    return note
 
 
 def credit_price_difference(

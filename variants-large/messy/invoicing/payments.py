@@ -5,22 +5,22 @@ from decimal import Decimal
 from enum import Enum
 
 from invoicing.utils import (
-    HUNDRED,
-    ReportPeriod,
-    ZERO,
     add_months,
     allocate_amount,
     days_between,
     fmt,
+    HUNDRED,
     is_open,
     next_number_after,
     parse_amount,
+    ReportPeriod,
     rnd,
     split_amount,
     sum_amounts,
     to_positive,
+    ZERO,
 )
-from invoicing.models import PaymentError, join_sections, plural, summary_row, text_table, wrap
+from invoicing.models import join_sections, PaymentError, plural, summary_row, text_table, wrap
 from invoicing.invoice import CreditNote, Invoice, InvoiceStatus
 from invoicing.subscriptions import Subscription
 
