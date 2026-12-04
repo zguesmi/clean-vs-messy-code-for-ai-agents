@@ -705,7 +705,7 @@ class Ledger:
         """
         return self._post("payment", payment, strategy)
 
-    def _post(self, kind, x, strat=None):
+    def _post(self, kind, x, strat=None, on=None, why=""):
         if kind == "invoice":
             self._require_open_books(x.issue_date, f"invoice {x.number}")
             if x.customer is None:
@@ -743,6 +743,26 @@ class Ledger:
                 self._applied.append(_Applied(al.invoice_number, al.amount, x.received_on))
             self._log(x.received_on, "payment", x.reference, x.customer_id, x.amount)
             return res
+        if kind == "refund":
+            self._require_open_books(x.refunded_on, "a refund")
+            avail = self.unapplied_credit(x.customer_id)
+            if x.amount > avail:
+                raise PaymentError(f"refund {x.amount} is more than the unapplied credit {avail} of {x.customer_id}")
+            self._refunds.append(x)
+            self._log(x.refunded_on, "refund", x.reference, x.customer_id, x.amount)
+            return None
+        if kind == "writeoff":
+            self._require_open_books(on, "a write-off")
+            if not why.strip():
+                raise PaymentError("a write-off needs a reason")
+            left = self.open_amount(x, on)
+            if left <= 0:
+                raise PaymentError(f"invoice {x} has nothing open to write off")
+            self._applied.append(_Applied(x, left, on))
+            wo = WriteOff(x, left, on, why.strip())
+            self._write_offs.append(wo)
+            self._log(on, "write-off", x, self.invoice(x).customer.customer_id, left)
+            return wo
         raise ValueError(kind)
 
     def reconcile(self, payments: Sequence[Payment], on: date | None = None) -> Reconciliation:
@@ -842,12 +862,7 @@ class Ledger:
 
         Raise PaymentError if the refund is more than the unapplied credit of the customer.
         """
-        self._require_open_books(refund.refunded_on, "a refund")
-        available = self.unapplied_credit(refund.customer_id)
-        if refund.amount > available:
-            raise PaymentError(f"refund {refund.amount} is more than the unapplied credit {available} of {refund.customer_id}")
-        self._refunds.append(refund)
-        self._log(refund.refunded_on, "refund", refund.reference, refund.customer_id, refund.amount)
+        return self._post("refund", refund)
 
     def apply_credit(
         self, customer_id: str, on: date, strategy: AllocationStrategy = AllocationStrategy.OLDEST_FIRST
@@ -870,17 +885,7 @@ class Ledger:
 
         Raise PaymentError if the invoice has nothing open or no reason is given.
         """
-        self._require_open_books(on, "a write-off")
-        if not reason.strip():
-            raise PaymentError("a write-off needs a reason")
-        amount = self.open_amount(invoice_number, on)
-        if amount <= 0:
-            raise PaymentError(f"invoice {invoice_number} has nothing open to write off")
-        self._applied.append(_Applied(invoice_number, amount, on))
-        write_off = WriteOff(invoice_number, amount, on, reason.strip())
-        self._write_offs.append(write_off)
-        self._log(on, "write-off", invoice_number, self.invoice(invoice_number).customer.customer_id, amount)
-        return write_off
+        return self._post("writeoff", invoice_number, None, on, reason)
 
     def agree_payment_plan(self, invoice_number: str, count: int, first_due: date, on: date) -> tuple[PlannedPayment, ...]:
         """Agree with a customer to pay what is open on an invoice in monthly payments.
