@@ -105,3 +105,27 @@ def render_account_history(events: Iterable[LedgerEvent], customer_id: str) -> s
     return layout.join_sections(
         [[f"Account history of {customer_id}"], layout.table(["Day", "Kind", "Reference", "Amount"], rows, right_aligned={3})]
     )
+
+
+def render_full_statement(statement: Statement, summary: AccountSummary) -> str:
+    """Return the statement followed by the state of the account on its last day.
+
+    The account lines show the balance, what is open, what is overdue and
+    the credit the customer has on account.
+    """
+    pairs = [
+        ("Balance", format_amount(summary.balance)),
+        ("Open invoices", format_amount(summary.open_total)),
+        ("Overdue", format_amount(summary.overdue_total)),
+        ("Credit on account", format_amount(summary.unapplied_credit)),
+    ]
+    return layout.join_sections([[render_statement(statement)], ["Account", *layout.key_value_rows(pairs)]])
+
+
+def render_statements(statements: Iterable[Statement], separator: str = "\f") -> str:
+    """Return many statements as one text, each starting on a new page.
+
+    The pages are joined with the separator, a form feed by default, so a
+    printer starts a new sheet for each customer. An empty run gives an empty text.
+    """
+    return separator.join(render_statement(statement) for statement in statements)

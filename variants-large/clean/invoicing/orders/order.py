@@ -168,6 +168,17 @@ class Order:
         self._lines.replace(found[0], replacement)
         return replacement
 
+    def remove_sku(self, sku: str) -> int:
+        """Remove every line of a SKU and return how many lines went. Raise OrderError unless the order is a draft."""
+        self._require_draft()
+        key = normalize_sku(sku)
+        self._products.pop(key, None)
+        return self._lines.remove_sku(key)
+
+    def skus(self) -> tuple[str, ...]:
+        """The SKUs on the order, each once, in the order they first appear."""
+        return self._lines.skus()
+
     def merge_duplicate_lines(self) -> None:
         """Join lines that differ only in quantity. Raise OrderError unless the order is a draft."""
         self._require_draft()

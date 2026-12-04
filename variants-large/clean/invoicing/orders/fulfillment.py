@@ -210,6 +210,27 @@ class ShippingRates:
         object.__setattr__(self, "international_surcharge", to_non_negative(self.international_surcharge, "international_surcharge"))
         object.__setattr__(self, "home_country", self.home_country.strip().upper())
 
+    def describe(self) -> tuple[str, ...]:
+        """Describe the rates in lines: one per band, then the free shipping limit and the surcharge when there are any."""
+        lines = []
+        previous = 0
+        for limit, charge in self.bands:
+            lines.append(f"{previous + 1} to {limit} g: {charge}")
+            previous = limit
+        if self.free_from is not None:
+            lines.append(f"Free from {self.free_from}")
+        if self.home_country and self.international_surcharge:
+            lines.append(f"Outside {self.home_country}: plus {self.international_surcharge}")
+        return tuple(lines)
+
+    def band_for(self, weight_grams: int) -> tuple[int, Decimal] | None:
+        """Return the band a parcel of a weight pays in, as the heaviest weight of the band and its charge.
+
+        None when the parcel is heavier than the last band. An unknown weight
+        (zero grams) is in the lightest band.
+        """
+        return next(((limit, charge) for limit, charge in self.bands if weight_grams <= limit), None)
+
     @property
     def heaviest_parcel_grams(self) -> int:
         return self.bands[-1][0]

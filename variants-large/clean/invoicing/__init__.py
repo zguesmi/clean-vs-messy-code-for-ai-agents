@@ -227,10 +227,12 @@ from invoicing.rendering.reminder_text import (
 )
 from invoicing.rendering.statement_text import (
     render_account_history,
+    render_full_statement,
     render_payment_receipt,
     render_statement,
     render_statement_letter,
     render_statement_summary,
+    render_statements,
 )
 from invoicing.reporting.aging import LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
 from invoicing.reporting.csv_export import report_to_csv
@@ -562,6 +564,7 @@ __all__ = [
     "render_dunning_run",
     "render_dunning_summary",
     "render_findings",
+    "render_full_statement",
     "render_installments",
     "render_invoice",
     "render_invoice_html",
@@ -590,6 +593,7 @@ __all__ = [
     "render_statement",
     "render_statement_letter",
     "render_statement_summary",
+    "render_statements",
     "render_subscription_summary",
     "render_tax_report",
     "render_tier_recommendations",

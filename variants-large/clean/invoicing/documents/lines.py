@@ -57,6 +57,17 @@ class LineList:
             merged[key] = merged.get(key, 0) + item.quantity
         self._items = [key.with_quantity(quantity) for key, quantity in merged.items()]
 
+    def remove_sku(self, sku: str) -> int:
+        """Remove every line of a SKU and return how many lines went. The SKU must be normalized."""
+        kept = [item for item in self._items if item.sku != sku]
+        removed = len(self._items) - len(kept)
+        self._items = kept
+        return removed
+
+    def skus(self) -> tuple[str, ...]:
+        """Return the SKUs of the lines, each once, in the order they first appear. Lines without a SKU are left out."""
+        return tuple(dict.fromkeys(item.sku for item in self._items if item.sku))
+
     def find(self, sku: str) -> tuple[LineItem, ...]:
         """Return the lines of a SKU in order. The SKU must be normalized."""
         return tuple(item for item in self._items if item.sku == sku)

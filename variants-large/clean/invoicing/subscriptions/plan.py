@@ -1,5 +1,6 @@
 """Plans: what a subscription sells and how often it bills."""
 
+import dataclasses
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -63,6 +64,36 @@ class Plan:
         if seats < 1:
             raise SubscriptionError("a subscription needs at least one seat")
         return self.price + max(seats - self.included_seats, 0) * self.extra_seat_price
+
+    @property
+    def is_free(self) -> bool:
+        """True when the plan costs nothing per period and has no setup fee."""
+        return self.price == 0 and self.setup_fee == 0
+
+    @property
+    def annual_price(self) -> Decimal:
+        """What a year of the plan costs, before tax and without the setup fee."""
+        return self.price * (12 // self.period.months)
+
+    def with_price(self, price: Decimal) -> "Plan":
+        """Return a copy of the plan with another period price."""
+        return dataclasses.replace(self, price=price)
+
+    def with_trial(self, trial_days: int) -> "Plan":
+        """Return a copy of the plan with another trial length."""
+        return dataclasses.replace(self, trial_days=trial_days)
+
+    def describe(self) -> str:
+        """Return the plan in one line: "PRO Pro, 31.00 per month, 14 days trial"."""
+        unit = "month" if self.period is BillingPeriod.MONTHLY else "year"
+        parts = [f"{self.code} {self.name}, {self.price} per {unit}"]
+        if self.trial_days:
+            parts.append(f"{self.trial_days} days trial")
+        if self.setup_fee:
+            parts.append(f"setup fee {self.setup_fee}")
+        if self.extra_seat_price:
+            parts.append(f"{self.included_seats} seats included, {self.extra_seat_price} per extra seat")
+        return ", ".join(parts)
 
     @property
     def monthly_price(self) -> Decimal:

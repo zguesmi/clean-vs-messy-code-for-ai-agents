@@ -102,6 +102,22 @@ class LineItem:
         """Return the line in one phrase: "3 x Chair at 100.00"."""
         return f"{self.quantity} x {self.description} at {self.unit_price}"
 
+    def split(self, quantity: int) -> tuple["LineItem", "LineItem"]:
+        """Split the line into one of the given quantity and one with the rest. Use it to ship or credit part of a line.
+
+        Raises:
+            ValueError: If quantity is not between 1 and one less than the quantity of the line.
+        """
+        if not 0 < quantity < self.quantity:
+            raise ValueError(f"cannot split {self.quantity} units at {quantity}")
+        return self.with_quantity(quantity), self.with_quantity(self.quantity - quantity)
+
+    def merged_with(self, other: "LineItem") -> "LineItem":
+        """Return one line with the units of both lines. Raise ValueError unless they sell the same goods at the same price."""
+        if not self.same_goods(other):
+            raise ValueError("lines can only be merged when they sell the same goods at the same price")
+        return self.with_quantity(self.quantity + other.quantity)
+
     def with_unit_price(self, unit_price: Decimal) -> "LineItem":
         """Return a copy of the line with another unit price. Price adjustments use it."""
         return dataclasses.replace(self, unit_price=unit_price)
