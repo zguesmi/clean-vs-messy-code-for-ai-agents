@@ -42,6 +42,25 @@ class LineList:
         except ValueError:
             raise InvoicingError(f"{self._owner} has no line {line_item.description!r}") from None
 
+    def merge_duplicates(self) -> None:
+        """Join lines that are equal except for their quantity.
+
+        The merged line takes the place of the first of its lines. Quantities are added.
+        """
+        merged: dict[LineItem, int] = {}
+        for item in self._items:
+            key = item.with_quantity(1)
+            merged[key] = merged.get(key, 0) + item.quantity
+        self._items = [key.with_quantity(quantity) for key, quantity in merged.items()]
+
+    def find(self, sku: str) -> tuple[LineItem, ...]:
+        """Return the lines of a SKU in order. The SKU must be normalized."""
+        return tuple(item for item in self._items if item.sku == sku)
+
+    @property
+    def total_weight_grams(self) -> int:
+        return sum(item.total_weight_grams for item in self._items)
+
     @property
     def items(self) -> tuple[LineItem, ...]:
         return tuple(self._items)

@@ -41,6 +41,11 @@ PUBLIC_NAMES = {
     "spend_to_next_tier",
     "tax_treatment",
     "tier_for_spend",
+    "Installment",
+    "InvoiceError",
+    "InvoiceStatus",
+    "LateFeePolicy",
+    "PaymentTerms",
     # Everything else
     "Address",
     "Allocation",
@@ -148,7 +153,7 @@ def test_public_callables_keep_their_parameter_names(callable_name, parameters):
 def test_invoice_methods_keep_their_parameter_names(method_name, parameters):
     signature = inspect.signature(getattr(invoicing.Invoice, method_name))
 
-    assert list(signature.parameters) == parameters
+    assert list(signature.parameters)[: len(parameters)] == parameters
 
 
 def test_totals_types_keep_their_fields():

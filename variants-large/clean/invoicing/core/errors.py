@@ -16,6 +16,7 @@ The hierarchy is flat on purpose. Each class names the area that raised it:
         CreditNoteError        credit notes and crediting
         SubscriptionError      subscriptions and plan changes
         PaymentError           ledger postings and allocations
+        InvoiceError           invoices that are final or void
 """
 
 
@@ -66,3 +67,11 @@ class SubscriptionError(InvoicingError):
 
 class PaymentError(InvoicingError):
     """The ledger cannot record a document or a payment."""
+
+
+class InvoiceError(InvoicingError):
+    """An invoice cannot change as requested.
+
+    Raised for edits to an invoice that is final or void, and for status
+    changes that are not allowed.
+    """

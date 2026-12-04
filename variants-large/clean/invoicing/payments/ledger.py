@@ -9,7 +9,7 @@ from invoicing.core.errors import PaymentError
 from invoicing.core.money import sum_amounts
 from invoicing.core.numbering import next_number_after
 from invoicing.credit_notes.credit_note import CreditNote
-from invoicing.invoices.invoice import Invoice
+from invoicing.invoices.invoice import Invoice, InvoiceStatus
 from invoicing.payments.allocation import Allocation, allocate_payment
 from invoicing.payments.balances import is_open, open_amount
 from invoicing.payments.payment import Payment
@@ -45,6 +45,8 @@ class Ledger:
             raise PaymentError("an invoice needs a customer to enter the ledger")
         if not invoice.number:
             raise PaymentError("an invoice needs a number to enter the ledger")
+        if invoice.status is InvoiceStatus.VOID:
+            raise PaymentError(f"invoice {invoice.number} is void")
         if invoice.number in self._invoices:
             raise PaymentError(f"ledger has invoice {invoice.number} already")
         self._invoices[invoice.number] = invoice

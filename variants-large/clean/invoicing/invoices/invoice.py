@@ -1,23 +1,52 @@
 """The invoice: who is billed, for what, and how much."""
 
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
+from invoicing.core.dates import add_months
+from invoicing.core.errors import InvoiceError
+from invoicing.core.money import ZERO, percent_of, split_amount
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.lines import LineList
 from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.invoices import late_fees, payment_terms
+from invoicing.invoices.late_fees import LateFeePolicy
+from invoicing.invoices.payment_terms import PaymentTerms
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
 
 if TYPE_CHECKING:
     from invoicing.credit_notes.credit_note import CreditNote
+
+
+class InvoiceStatus(Enum):
+    """Where an invoice is in its life.
+
+    A new invoice is a DRAFT and can change. finalize() makes it ISSUED, and
+    from then on it cannot change. void() cancels an ISSUED invoice.
+    """
+
+    DRAFT = "draft"
+    ISSUED = "issued"
+    VOID = "void"
+
+
+@dataclass(frozen=True)
+class Installment:
+    """One payment of an installment plan."""
+
+    number: int
+    due_date: date
+    amount: Decimal
 
 
 class Invoice:
@@ -29,6 +58,10 @@ class Invoice:
 
     Totals are calculated in this order: line totals, tier discount, coupon,
     then tax on what is left.
+
+    terms are payment terms agreed for this invoice. They replace the terms
+    of the customer's tier. purchase_order is the customer's order reference
+    and notes is free text for the customer. Both are printed on the invoice.
     """
 
     def __init__(
@@ -38,12 +71,20 @@ class Invoice:
         issue_date: date | None = None,
         number: str = "",
         tax_table: TaxTable = DEFAULT_TAX_TABLE,
+        terms: PaymentTerms | None = None,
+        purchase_order: str = "",
+        notes: str = "",
     ) -> None:
         tax_rates_for(customer, tax_table)  # fail now, not when totals are first read
         self._customer = customer
         self._issue_date = issue_date or date.today()
         self._number = number.strip()
         self._tax_table = tax_table
+        self._terms = terms
+        self._purchase_order = purchase_order.strip()
+        self._notes = notes.strip()
+        self._status = InvoiceStatus.DRAFT
+        self._void_reason = ""
         self._lines = LineList("invoice")
         self._coupon: Coupon | None = None
         self._credit_notes: list["CreditNote"] = []
@@ -64,7 +105,56 @@ class Invoice:
     def tax_table(self) -> TaxTable:
         return self._tax_table
 
+    @property
+    def terms(self) -> PaymentTerms | None:
+        return self._terms
+
+    @property
+    def purchase_order(self) -> str:
+        return self._purchase_order
+
+    @property
+    def notes(self) -> str:
+        return self._notes
+
+    @property
+    def status(self) -> InvoiceStatus:
+        return self._status
+
+    @property
+    def void_reason(self) -> str:
+        """Why the invoice was voided. Empty unless the invoice is void."""
+        return self._void_reason
+
+    def finalize(self) -> None:
+        """Issue the invoice. It cannot change afterwards.
+
+        Raise InvoiceError if the invoice is not a draft, has no number or has no lines.
+        """
+        self._require_draft()
+        if not self._number:
+            raise InvoiceError("an invoice needs a number before it is issued")
+        if not len(self._lines):
+            raise InvoiceError("an invoice needs at least one line before it is issued")
+        self._status = InvoiceStatus.ISSUED
+
+    def void(self, reason: str) -> None:
+        """Cancel an issued invoice.
+
+        Raise InvoiceError if the invoice is not issued, a credit note exists
+        for it, or no reason is given.
+        """
+        if self._status is not InvoiceStatus.ISSUED:
+            raise InvoiceError(f"an invoice that is {self._status.value} cannot be voided")
+        if self._credit_notes:
+            raise InvoiceError("an invoice with credit notes cannot be voided")
+        if not reason.strip():
+            raise InvoiceError("voiding an invoice needs a reason")
+        self._status = InvoiceStatus.VOID
+        self._void_reason = reason.strip()
+
     def add(self, line_item: LineItem) -> None:
+        self._require_draft()
         self._lines.add(line_item)
 
     def add_product(self, product: Product, quantity: int, price_list: PriceList | None = None) -> LineItem:
@@ -72,11 +162,23 @@ class Invoice:
 
         The line uses the price from price_list if given, else the list price.
         """
+        self._require_draft()
         return self._lines.add_product(product, quantity, price_list)
 
     def remove(self, line_item: LineItem) -> None:
         """Remove the first line equal to line_item. Raise InvoicingError if there is none."""
+        self._require_draft()
         self._lines.remove(line_item)
+
+    def merge_duplicate_lines(self) -> None:
+        """Join lines that differ only in quantity into one line with the summed quantity."""
+        self._require_draft()
+        self._lines.merge_duplicates()
+
+    @property
+    def total_weight_grams(self) -> int:
+        """Weight of all units on the invoice. Lines without a known weight count as zero."""
+        return self._lines.total_weight_grams
 
     @property
     def line_items(self) -> tuple[LineItem, ...]:
@@ -84,9 +186,11 @@ class Invoice:
 
     def apply_coupon(self, coupon: Coupon) -> None:
         """Attach a coupon. Raise CouponError if it is expired or a coupon is already applied."""
+        self._require_draft()
         self._coupon = attach_coupon(self._coupon, coupon, self.issue_date, self._customer)
 
     def remove_coupon(self) -> None:
+        self._require_draft()
         self._coupon = None
 
     @property
@@ -116,22 +220,47 @@ class Invoice:
 
     @property
     def payment_terms_days(self) -> int:
+        if self._terms is not None:
+            return (self.due_date - self.issue_date).days
         return payment_terms.payment_terms_days(self.customer)
 
     @property
     def due_date(self) -> date:
-        return payment_terms.due_date(self.issue_date, self.customer)
+        return payment_terms.due_date(self.issue_date, self.customer, self._terms)
 
     def is_overdue_on(self, day: date) -> bool:
         return day > self.due_date
 
-    def late_fee_on(self, day: date) -> Decimal:
-        """Late fee owed if the invoice is paid on the given day."""
-        return late_fees.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day)
+    def late_fee_on(self, day: date, policy: LateFeePolicy = late_fees.DEFAULT_LATE_FEE_POLICY) -> Decimal:
+        """Late fee owed if the invoice is paid on the given day. The policy sets how fees grow."""
+        return late_fees.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day, policy)
+
+    def early_payment_discount_on(self, day: date) -> Decimal:
+        """Discount for paying on the given day. Zero unless the terms give an early payment discount.
+
+        The discount applies up to and including the last day of the discount period.
+        """
+        deadline = self._terms.discount_deadline(self.issue_date) if self._terms else None
+        if deadline is None or day > deadline:
+            return ZERO
+        return percent_of(self.total, self._terms.discount_percent)
 
     def amount_due_on(self, day: date) -> Decimal:
-        """Total plus any late fee, if the invoice is paid on the given day."""
-        return self.total + self.late_fee_on(day)
+        """Total plus any late fee, less any early payment discount, if the invoice is paid on the given day."""
+        return self.total + self.late_fee_on(day) - self.early_payment_discount_on(day)
+
+    def installments(self, count: int, first_due: date | None = None) -> tuple[Installment, ...]:
+        """Split the total into equal monthly payments.
+
+        The first payment is due on first_due, which defaults to the due date
+        of the invoice. Every later one follows a month after the one before.
+        Leftover cents go to the first payments, so the payments add up to the total.
+
+        Raise ValueError if count is below one.
+        """
+        start = first_due or self.due_date
+        amounts = split_amount(self.total, count)
+        return tuple(Installment(number, add_months(start, number - 1), amount) for number, amount in enumerate(amounts, start=1))
 
     @property
     def credit_notes(self) -> tuple["CreditNote", ...]:
@@ -143,4 +272,10 @@ class Invoice:
 
         credit_invoice calls this. Crediting then knows what is already credited.
         """
+        if self._status is InvoiceStatus.VOID:
+            raise InvoiceError("a void invoice cannot be credited")
         self._credit_notes.append(credit_note)
+
+    def _require_draft(self) -> None:
+        if self._status is not InvoiceStatus.DRAFT:
+            raise InvoiceError(f"an invoice that is {self._status.value} cannot change")
