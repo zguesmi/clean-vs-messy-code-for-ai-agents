@@ -59,6 +59,19 @@ class LineItem:
         """Return a copy of the line with another quantity. Credit notes and partial invoices use it."""
         return dataclasses.replace(self, quantity=quantity)
 
+    @property
+    def is_free(self) -> bool:
+        """True when the line costs nothing, for example a sample."""
+        return self.total == 0
+
+    def same_goods(self, other: "LineItem") -> bool:
+        """Return True if both lines sell the same thing at the same price, whatever the quantity."""
+        return self.with_quantity(1) == other.with_quantity(1)
+
+    def describe(self) -> str:
+        """Return the line in one phrase: "3 x Chair at 100.00"."""
+        return f"{self.quantity} x {self.description} at {self.unit_price}"
+
     def with_unit_price(self, unit_price: Decimal) -> "LineItem":
         """Return a copy of the line with another unit price. Price adjustments use it."""
         return dataclasses.replace(self, unit_price=unit_price)

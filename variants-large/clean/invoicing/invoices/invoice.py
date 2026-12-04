@@ -176,6 +176,11 @@ class Invoice:
         self._lines.merge_duplicates()
 
     @property
+    def largest_line(self) -> LineItem | None:
+        """The line with the highest total, the first one on a tie, or None for an invoice without lines."""
+        return self._lines.largest()
+
+    @property
     def total_weight_grams(self) -> int:
         """Weight of all units on the invoice. Lines without a known weight count as zero."""
         return self._lines.total_weight_grams

@@ -56,6 +56,10 @@ class Address:
         """Return True if both addresses are in the same country."""
         return self.country == other.country
 
+    def one_line(self) -> str:
+        """Return the address as one line, the lines of format_lines joined by commas."""
+        return ", ".join(self.format_lines())
+
     def format_lines(self) -> tuple[str, ...]:
         """Return the address as lines of text: street, postal line and country.
 

@@ -95,6 +95,33 @@ class PriceList:
                 price = break_price
         return price
 
+    def skus(self) -> tuple[str, ...]:
+        """Return the SKUs the price list has a price or a quantity break for, sorted."""
+        return tuple(sorted(self._skus()))
+
+    def merged_with(self, other: "PriceList") -> "PriceList":
+        """Return a price list that holds the prices of both. Where both have a price, the lower one wins.
+
+        Quantity breaks of both lists are kept. The result is valid on the days both lists are valid.
+        """
+        prices = dict(self._prices)
+        for sku, price in other._prices.items():
+            prices[sku] = min(price, prices.get(sku, price))
+        breaks = {sku: list(pairs) for sku, pairs in self._breaks.items()}
+        for sku, pairs in other._breaks.items():
+            combined = {minimum: price for minimum, price in breaks.get(sku, [])}
+            for minimum, price in pairs:
+                combined[minimum] = min(price, combined.get(minimum, price))
+            breaks[sku] = list(combined.items())
+        starts = [day for day in (self._valid_from, other._valid_from) if day is not None]
+        ends = [day for day in (self._valid_until, other._valid_until) if day is not None]
+        return PriceList(prices, valid_from=max(starts, default=None), valid_until=min(ends, default=None), breaks=breaks)
+
+    def savings_table(self, products: Sequence[Product], quantity: int = 1) -> dict[str, Decimal]:
+        """Return how much each product costs less than the list price, by SKU. Products without a saving are left out."""
+        table = {product.sku: self.saving_for(product, quantity) for product in products}
+        return {sku: saving for sku, saving in table.items() if saving > 0}
+
     def __contains__(self, sku: object) -> bool:
         return isinstance(sku, str) and normalize_sku(sku) in self._skus()
 

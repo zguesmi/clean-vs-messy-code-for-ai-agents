@@ -61,6 +61,18 @@ class LineList:
         """Return the lines of a SKU in order. The SKU must be normalized."""
         return tuple(item for item in self._items if item.sku == sku)
 
+    def replace(self, old: LineItem, new: LineItem) -> None:
+        """Swap the first line equal to old for new, in the same place. Raise InvoicingError if there is none."""
+        try:
+            position = self._items.index(old)
+        except ValueError:
+            raise InvoicingError(f"{self._owner} has no line {old.description!r}") from None
+        self._items[position] = new
+
+    def largest(self) -> LineItem | None:
+        """Return the line with the highest total, the first one on a tie, or None without lines."""
+        return max(self._items, key=lambda item: item.total, default=None)
+
     @property
     def total_weight_grams(self) -> int:
         return sum(item.total_weight_grams for item in self._items)

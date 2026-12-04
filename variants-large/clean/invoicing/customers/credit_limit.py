@@ -1,10 +1,10 @@
-"""Credit limits: how much a customer may owe on one order."""
+"""Credit limits: how much a customer may owe, and when the limit should change."""
 
 from dataclasses import dataclass
 from decimal import Decimal
 
 from invoicing.core.errors import CreditLimitError
-from invoicing.core.money import ZERO, format_amount, to_non_negative
+from invoicing.core.money import ZERO, format_amount, round_to_cents, to_non_negative
 from invoicing.customers.customer import Customer, CustomerTier
 
 # Limit per tier for customers without a limit of their own.
@@ -14,19 +14,16 @@ TIER_CREDIT_LIMITS = {
     CustomerTier.GOLD: Decimal("20000.00"),
 }
 
-
-def credit_limit_for(customer: Customer) -> Decimal:
-    """Return the most the customer may owe on one order.
-
-    A limit set on the customer wins over the limit of the customer's tier.
-    """
-    if customer.credit_limit is not None:
-        return customer.credit_limit
-    return TIER_CREDIT_LIMITS[customer.tier]
-
-
 # Share of the limit from which a check gives a warning.
 WARNING_UTILIZATION = Decimal("0.8")
+
+# A review needs at least this many settled invoices before it raises a limit.
+MIN_SETTLED_INVOICES_FOR_RAISE = 6
+# A review raises a limit by this factor, and lowers it by the other one.
+RAISE_FACTOR = Decimal("1.25")
+CUT_FACTOR = Decimal("0.5")
+# A customer who takes longer than the payment terms plus this many days is a slow payer.
+SLOW_PAYER_MARGIN_DAYS = Decimal("10")
 
 
 @dataclass(frozen=True)
@@ -68,6 +65,30 @@ class CreditCheck:
         return "ok"
 
 
+@dataclass(frozen=True)
+class CreditReview:
+    """A suggestion to change the credit limit of a customer, with the reason for it.
+
+    action is "raise", "cut" or "keep". suggested_limit equals current_limit for "keep".
+    """
+
+    customer_id: str
+    current_limit: Decimal
+    suggested_limit: Decimal
+    action: str
+    reason: str
+
+
+def credit_limit_for(customer: Customer) -> Decimal:
+    """Return the most the customer may owe on one order.
+
+    A limit set on the customer wins over the limit of the customer's tier.
+    """
+    if customer.credit_limit is not None:
+        return customer.credit_limit
+    return TIER_CREDIT_LIMITS[customer.tier]
+
+
 def credit_check(customer: Customer, order_total: Decimal, outstanding: Decimal = ZERO) -> CreditCheck:
     """Return how an order of order_total changes the credit of a customer.
 
@@ -93,3 +114,38 @@ def check_new_order(customer: Customer, order_total: Decimal, outstanding: Decim
             f"order total {format_amount(order_total)} with {format_amount(check.outstanding)} outstanding "
             f"is above the credit limit {format_amount(check.limit)} of customer {customer.customer_id}"
         )
+
+
+def review_credit_limit(
+    customer: Customer,
+    *,
+    settled_invoices: int,
+    average_days_to_pay: Decimal | None,
+    overdue_total: Decimal,
+    payment_terms_days: int = 30,
+) -> CreditReview:
+    """Suggest a new credit limit from how the customer has paid.
+
+    The limit is cut by half when the customer has overdue invoices. It is
+    raised by a quarter, rounded to cents, when the customer settled at least
+    six invoices, none is overdue, and the customer pays within the payment
+    terms plus ten days. A slow payer keeps the limit. So does a customer with
+    too little history.
+
+    Args:
+        customer: The customer to review.
+        settled_invoices: How many invoices the customer has paid in full.
+        average_days_to_pay: The average days the customer took, or None without history.
+        overdue_total: What the customer owes past the due date.
+        payment_terms_days: The days the customer has to pay.
+    """
+    limit = credit_limit_for(customer)
+    if overdue_total > 0:
+        cut = round_to_cents(limit * CUT_FACTOR)
+        return CreditReview(customer.customer_id, limit, cut, "cut", f"{format_amount(overdue_total)} is overdue")
+    if settled_invoices < MIN_SETTLED_INVOICES_FOR_RAISE or average_days_to_pay is None:
+        return CreditReview(customer.customer_id, limit, limit, "keep", "too little payment history")
+    if average_days_to_pay > payment_terms_days + SLOW_PAYER_MARGIN_DAYS:
+        return CreditReview(customer.customer_id, limit, limit, "keep", f"pays in {average_days_to_pay} days on average")
+    raised = round_to_cents(limit * RAISE_FACTOR)
+    return CreditReview(customer.customer_id, limit, raised, "raise", f"{settled_invoices} invoices paid in {average_days_to_pay} days on average")

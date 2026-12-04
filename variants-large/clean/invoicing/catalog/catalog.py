@@ -1,6 +1,6 @@
 """The catalog: products and bundles by SKU."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -8,7 +8,7 @@ from decimal import Decimal
 from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku, sku_prefix
-from invoicing.core.errors import DuplicateProductError, UnknownProductError
+from invoicing.core.errors import DuplicateProductError, InvoicingError, UnknownProductError
 from invoicing.core.money import to_non_negative
 from invoicing.tax.category import TaxCategory
 
@@ -154,3 +154,101 @@ class Catalog:
             if change.effective_from <= on:
                 price = change.unit_price
         return price
+
+
+class Stock:
+    """How many units of each SKU the warehouse holds, and how many of them are promised.
+
+    A unit is on hand, or reserved for an order, or available: available is
+    on hand less reserved. Receiving goods adds to what is on hand. Reserving
+    sets units aside without taking them out. Shipping takes reserved units
+    out of the warehouse.
+    """
+
+    def __init__(self, on_hand: Mapping[str, int] | None = None, reorder_levels: Mapping[str, int] | None = None) -> None:
+        self._on_hand: dict[str, int] = {}
+        self._reserved: dict[str, int] = {}
+        self._reorder_levels = {normalize_sku(sku): level for sku, level in (reorder_levels or {}).items()}
+        for sku, quantity in (on_hand or {}).items():
+            self.receive(sku, quantity)
+
+    def receive(self, sku: str, quantity: int) -> None:
+        """Add delivered units to what is on hand. Raise ValueError unless quantity is a positive whole number."""
+        _require_units(quantity)
+        key = normalize_sku(sku)
+        self._on_hand[key] = self._on_hand.get(key, 0) + quantity
+
+    def on_hand(self, sku: str) -> int:
+        return self._on_hand.get(normalize_sku(sku), 0)
+
+    def reserved(self, sku: str) -> int:
+        return self._reserved.get(normalize_sku(sku), 0)
+
+    def available(self, sku: str) -> int:
+        """Units that are on hand and not reserved."""
+        return self.on_hand(sku) - self.reserved(sku)
+
+    def reserve(self, sku: str, quantity: int) -> None:
+        """Set units aside for an order.
+
+        Raise ValueError unless quantity is a positive whole number, and
+        InvoicingError if fewer units are available.
+        """
+        _require_units(quantity)
+        if quantity > self.available(sku):
+            raise InvoicingError(f"cannot reserve {quantity} of {normalize_sku(sku)}, only {self.available(sku)} available")
+        key = normalize_sku(sku)
+        self._reserved[key] = self._reserved.get(key, 0) + quantity
+
+    def release(self, sku: str, quantity: int) -> None:
+        """Give reserved units back, for example when an order is cancelled. Raise InvoicingError if fewer are reserved."""
+        _require_units(quantity)
+        if quantity > self.reserved(sku):
+            raise InvoicingError(f"cannot release {quantity} of {normalize_sku(sku)}, only {self.reserved(sku)} reserved")
+        self._reserved[normalize_sku(sku)] -= quantity
+
+    def ship(self, sku: str, quantity: int) -> None:
+        """Take shipped units out of the warehouse. They must have been reserved. Raise InvoicingError otherwise."""
+        self.release(sku, quantity)
+        self._on_hand[normalize_sku(sku)] -= quantity
+
+    def take(self, sku: str, quantity: int) -> None:
+        """Take available units out of the warehouse at once, without reserving them first.
+
+        Raise InvoicingError if fewer units are available.
+        """
+        _require_units(quantity)
+        if quantity > self.available(sku):
+            raise InvoicingError(f"cannot take {quantity} of {normalize_sku(sku)}, only {self.available(sku)} available")
+        self._on_hand[normalize_sku(sku)] -= quantity
+
+    def available_units(self) -> dict[str, int]:
+        """Return the available units per SKU, sorted by SKU. SKUs without available units are left out."""
+        return {sku: self.available(sku) for sku in sorted(self._on_hand) if self.available(sku) > 0}
+
+    def low_stock(self) -> dict[str, int]:
+        """Return the SKUs whose available units are at or below their reorder level, with the units available.
+
+        SKUs without a reorder level never show up here.
+        """
+        return {
+            sku: self.available(sku)
+            for sku, level in sorted(self._reorder_levels.items())
+            if self.available(sku) <= level
+        }
+
+    def reorder_quantities(self, target: Mapping[str, int]) -> dict[str, int]:
+        """Return how many units to order to bring the low SKUs up to a target level.
+
+        target maps a SKU to the units to hold. Only the SKUs in low_stock
+        are ordered. A SKU without a target is left out.
+        """
+        wanted = {normalize_sku(sku): level for sku, level in target.items()}
+        return {sku: wanted[sku] - available for sku, available in self.low_stock().items() if wanted.get(sku, 0) > available}
+
+
+def _require_units(quantity: int) -> None:
+    if isinstance(quantity, bool) or not isinstance(quantity, int):
+        raise TypeError("quantity must be a whole number")
+    if quantity <= 0:
+        raise ValueError("quantity must be positive")

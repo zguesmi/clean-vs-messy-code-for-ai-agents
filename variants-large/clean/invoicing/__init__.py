@@ -1,7 +1,8 @@
 """Invoicing library."""
 
 from invoicing.catalog.bundles import Bundle
-from invoicing.catalog.catalog import Catalog, PriceChange
+from invoicing.catalog.catalog import Catalog, PriceChange, Stock
+from invoicing.catalog.sku import group_by_family, next_sku, normalize_sku, sku_prefix, sku_suffix
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.core.dates import (
@@ -50,13 +51,14 @@ from invoicing.credit_notes.crediting import (
     credit_summary,
     uncredited_lines,
 )
+from invoicing.core.numbering import NumberSequence, format_number
 from invoicing.core.money import allocate_amount, parse_amount, split_amount
 from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer, CustomerTier
-from invoicing.customers.credit_limit import CreditCheck
+from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit
 from invoicing.customers.registry import CustomerRegistry, ImportResult, RowError
 from invoicing.discounts.coupons import Coupon, CouponBook
-from invoicing.discounts.tiers import spend_to_next_tier, tier_for_spend
+from invoicing.discounts.tiers import spend_to_next_tier, tier_benefits, tier_for_spend, tier_ladder
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.totals import InvoiceTotals, LineNet, TotalsDifference, compare_totals, net_lines
 from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus
@@ -122,6 +124,7 @@ from invoicing.reporting.statement import (
     Statement,
     StatementEntry,
     account_summary,
+    credit_review,
     customer_statement,
 )
 from invoicing.reporting.tax_report import (
@@ -169,6 +172,7 @@ __all__ = [
     "CreditNote",
     "CreditNoteError",
     "CreditReason",
+    "CreditReview",
     "CreditSummary",
     "Customer",
     "CustomerRegistry",
@@ -190,6 +194,7 @@ __all__ = [
     "LedgerEvent",
     "LineItem",
     "LineNet",
+    "NumberSequence",
     "OpenItem",
     "Order",
     "OrderError",
@@ -218,6 +223,7 @@ __all__ = [
     "SkuRevenue",
     "Statement",
     "StatementEntry",
+    "Stock",
     "Subscription",
     "SubscriptionError",
     "SubscriptionStatus",
@@ -249,6 +255,7 @@ __all__ = [
     "credit_bundle_component",
     "credit_invoice",
     "credit_price_difference",
+    "credit_review",
     "credit_shipping",
     "credit_summary",
     "customer_statement",
@@ -264,6 +271,8 @@ __all__ = [
     "explain_treatment",
     "fiscal_year_of",
     "fiscal_year_period",
+    "format_number",
+    "group_by_family",
     "growth_percent",
     "is_leap_year",
     "jurisdiction_name",
@@ -274,6 +283,8 @@ __all__ = [
     "months_between",
     "net_from_gross",
     "net_lines",
+    "next_sku",
+    "normalize_sku",
     "order_backlog",
     "overdue_share",
     "overdue_total",
@@ -310,6 +321,9 @@ __all__ = [
     "revenue_by_sku",
     "revenue_report",
     "reverse_charge_report",
+    "review_credit_limit",
+    "sku_prefix",
+    "sku_suffix",
     "spend_to_next_tier",
     "split_amount",
     "subscription_summary",
@@ -319,7 +333,9 @@ __all__ = [
     "tax_report_by_quarter",
     "tax_summary",
     "tax_treatment",
+    "tier_benefits",
     "tier_for_spend",
+    "tier_ladder",
     "tier_recommendations",
     "top_customers",
     "total_fees",

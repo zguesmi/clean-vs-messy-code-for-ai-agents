@@ -121,6 +121,41 @@ class CustomerRegistry:
         """Return all customer IDs, sorted."""
         return tuple(sorted(self._customers))
 
+    def countries(self) -> dict[str, int]:
+        """Return how many customers live in each country, sorted by country code."""
+        counts: dict[str, int] = {}
+        for customer in self._customers.values():
+            counts[customer.address.country] = counts.get(customer.address.country, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def businesses(self) -> tuple[Customer, ...]:
+        """Return the customers that have a VAT ID, in the order they were added."""
+        return tuple(customer for customer in self._customers.values() if customer.is_business)
+
+    def export_rows(self) -> list[dict[str, str]]:
+        """Return the customers as rows of text fields, the form from_rows reads.
+
+        from_rows(export_rows()) builds an equal registry. Empty fields are left out of the rows.
+        """
+        rows = []
+        for customer in self._customers.values():
+            fields = {
+                "customer_id": customer.customer_id,
+                "name": customer.name,
+                "country": customer.address.country,
+                "region": customer.address.region,
+                "street": customer.address.street,
+                "city": customer.address.city,
+                "postal_code": customer.address.postal_code,
+                "tier": customer.tier.value,
+                "tax_exempt": "yes" if customer.tax_exempt else "",
+                "credit_limit": "" if customer.credit_limit is None else str(customer.credit_limit),
+                "email": customer.email,
+                "vat_id": customer.vat_id,
+            }
+            rows.append({key: value for key, value in fields.items() if value})
+        return rows
+
     def __contains__(self, customer_id: object) -> bool:
         return isinstance(customer_id, str) and customer_id.strip() in self._customers
 

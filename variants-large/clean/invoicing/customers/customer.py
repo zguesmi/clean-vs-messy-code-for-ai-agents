@@ -66,6 +66,31 @@ class Customer:
         """The name with the customer ID, as documents and reports show it."""
         return f"{self.name} ({self.customer_id})"
 
+    @property
+    def is_business(self) -> bool:
+        """True when the customer has a VAT ID. Customers without one are treated as consumers."""
+        return bool(self.vat_id)
+
+    @property
+    def short_name(self) -> str:
+        """The first word of the name. Letters at the end of a long word are cut at 12 characters."""
+        word = self.name.split()[0]
+        return word if len(word) <= 12 else word[:11] + "."
+
+    @property
+    def initials(self) -> str:
+        """The first letters of the words of the name in upper case, at most three: "Acme Trading Ltd" is "ATL"."""
+        return "".join(word[0].upper() for word in self.name.split() if word[0].isalnum())[:3]
+
+    def contact_line(self) -> str:
+        """Return the customer as one line for letters and emails: name, email and the postal line."""
+        parts = [self.name, self.email, self.address.one_line()]
+        return " | ".join(part for part in parts if part)
+
+    def with_email(self, email: str) -> "Customer":
+        """Return a copy of the customer with another email address. An empty text removes it."""
+        return dataclasses.replace(self, email=email)
+
     def with_tier(self, tier: CustomerTier) -> "Customer":
         """Return a copy of the customer in another tier."""
         return dataclasses.replace(self, tier=tier)

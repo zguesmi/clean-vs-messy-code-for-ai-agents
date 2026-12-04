@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 
-from invoicing.catalog.catalog import Catalog
+from invoicing.catalog.catalog import Catalog, Stock
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku
@@ -137,8 +137,7 @@ class Order:
         if len(found) != 1:
             raise OrderError(f"order has {len(found)} lines with SKU {normalize_sku(sku)}, expected one")
         replacement = found[0].with_quantity(quantity)
-        self._lines.remove(found[0])
-        self._lines.add(replacement)
+        self._lines.replace(found[0], replacement)
         return replacement
 
     def merge_duplicate_lines(self) -> None:
@@ -154,6 +153,11 @@ class Order:
     def quantity_of(self, sku: str) -> int:
         """Return how many units of a SKU the order holds, over all its lines."""
         return self._lines.quantity_of(normalize_sku(sku))
+
+    @property
+    def largest_line(self) -> LineItem | None:
+        """The line with the highest total, the first one on a tie, or None for an order without lines."""
+        return self._lines.largest()
 
     @property
     def total_weight_grams(self) -> int:
@@ -248,6 +252,16 @@ class Order:
         shipments = fulfillment.ship_available(normalized, on)
         if shipments:
             self._update_status_after_shipping()
+        return shipments
+
+    def ship_from_stock(self, stock: Stock, on: date) -> tuple[Shipment, ...]:
+        """Ship what the warehouse has of the goods on backorder, and take the units out of the stock.
+
+        Units that are reserved for other orders are not available and do not ship.
+        """
+        shipments = self.ship_available(stock.available_units(), on)
+        for shipment in shipments:
+            stock.take(shipment.sku, shipment.quantity)
         return shipments
 
     def close_backorder(self) -> dict[str, int]:

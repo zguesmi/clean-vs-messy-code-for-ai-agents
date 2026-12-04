@@ -1,11 +1,11 @@
 """Bundles: several products sold under one SKU."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
 from invoicing.catalog.product import Product
-from invoicing.core.money import ZERO, allocate_amount, percent_rate, round_to_cents, sum_amounts, to_non_negative
+from invoicing.core.money import ZERO, allocate_amount, percent_of, percent_rate, round_to_cents, sum_amounts, to_non_negative
 from invoicing.tax.category import TaxCategory
 
 
@@ -90,9 +90,44 @@ class Bundle:
         shares = allocate_amount(self.unit_price, weights)
         return dict(zip(self.component_skus, shares))
 
+    def units_available(self, available: Mapping[str, int]) -> int:
+        """Return how many whole bundles can be made from the units available.
+
+        Args:
+            available: Units available per component SKU. A missing SKU has none.
+        """
+        return min(available.get(product.sku, 0) // quantity for product, quantity in self.components)
+
+    def limiting_component(self, available: Mapping[str, int]) -> str:
+        """Return the SKU of the component that runs out first, the one that limits units_available.
+
+        On a tie the component that is listed first wins.
+        """
+        return min(self.components, key=lambda pair: available.get(pair[0].sku, 0) // pair[1])[0].sku
+
+    @property
+    def cost_price(self) -> Decimal | None:
+        """What the components cost together, or None when the cost of a component is not known."""
+        costs = [product.cost_price for product, _ in self.components]
+        if any(cost is None for cost in costs):
+            return None
+        return sum_amounts(round_to_cents(cost * quantity) for cost, (_, quantity) in zip(costs, self.components))
+
+    @classmethod
+    def with_discount(cls, sku: str, name: str, components: Sequence[tuple[Product, int]], discount_percent: Decimal) -> "Bundle":
+        """Make a bundle that is a percentage cheaper than its components bought one by one.
+
+        Raises:
+            ValueError: If the discount is not from 0 up to 100.
+        """
+        if not ZERO <= discount_percent <= 100:
+            raise ValueError("discount_percent must be between 0 and 100")
+        list_price = sum_amounts(round_to_cents(product.unit_price * quantity) for product, quantity in components)
+        return cls(sku, name, components, list_price - percent_of(list_price, discount_percent))
+
     def as_product(self) -> Product:
         """Return the bundle as a product that goes on invoice and order lines."""
-        return Product(self.sku, self.name, self.unit_price, _shared_tax_category(self.components))
+        return Product(self.sku, self.name, self.unit_price, _shared_tax_category(self.components), cost_price=self.cost_price)
 
 
 def _shared_tax_category(components: Sequence[tuple[Product, int]]) -> TaxCategory:

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from invoicing.catalog.sku import normalize_sku
-from invoicing.core.money import to_non_negative
+from invoicing.core.money import HUNDRED, percent_rate, round_to_cents, to_non_negative
 from invoicing.tax.category import TaxCategory
 
 
@@ -18,7 +18,8 @@ class Product:
     weight_grams is the weight of one unit, used for shipping. Zero means the
     weight is not known. A product that is not active is no longer sold.
     Orders take at least min_order_quantity units, and a multiple of
-    order_multiple units, such as boxes of six.
+    order_multiple units, such as boxes of six. cost_price is what one unit
+    costs the business. It is None when the cost is not known.
     """
 
     sku: str
@@ -30,6 +31,7 @@ class Product:
     active: bool = True
     min_order_quantity: int = 1
     order_multiple: int = 1
+    cost_price: Decimal | None = None
 
     def __post_init__(self) -> None:
         sku = normalize_sku(self.sku)
@@ -46,10 +48,46 @@ class Product:
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "unit_price", unit_price)
         object.__setattr__(self, "description", self.description.strip())
+        if self.cost_price is not None:
+            object.__setattr__(self, "cost_price", to_non_negative(self.cost_price, "cost_price"))
 
     def with_price(self, unit_price: Decimal) -> "Product":
         """Return a copy of the product with another list price."""
         return dataclasses.replace(self, unit_price=unit_price)
+
+    @property
+    def margin(self) -> Decimal | None:
+        """The profit on one unit at list price: the price less the cost. None when the cost is not known."""
+        if self.cost_price is None:
+            return None
+        return self.unit_price - self.cost_price
+
+    @property
+    def margin_percent(self) -> Decimal | None:
+        """The margin as a percentage of the list price, to two decimals.
+
+        None when the cost is not known or the price is zero.
+        """
+        if self.margin is None or self.unit_price == 0:
+            return None
+        return percent_rate(self.margin, self.unit_price) if self.margin >= 0 else -percent_rate(-self.margin, self.unit_price)
+
+    def price_for_margin(self, margin_percent: Decimal) -> Decimal:
+        """Return the list price that gives a margin in percent over the cost, rounded to cents.
+
+        Raises:
+            ValueError: If the cost is not known or the margin is not below 100 percent.
+        """
+        if self.cost_price is None:
+            raise ValueError(f"product {self.sku} has no cost price")
+        if margin_percent >= 100:
+            raise ValueError("the margin must be below 100 percent")
+        return round_to_cents(self.cost_price / (1 - margin_percent / HUNDRED))
+
+    @property
+    def weight_kilograms(self) -> Decimal:
+        """The weight of one unit in kilograms, to three decimals."""
+        return (Decimal(self.weight_grams) / 1000).quantize(Decimal("0.001"))
 
     def discontinued(self) -> "Product":
         """Return a copy of the product that is no longer sold."""

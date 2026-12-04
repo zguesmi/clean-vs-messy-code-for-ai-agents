@@ -7,6 +7,9 @@ from decimal import Decimal
 from invoicing.core.dates import ReportPeriod
 from invoicing.core.errors import PaymentError
 from invoicing.core.money import sum_amounts
+from invoicing.customers.credit_limit import CreditReview, review_credit_limit
+from invoicing.customers.customer import Customer
+from invoicing.invoices.payment_terms import payment_terms_days
 from invoicing.payments.balances import is_open
 from invoicing.payments.ledger import Ledger
 
@@ -144,4 +147,24 @@ def account_summary(ledger: Ledger, customer_id: str, on: date) -> AccountSummar
         max((on - invoice.issue_date).days for invoice in open_invoices) if open_invoices else None,
         max(payments) if payments else None,
         ledger.average_days_to_pay(customer_id),
+    )
+
+
+def credit_review(ledger: Ledger, customer: Customer, on: date) -> CreditReview:
+    """Suggest a credit limit for a customer from the payment history in the ledger.
+
+    The history is the invoices that are settled, how long they took, and
+    what is overdue on the day.
+
+    Raises:
+        PaymentError: If the ledger holds nothing of the customer.
+    """
+    summary = account_summary(ledger, customer.customer_id, on)
+    settled = sum(1 for invoice in ledger.invoices(customer.customer_id, on) if ledger.days_to_pay(invoice.number) is not None)
+    return review_credit_limit(
+        customer,
+        settled_invoices=settled,
+        average_days_to_pay=summary.average_days_to_pay,
+        overdue_total=summary.overdue_total,
+        payment_terms_days=payment_terms_days(customer),
     )
