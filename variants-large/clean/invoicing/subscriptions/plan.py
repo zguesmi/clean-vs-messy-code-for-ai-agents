@@ -1,5 +1,6 @@
 """Plans: what a subscription sells and how often it bills."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
@@ -97,3 +98,56 @@ class AddOn:
         object.__setattr__(self, "code", code)
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "price", to_non_negative(self.price, "price"))
+
+
+class PlanCatalog:
+    """The plans a business sells, by plan code, in the order they were added."""
+
+    def __init__(self, plans: Iterable[Plan] = ()) -> None:
+        self._plans: dict[str, Plan] = {}
+        for plan in plans:
+            self.add(plan)
+
+    def add(self, plan: Plan) -> None:
+        """Add a plan. Raise SubscriptionError if the code is taken."""
+        if plan.code in self._plans:
+            raise SubscriptionError(f"catalog already has a plan with code {plan.code}")
+        self._plans[plan.code] = plan
+
+    def get(self, code: str) -> Plan:
+        """Return the plan with this code, ignoring case. Raise SubscriptionError if there is none."""
+        try:
+            return self._plans[code.strip().upper()]
+        except KeyError:
+            raise SubscriptionError(f"no plan with code {code.strip().upper()}") from None
+
+    @property
+    def plans(self) -> tuple[Plan, ...]:
+        return tuple(self._plans.values())
+
+    def for_period(self, period: BillingPeriod) -> tuple[Plan, ...]:
+        """Return the plans that bill in a period, cheapest first. Plans of the same price keep catalog order."""
+        return tuple(sorted((plan for plan in self._plans.values() if plan.period is period), key=lambda plan: plan.price))
+
+    def cheapest_for(self, seats: int, period: BillingPeriod = BillingPeriod.MONTHLY) -> Plan | None:
+        """Return the plan with the lowest price for a number of seats in a period, or None when no plan bills in that period.
+
+        The price counts the extra seats of each plan.
+        """
+        candidates = self.for_period(period)
+        if not candidates:
+            return None
+        return min(candidates, key=lambda plan: plan.price_for(seats))
+
+    def upgrades_from(self, plan: Plan) -> tuple[Plan, ...]:
+        """Return the plans of the same billing period that cost more than a plan, cheapest first.
+
+        A plan change keeps the billing period, so these are the plans the customer can move to.
+        """
+        return tuple(other for other in self.for_period(plan.period) if other.price > plan.price)
+
+    def __contains__(self, code: object) -> bool:
+        return isinstance(code, str) and code.strip().upper() in self._plans
+
+    def __len__(self) -> int:
+        return len(self._plans)

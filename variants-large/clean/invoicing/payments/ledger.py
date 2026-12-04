@@ -78,9 +78,33 @@ class Ledger:
         self._reminders: dict[str, list[tuple[int, date]]] = {}
         self._events: list[LedgerEvent] = []
         self._plans: dict[str, tuple[PlannedPayment, ...]] = {}
+        self._closed_through: date | None = None
+
+    def close_period(self, through: date) -> None:
+        """Close the books up to and including a day.
+
+        After that, no document dated on or before the day can be recorded,
+        so reports for closed periods do not change. The books can only be
+        closed further, never opened again.
+
+        Raise PaymentError if the ledger is closed past that day already.
+        """
+        if self._closed_through is not None and through < self._closed_through:
+            raise PaymentError(f"books are closed through {self._closed_through} already")
+        self._closed_through = through
+
+    @property
+    def closed_through(self) -> date | None:
+        """The last day of the closed period, or None while the books are open."""
+        return self._closed_through
+
+    def _require_open_books(self, day: date, what: str) -> None:
+        if self._closed_through is not None and day <= self._closed_through:
+            raise PaymentError(f"cannot record {what} dated {day}: books are closed through {self._closed_through}")
 
     def record_invoice(self, invoice: Invoice) -> None:
         """Record an invoice. It needs a customer and a number that the ledger has not seen."""
+        self._require_open_books(invoice.issue_date, f"invoice {invoice.number}")
         if invoice.customer is None:
             raise PaymentError("an invoice needs a customer to enter the ledger")
         if not invoice.number:
@@ -99,6 +123,7 @@ class Ledger:
         number, or names an invoice that the ledger does not have or that
         belongs to another customer.
         """
+        self._require_open_books(credit_note.issue_date, f"credit note {credit_note.number}")
         if credit_note.customer is None:
             raise PaymentError("a credit note needs a customer to enter the ledger")
         if not credit_note.number:
@@ -122,6 +147,7 @@ class Ledger:
         or before the day it was received. The invoice it names comes first.
         The strategy orders the others, oldest first by default.
         """
+        self._require_open_books(payment.received_on, "a payment")
         allocations = allocate_with_target(
             payment.amount, self._candidates(payment.customer_id, payment.received_on), strategy, payment.invoice_number
         )
@@ -136,6 +162,7 @@ class Ledger:
 
         Raise PaymentError if the refund is more than the unapplied credit of the customer.
         """
+        self._require_open_books(refund.refunded_on, "a refund")
         available = self.unapplied_credit(refund.customer_id)
         if refund.amount > available:
             raise PaymentError(f"refund {refund.amount} is more than the unapplied credit {available} of {refund.customer_id}")
@@ -163,6 +190,7 @@ class Ledger:
 
         Raise PaymentError if the invoice has nothing open or no reason is given.
         """
+        self._require_open_books(on, "a write-off")
         if not reason.strip():
             raise PaymentError("a write-off needs a reason")
         amount = self.open_amount(invoice_number, on)

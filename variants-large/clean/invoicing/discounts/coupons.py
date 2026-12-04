@@ -1,12 +1,13 @@
 """Coupons: promotion codes that take money off a document."""
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 from invoicing.core.errors import CouponError
-from invoicing.core.money import HUNDRED, ZERO, percent_of, round_to_cents, to_non_negative, to_positive
+from invoicing.core.money import HUNDRED, ZERO, parse_amount, percent_of, round_to_cents, to_non_negative, to_positive
 from invoicing.customers.customer import Customer, CustomerTier
 
 
@@ -60,6 +61,39 @@ class Coupon:
         object.__setattr__(self, "code", code)
         object.__setattr__(self, "minimum_subtotal", to_non_negative(self.minimum_subtotal, "minimum_subtotal"))
 
+    @classmethod
+    def parse(cls, text: str) -> "Coupon":
+        """Read a coupon from a short text such as "SAVE10: 10% off from 50.00 until 2026-12-31" or "FIVE: 5.00 off".
+
+        The text names the code, then the discount as a percent or an amount,
+        and then, in any order, "from AMOUNT" for the minimum subtotal,
+        "at most AMOUNT" for the cap, "until DAY" for the last day and
+        "starting DAY" for the first day. describe() writes the same form.
+
+        Raises:
+            ValueError: If the text does not follow this form.
+        """
+        match = _COUPON_PATTERN.fullmatch(" ".join(text.split()))
+        if match is None:
+            raise ValueError(f"not a coupon: {text!r}")
+        code, percent, amount, rest = match.groups()
+        options = {"minimum_subtotal": ZERO, "max_discount": None, "expires_on": None, "starts_on": None}
+        for key, value in _COUPON_OPTION.findall(rest or ""):
+            if key == "from":
+                options["minimum_subtotal"] = parse_amount(value)
+            elif key == "at most":
+                options["max_discount"] = parse_amount(value)
+            elif key == "until":
+                options["expires_on"] = date.fromisoformat(value)
+            else:
+                options["starts_on"] = date.fromisoformat(value)
+        return cls(
+            code,
+            percent_off=Decimal(percent) if percent else None,
+            amount_off=parse_amount(amount) if amount else None,
+            **options,
+        )
+
     def is_expired_on(self, day: date) -> bool:
         return self.expires_on is not None and day > self.expires_on
 
@@ -86,7 +120,9 @@ class Coupon:
         what = f"{self.percent_off.normalize():f}% off" if self.percent_off is not None else f"{self.amount_off} off"
         minimum = f" from {self.minimum_subtotal}" if self.minimum_subtotal else ""
         cap = f", at most {self.max_discount}" if self.max_discount is not None else ""
-        return f"{self.code}: {what}{minimum}{cap}"
+        until = f" until {self.expires_on.isoformat()}" if self.expires_on is not None else ""
+        starting = f" starting {self.starts_on.isoformat()}" if self.starts_on is not None else ""
+        return f"{self.code}: {what}{minimum}{cap}{until}{starting}"
 
     def discount_for(self, amount: Decimal) -> Decimal:
         """Return how much the coupon takes off amount, rounded to cents.
@@ -102,6 +138,10 @@ class Coupon:
         if self.max_discount is not None:
             discount = min(discount, self.max_discount)
         return discount
+
+
+_COUPON_PATTERN = re.compile(r"([A-Za-z0-9_-]+): (?:(\d+(?:\.\d+)?)% off|(\d+(?:\.\d+)?) off)((?:,? (?:from|at most|until|starting) \d(?:[\d.,-]*\d)?)*)")
+_COUPON_OPTION = re.compile(r"(from|at most|until|starting) (\d(?:[\d.,-]*\d)?)")
 
 
 def attach_coupon(current: Coupon | None, new: Coupon, day: date, customer: Customer | None = None) -> Coupon:

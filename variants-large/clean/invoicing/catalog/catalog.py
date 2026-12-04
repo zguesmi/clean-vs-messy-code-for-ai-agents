@@ -9,8 +9,8 @@ from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku, sku_prefix
 from invoicing.core.errors import DuplicateProductError, InvoicingError, UnknownProductError
-from invoicing.core.money import to_non_negative
-from invoicing.tax.category import TaxCategory
+from invoicing.core.money import parse_amount, to_non_negative
+from invoicing.tax.category import TaxCategory, parse_category
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,22 @@ class PriceChange:
     sku: str
     unit_price: Decimal
     effective_from: date
+
+
+@dataclass(frozen=True)
+class CatalogRowError:
+    """A row of a catalog import that was left out. row counts from 1."""
+
+    row: int
+    message: str
+
+
+@dataclass(frozen=True)
+class CatalogImport:
+    """The catalog an import built and the rows it left out."""
+
+    catalog: "Catalog"
+    errors: tuple[CatalogRowError, ...]
 
 
 class Catalog:
@@ -38,6 +54,42 @@ class Catalog:
         self._price_changes: dict[str, list[PriceChange]] = {}
         for product in products:
             self.add(product)
+
+    @classmethod
+    def from_rows(cls, rows: Iterable[Mapping[str, str]]) -> "CatalogImport":
+        """Build a catalog from rows of text fields, for example the lines of a CSV file.
+
+        A row needs sku, name and unit_price. It may have tax_category,
+        description, weight_grams, min_order_quantity, order_multiple and
+        cost_price. A bad row does not stop the import. It is left out and
+        reported with its row number.
+        """
+        catalog = cls()
+        errors = []
+        for number, row in enumerate(rows, start=1):
+            try:
+                catalog.add(_product_from_row(row))
+            except (ValueError, TypeError, InvoicingError) as error:
+                errors.append(CatalogRowError(number, str(error)))
+        return CatalogImport(catalog, tuple(errors))
+
+    def export_rows(self) -> list[dict[str, str]]:
+        """Return the products as rows of text fields, the form from_rows reads. Empty and default fields are left out."""
+        rows = []
+        for product in self._products.values():
+            fields = {
+                "sku": product.sku,
+                "name": product.name,
+                "unit_price": str(product.unit_price),
+                "tax_category": product.tax_category.value if product.tax_category is not TaxCategory.STANDARD else "",
+                "description": product.description,
+                "weight_grams": str(product.weight_grams) if product.weight_grams else "",
+                "min_order_quantity": str(product.min_order_quantity) if product.min_order_quantity != 1 else "",
+                "order_multiple": str(product.order_multiple) if product.order_multiple != 1 else "",
+                "cost_price": "" if product.cost_price is None else str(product.cost_price),
+            }
+            rows.append({key: value for key, value in fields.items() if value})
+        return rows
 
     def add(self, product: Product) -> None:
         """Add a product. Raise DuplicateProductError if the SKU is taken."""
@@ -252,3 +304,35 @@ def _require_units(quantity: int) -> None:
         raise TypeError("quantity must be a whole number")
     if quantity <= 0:
         raise ValueError("quantity must be positive")
+
+
+def _product_from_row(row: Mapping[str, str]) -> Product:
+    for field in ("sku", "name", "unit_price"):
+        if not row.get(field, "").strip():
+            raise ValueError(f"{field} is required")
+    try:
+        price = parse_amount(row["unit_price"])
+        cost = parse_amount(row["cost_price"]) if row.get("cost_price", "").strip() else None
+    except ValueError as error:
+        raise ValueError(f"price: {error}") from None
+    return Product(
+        row["sku"],
+        row["name"],
+        price,
+        parse_category(row.get("tax_category", "") or "standard"),
+        row.get("description", ""),
+        _whole(row, "weight_grams", 0),
+        True,
+        _whole(row, "min_order_quantity", 1),
+        _whole(row, "order_multiple", 1),
+        cost,
+    )
+
+
+def _whole(row: Mapping[str, str], field: str, default: int) -> int:
+    text = row.get(field, "").strip()
+    if not text:
+        return default
+    if not text.isdigit():
+        raise ValueError(f"{field} must be a whole number, got {text!r}")
+    return int(text)

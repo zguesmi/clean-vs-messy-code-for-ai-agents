@@ -121,6 +121,29 @@ class CustomerRegistry:
         """Return all customer IDs, sorted."""
         return tuple(sorted(self._customers))
 
+    def find_duplicates(self) -> tuple[tuple[Customer, ...], ...]:
+        """Return groups of customers that may be the same business, each group in the order added.
+
+        Two customers are alike when they share an email address, a VAT ID,
+        or a name that is the same after case, spaces and the company ending
+        (Ltd, GmbH, Inc and similar) are ignored. Every group has at least two customers.
+        """
+        groups: dict[tuple[str, str], list[Customer]] = {}
+        for customer in self._customers.values():
+            keys = [("name", _name_key(customer.name))]
+            if customer.email:
+                keys.append(("email", customer.email))
+            if customer.vat_id:
+                keys.append(("vat", customer.vat_id))
+            for key in keys:
+                groups.setdefault(key, []).append(customer)
+        found: list[tuple[Customer, ...]] = []
+        for members in groups.values():
+            group = tuple(members)
+            if len(group) > 1 and group not in found:
+                found.append(group)
+        return tuple(found)
+
     def countries(self) -> dict[str, int]:
         """Return how many customers live in each country, sorted by country code."""
         counts: dict[str, int] = {}
@@ -212,3 +235,12 @@ def _limit_from_text(text: str) -> Decimal | None:
         return parse_amount(text)
     except ValueError:
         raise ValueError(f"credit_limit is not an amount: {text.strip()!r}") from None
+
+
+# Endings of company names that do not tell two companies apart.
+_COMPANY_ENDINGS = {"ltd", "limited", "gmbh", "ag", "inc", "llc", "sa", "sarl", "bv", "nv", "co", "corp", "plc"}
+
+
+def _name_key(name: str) -> str:
+    words = [word.strip(".,").casefold() for word in name.split()]
+    return " ".join(word for word in words if word and word not in _COMPANY_ENDINGS)

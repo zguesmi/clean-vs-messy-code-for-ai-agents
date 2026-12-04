@@ -1,7 +1,7 @@
 """Invoicing library."""
 
 from invoicing.catalog.bundles import Bundle
-from invoicing.catalog.catalog import Catalog, PriceChange, Stock
+from invoicing.catalog.catalog import Catalog, CatalogImport, CatalogRowError, PriceChange, Stock
 from invoicing.catalog.sku import group_by_family, next_sku, normalize_sku, sku_prefix, sku_suffix
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
@@ -182,7 +182,7 @@ from invoicing.reporting.tax_report import (
 from invoicing.rendering.invoice_text import render_installments, render_invoice, render_order, render_picking_list
 from invoicing.subscriptions.changes import ChangeQuote, PlanChange
 from invoicing.subscriptions.renewal import ScheduledRenewal, overdue_renewals, renewal_invoices, suspend_overdue
-from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan
+from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan, PlanCatalog
 from invoicing.subscriptions.subscription import Subscription, SubscriptionStatus
 from invoicing.tax.calculation import TaxLine, TaxSummary, merge_tax_lines, net_from_gross, tax_from_gross, tax_summary
 from invoicing.tax.category import TaxCategory, describe_category, parse_category
@@ -210,6 +210,8 @@ __all__ = [
     "CashReport",
     "CashRow",
     "Catalog",
+    "CatalogImport",
+    "CatalogRowError",
     "ChangeQuote",
     "Coupon",
     "CouponBook",
@@ -263,6 +265,7 @@ __all__ = [
     "PaymentTerms",
     "PeriodRevenue",
     "Plan",
+    "PlanCatalog",
     "PlanChange",
     "PlanRecurringRevenue",
     "PlannedPayment",
