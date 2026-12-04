@@ -117,7 +117,7 @@ from invoicing.core.numbering import NumberSequence, format_number
 from invoicing.core.money import allocate_amount, average_amount, format_amount, format_amount_for, median_amount, parse_amount, split_amount
 from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer, CustomerTier
-from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit
+from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit, suggest_limit_from_spend
 from invoicing.customers.registry import CustomerRegistry, ImportResult, RowError
 from invoicing.discounts.coupons import Coupon, CouponBook
 from invoicing.discounts.tiers import LoyaltyBook, LoyaltyPolicy, PointsEntry, TierProgress, spend_to_next_tier, tier_benefits, tier_for_spend, tier_ladder, tier_progress
@@ -234,7 +234,7 @@ from invoicing.rendering.statement_text import (
     render_statement_summary,
     render_statements,
 )
-from invoicing.reporting.aging import LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
+from invoicing.reporting.aging import Debtor, LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, top_debtors, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
 from invoicing.reporting.csv_export import report_to_csv
 from invoicing.reporting.deferred import (
     ForecastMonth,
@@ -255,6 +255,7 @@ from invoicing.reporting.revenue import (
     CashRow,
     CustomerRevenue,
     Dashboard,
+    GroupRevenue,
     InvoiceStatistics,
     PeriodRevenue,
     RevenueReport,
@@ -267,10 +268,12 @@ from invoicing.reporting.revenue import (
     growth_percent,
     invoice_statistics,
     order_backlog,
+    revenue_by_country,
     revenue_by_customer,
     revenue_by_month,
     revenue_by_quarter,
     revenue_by_sku,
+    revenue_by_tier,
     revenue_report,
     tier_recommendations,
     top_customers,
@@ -364,11 +367,13 @@ __all__ = [
     "DEFAULT_SHIPPING_RATES",
     "DEFAULT_TAX_TABLE",
     "Dashboard",
+    "Debtor",
     "DeliveryPerformance",
     "DirectDebitMandate",
     "DuplicateProductError",
     "EU_COUNTRIES",
     "ForecastMonth",
+    "GroupRevenue",
     "HolidayCalendar",
     "ImportResult",
     "Installment",
@@ -607,10 +612,12 @@ __all__ = [
     "renewal_invoices",
     "renewals_due_soon",
     "report_to_csv",
+    "revenue_by_country",
     "revenue_by_customer",
     "revenue_by_month",
     "revenue_by_quarter",
     "revenue_by_sku",
+    "revenue_by_tier",
     "revenue_report",
     "reverse_charge_report",
     "review_credit_limit",
@@ -623,6 +630,7 @@ __all__ = [
     "split_into_parcels",
     "statement_run",
     "subscription_summary",
+    "suggest_limit_from_spend",
     "suspend_overdue",
     "tax_by_category",
     "tax_from_gross",
@@ -637,6 +645,7 @@ __all__ = [
     "tier_progress",
     "tier_recommendations",
     "top_customers",
+    "top_debtors",
     "total_fees",
     "totals_to_dict",
     "trailing_revenue",

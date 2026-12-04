@@ -288,3 +288,33 @@ def ledger_findings(
         if event.kind == "dispute" and ledger.is_disputed(event.reference) and (on - event.day).days > dispute_days:
             findings.append(LedgerFinding("old_dispute", event.reference, f"dispute of {event.reference} is open since {event.day}"))
     return tuple(findings)
+
+
+@dataclass(frozen=True)
+class Debtor:
+    """A customer who owes money on a day: what is open, what of it is overdue and the oldest due date."""
+
+    customer_id: str
+    customer_name: str
+    open_amount: Decimal
+    overdue_amount: Decimal
+    oldest_due: date
+
+
+def top_debtors(ledger: Ledger, on: date, count: int = 10) -> tuple[Debtor, ...]:
+    """Return the customers who owe the most on a day, the biggest debt first, at most count of them.
+
+    Ties are sorted by customer ID. Only open invoices count.
+    """
+    owed: dict[str, list] = {}
+    for invoice in ledger.invoices(on=on):
+        amount = ledger.open_amount(invoice.number, on)
+        if not is_open(amount):
+            continue
+        entry = owed.setdefault(invoice.customer.customer_id, [invoice.customer.name, ZERO, ZERO, invoice.due_date])
+        entry[1] += amount
+        if invoice.due_date < on:
+            entry[2] += amount
+        entry[3] = min(entry[3], invoice.due_date)
+    debtors = [Debtor(customer_id, name, total, overdue, oldest) for customer_id, (name, total, overdue, oldest) in owed.items()]
+    return tuple(sorted(debtors, key=lambda debtor: (-debtor.open_amount, debtor.customer_id))[: max(count, 0)])

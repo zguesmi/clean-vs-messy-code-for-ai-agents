@@ -1,21 +1,25 @@
 """CSV export of reports."""
 
 import csv
+import dataclasses
 import io
 
-from invoicing.reporting.aging import AgingDetail, AgingReport
+from invoicing.reporting.aging import AgingDetail, AgingReport, Debtor
 from invoicing.reporting.deferred import SubscriptionSummary
 from invoicing.reporting.revenue import (
     BacklogRow,
     CashReport,
     CustomerRevenue,
+    Dashboard,
+    GroupRevenue,
+    InvoiceStatistics,
     PeriodRevenue,
     RevenueReport,
     SkuRevenue,
     TierRecommendation,
 )
-from invoicing.reporting.statement import Statement
-from invoicing.reporting.tax_report import ReverseChargeRow, TaxReport
+from invoicing.reporting.statement import AccountSummary, Statement
+from invoicing.reporting.tax_report import ConsumerSalesRow, ReverseChargeRow, TaxReport, VatReturn
 
 TOTAL = "TOTAL"
 
@@ -36,6 +40,8 @@ def report_to_csv(report: object) -> str:
     """
     if isinstance(report, tuple):
         rows = _tuple_rows(report)
+    elif type(report) in _RECORDS:
+        rows = _record_rows(report)
     elif type(report) in _WRITERS:
         rows = _WRITERS[type(report)](report)
     else:
@@ -94,6 +100,9 @@ def _summary_rows(report: SubscriptionSummary) -> list[list]:
     return rows
 
 
+# Reports that are one record. They export as a header of field names and one row.
+_RECORDS = {Dashboard, AccountSummary, InvoiceStatistics, VatReturn}
+
 _WRITERS = {
     AgingReport: _aging_rows,
     RevenueReport: _revenue_rows,
@@ -116,12 +125,24 @@ _ROW_TABLES = {
         ["invoice_number", "customer_id", "due_date", "days_overdue", "open_amount", "bucket"],
         lambda r: [r.invoice_number, r.customer_id, r.due_date, r.days_overdue, r.open_amount, r.bucket.value],
     ),
+    GroupRevenue: (["key", "customers", "invoiced", "credited", "net"], lambda r: [r.key, r.customers, r.invoiced, r.credited, r.net]),
+    Debtor: (
+        ["customer_id", "customer_name", "open_amount", "overdue_amount", "oldest_due"],
+        lambda r: [r.customer_id, r.customer_name, r.open_amount, r.overdue_amount, r.oldest_due],
+    ),
+    ConsumerSalesRow: (["country", "net", "tax"], lambda r: [r.country, r.net, r.tax]),
     ReverseChargeRow: (["customer_id", "vat_id", "net"], lambda r: [r.customer_id, r.vat_id, r.net]),
     BacklogRow: (
         ["status", "orders", "unshipped_units", "unshipped_value"],
         lambda r: [r.status.value, r.orders, r.unshipped_units, r.unshipped_value],
     ),
 }
+
+
+def _record_rows(record: object) -> list[list]:
+    """Return a record of one row, such as a dashboard, as a header of its field names and one row of values."""
+    names = [field.name for field in dataclasses.fields(record)]
+    return [names, [getattr(record, name) for name in names]]
 
 
 def _tuple_rows(report: tuple) -> list[list]:

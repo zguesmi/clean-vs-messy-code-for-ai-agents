@@ -435,3 +435,54 @@ def dashboard(ledger: Ledger, on: date, subscriptions: Iterable = (), orders: It
         monthly_recurring_revenue(subscriptions, on),
         sum(row.unshipped_units for row in order_backlog(orders)),
     )
+
+
+@dataclass(frozen=True)
+class GroupRevenue:
+    """Revenue of a group of customers: a country or a tier. key is the country code or the tier name."""
+
+    key: str
+    customers: int
+    invoiced: Decimal
+    credited: Decimal
+
+    @property
+    def net(self) -> Decimal:
+        return self.invoiced - self.credited
+
+
+def revenue_by_country(ledger: Ledger, start: date, end: date) -> tuple[GroupRevenue, ...]:
+    """Return the revenue of the customers of each country in a period, the highest net first.
+
+    A customer counts in the country of its address. Ties are sorted by country code.
+    """
+    return _revenue_by_group(ledger, start, end, lambda customer: customer.address.country)
+
+
+def revenue_by_tier(ledger: Ledger, start: date, end: date) -> tuple[GroupRevenue, ...]:
+    """Return the revenue of the customers of each tier in a period, the highest net first.
+
+    A customer counts in the tier it has on the documents. Ties are sorted by tier name.
+    """
+    return _revenue_by_group(ledger, start, end, lambda customer: customer.tier.value)
+
+
+def _revenue_by_group(ledger: Ledger, start: date, end: date, key) -> tuple[GroupRevenue, ...]:
+    groups: dict[str, list] = {}
+    for row, customer in _customer_rows(ledger, start, end):
+        entry = groups.setdefault(key(customer), [set(), ZERO, ZERO])
+        entry[0].add(row.customer_id)
+        entry[1] += row.invoiced
+        entry[2] += row.credited
+    rows = [GroupRevenue(name, len(ids), invoiced, credited) for name, (ids, invoiced, credited) in groups.items()]
+    return tuple(sorted(rows, key=lambda row: (-row.net, row.key)))
+
+
+def _customer_rows(ledger: Ledger, start: date, end: date):
+    customers = {}
+    period = ReportPeriod(start, end)
+    for invoice in ledger.invoices_between(period):
+        customers[invoice.customer.customer_id] = invoice.customer
+    for note in ledger.credit_notes_between(period):
+        customers[note.customer.customer_id] = note.customer
+    return [(row, customers[row.customer_id]) for row in revenue_by_customer(ledger, start, end)]

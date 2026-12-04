@@ -149,3 +149,20 @@ def review_credit_limit(
         return CreditReview(customer.customer_id, limit, limit, "keep", f"pays in {average_days_to_pay} days on average")
     raised = round_to_cents(limit * RAISE_FACTOR)
     return CreditReview(customer.customer_id, limit, raised, "raise", f"{settled_invoices} invoices paid in {average_days_to_pay} days on average")
+
+
+# A suggested limit is this share of the revenue of the last twelve months.
+SPEND_SHARE_FOR_LIMIT = Decimal("0.25")
+
+
+def suggest_limit_from_spend(customer: Customer, trailing_spend: Decimal) -> Decimal:
+    """Suggest a credit limit for a customer from what the customer bought over the last twelve months.
+
+    The limit is a quarter of that spend, rounded to cents. It is never below the
+    limit of the customer's tier. The limit that is set on the customer
+    wins, so a customer with a limit of its own gets that one back.
+    """
+    if customer.credit_limit is not None:
+        return customer.credit_limit
+    floor = TIER_CREDIT_LIMITS[customer.tier]
+    return max(round_to_cents(trailing_spend * SPEND_SHARE_FOR_LIMIT), floor)

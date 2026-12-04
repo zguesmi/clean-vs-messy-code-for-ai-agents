@@ -223,6 +223,26 @@ class CouponBook:
         self._redemptions.append((coupon.code, customer.customer_id))
         return coupon
 
+    def expiring_between(self, first: date, last: date) -> tuple[Coupon, ...]:
+        """Return the coupons whose last valid day is from first to last, both days included, soonest first."""
+        found = [coupon for coupon in self._coupons.values() if coupon.expires_on is not None and first <= coupon.expires_on <= last]
+        return tuple(sorted(found, key=lambda coupon: (coupon.expires_on, coupon.code)))
+
+    def usage_report(self) -> tuple[tuple[str, int, int | None], ...]:
+        """Return how often each coupon was redeemed as triples of code, redemptions and the limit, most used first.
+
+        The limit is None for a coupon without a limit. Ties are sorted by code.
+        """
+        rows = [(coupon.code, self.redemptions(coupon.code), coupon.max_redemptions) for coupon in self._coupons.values()]
+        return tuple(sorted(rows, key=lambda row: (-row[1], row[0])))
+
+    def purge_expired(self, day: date) -> tuple[Coupon, ...]:
+        """Take the coupons that expired before a day out of the book and return them. Redemptions are kept for the report."""
+        expired = tuple(coupon for coupon in self._coupons.values() if coupon.is_expired_on(day))
+        for coupon in expired:
+            del self._coupons[coupon.code]
+        return expired
+
     def valid_on(self, day: date) -> tuple[Coupon, ...]:
         """Return the coupons that are valid on a day and not used up, in the order added."""
         return tuple(
