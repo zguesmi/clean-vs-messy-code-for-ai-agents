@@ -202,3 +202,18 @@ def format_amount_for(amount: Decimal, language: str) -> str:
     except KeyError:
         raise ValueError(f"unknown language {language!r}, expected one of {', '.join(NUMBER_FORMATS)}") from None
     return format_amount(amount).replace(",", "\0").replace(".", mark).replace("\0", group)
+
+
+def round_to_step(amount: Decimal, step: Decimal) -> Decimal:
+    """Round an amount to the nearest multiple of a step, halves away from zero.
+
+    Cash payments in some countries have no small coins: 0.05 is the step in
+    Switzerland. The result has the number of decimals of the step.
+
+    Raises:
+        ValueError: If step is not above zero.
+    """
+    if step <= 0:
+        raise ValueError("step must be positive")
+    multiples = (amount / step).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return (multiples * step).quantize(step, rounding=ROUND_HALF_UP) if step.as_tuple().exponent < 0 else multiples * step

@@ -59,6 +59,25 @@ class InvoiceTotals:
         return self.net + self.tax
 
     @property
+    def discount_share(self) -> Decimal:
+        """The discounts as a fraction of the subtotal, to four decimals. Zero for a subtotal of zero."""
+        if self.subtotal <= 0:
+            return ZERO
+        return (self.discount_total / self.subtotal).quantize(Decimal("0.0001"))
+
+    @property
+    def tax_share(self) -> Decimal:
+        """The tax as a fraction of the total, to four decimals. Zero for a total of zero."""
+        if self.total <= 0:
+            return ZERO
+        return (self.tax / self.total).quantize(Decimal("0.0001"))
+
+    @property
+    def is_empty(self) -> bool:
+        """True when the document has no value at all."""
+        return not self.subtotal
+
+    @property
     def effective_tax_rate(self) -> Decimal:
         """The tax as a fraction of the net. It is zero when the net is zero."""
         return effective_rate(self.tax, self.net)

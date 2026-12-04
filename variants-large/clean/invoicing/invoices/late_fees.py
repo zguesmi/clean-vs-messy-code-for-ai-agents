@@ -40,6 +40,18 @@ class LateFeePolicy:
             raise ValueError("grace_days must not be negative")
 
 
+    def describe(self) -> str:
+        """Return the policy in words: "1.5% of the total for every started period of 30 days, after 5 days of grace, at least 2.00, at most 8%"."""
+        text = f"{(self.rate * 100).normalize():f}% of the total for every started period of {self.period_days} days"
+        if self.grace_days:
+            text += f", after {self.grace_days} days of grace"
+        if self.minimum_fee:
+            text += f", at least {self.minimum_fee}"
+        if self.cap_percent is not None:
+            text += f", at most {self.cap_percent.normalize():f}%"
+        return text
+
+
 DEFAULT_LATE_FEE_POLICY = LateFeePolicy()
 
 
@@ -96,3 +108,19 @@ def late_interest(total: Decimal, due: date, paid_on: date, annual_rate: Decimal
 
 
 DAYS_PER_YEAR = 365
+
+
+def days_until_cap(total: Decimal, policy: LateFeePolicy) -> int | None:
+    """Return the number of days after the due date at which the late fee reaches its cap, or None without a cap.
+
+    The fee grows in whole periods, so the answer is the first day of the
+    period in which the capped amount is reached, counted from the grace days.
+    A cap that the first period reaches already gives the first day after the grace days.
+    """
+    if policy.cap_percent is None or policy.rate == 0 or total <= 0:
+        return None
+    limit = percent_of(total, policy.cap_percent)
+    periods = 1
+    while round_to_cents(total * policy.rate * periods) < limit and periods < 10000:
+        periods += 1
+    return policy.grace_days + (periods - 1) * policy.period_days + 1

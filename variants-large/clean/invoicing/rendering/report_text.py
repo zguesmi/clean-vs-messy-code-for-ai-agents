@@ -9,13 +9,14 @@ from invoicing.payments.allocation import PlannedPayment, Reconciliation, plan_s
 from invoicing.payments.ledger import LedgerEvent
 from invoicing.payments.payment import Payment
 from invoicing.rendering import layout
-from invoicing.reporting.aging import AgingDetail, AgingReport, AgingRow, LedgerFinding, PaymentBehavior
+from invoicing.reporting.aging import AgingDetail, Debtor, AgingReport, AgingRow, LedgerFinding, PaymentBehavior
 from invoicing.reporting.deferred import ForecastMonth, MrrMovement, SubscriptionSummary
 from invoicing.reporting.revenue import (
     BacklogRow,
     CashReport,
     CustomerRevenue,
     Dashboard,
+    GroupRevenue,
     InvoiceStatistics,
     PeriodRevenue,
     RevenueReport,
@@ -321,3 +322,40 @@ def render_direct_debit_run(payments: Iterable[Payment], on: date) -> str:
             [f"{layout.plural(len(payments), 'collection')}, total {format_amount(total)}"],
         ]
     )
+
+
+def render_group_revenue(rows: Iterable[GroupRevenue], title: str, key_label: str = "Group") -> str:
+    """Return the revenue of groups, such as countries or tiers, as a table in the order given, with a total row."""
+    rows = list(rows)
+    cells = [[row.key, str(row.customers), format_amount(row.invoiced), format_amount(row.credited), format_amount(row.net)] for row in rows]
+    cells.append(
+        [
+            "Total",
+            str(sum(row.customers for row in rows)),
+            format_amount(sum((row.invoiced for row in rows), Decimal("0.00"))),
+            format_amount(sum((row.credited for row in rows), Decimal("0.00"))),
+            format_amount(sum((row.net for row in rows), Decimal("0.00"))),
+        ]
+    )
+    return layout.join_sections([[title], layout.table([key_label, "Customers", "Invoiced", "Credited", "Net"], cells, right_aligned={1, 2, 3, 4})])
+
+
+def render_top_debtors(debtors: Iterable[Debtor], on: date) -> str:
+    """Return the customers who owe the most as a table in the order given."""
+    cells = [
+        [d.customer_id, d.customer_name, format_amount(d.open_amount), format_amount(d.overdue_amount), d.oldest_due.isoformat()]
+        for d in debtors
+    ]
+    if not cells:
+        return layout.join_sections([[f"Debtors on {on.isoformat()}"], ["Nobody owes anything"]])
+    return layout.join_sections(
+        [[f"Debtors on {on.isoformat()}"], layout.table(["ID", "Customer", "Open", "Overdue", "Oldest due"], cells, right_aligned={2, 3})]
+    )
+
+
+def render_coupon_usage(rows: Iterable[tuple[str, int, int | None]]) -> str:
+    """Return how often coupons were redeemed as a table in the order given. A coupon without a limit shows a dash."""
+    cells = [[code, str(used), "-" if limit is None else str(limit)] for code, used, limit in rows]
+    if not cells:
+        return "No coupons"
+    return "\n".join(layout.table(["Coupon", "Redeemed", "Limit"], cells, right_aligned={1, 2}))

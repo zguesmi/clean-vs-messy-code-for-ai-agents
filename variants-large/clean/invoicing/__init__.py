@@ -114,7 +114,16 @@ from invoicing.credit_notes.crediting import (
     uncredited_lines,
 )
 from invoicing.core.numbering import NumberSequence, format_number
-from invoicing.core.money import allocate_amount, average_amount, format_amount, format_amount_for, median_amount, parse_amount, split_amount
+from invoicing.core.money import (
+    allocate_amount,
+    average_amount,
+    format_amount,
+    format_amount_for,
+    median_amount,
+    parse_amount,
+    round_to_step,
+    split_amount,
+)
 from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer, CustomerTier
 from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit, suggest_limit_from_spend
@@ -198,8 +207,10 @@ from invoicing.rendering.report_text import (
     render_cash_report,
     render_customer_revenue,
     render_dashboard,
+    render_coupon_usage,
     render_direct_debit_run,
     render_findings,
+    render_group_revenue,
     render_invoice_statistics,
     render_ledger_events,
     render_month_end,
@@ -215,6 +226,7 @@ from invoicing.rendering.report_text import (
     render_subscription_summary,
     render_tax_report,
     render_tier_recommendations,
+    render_top_debtors,
     render_vat_return,
 )
 from invoicing.rendering.reminder_text import (
@@ -563,6 +575,7 @@ __all__ = [
     "render_aging_detail",
     "render_aging_report",
     "render_cash_report",
+    "render_coupon_usage",
     "render_credit_note",
     "render_credit_note_list",
     "render_credit_note_with_invoice",
@@ -575,6 +588,7 @@ __all__ = [
     "render_dunning_summary",
     "render_findings",
     "render_full_statement",
+    "render_group_revenue",
     "render_installments",
     "render_invoice",
     "render_invoice_html",
@@ -607,6 +621,7 @@ __all__ = [
     "render_subscription_summary",
     "render_tax_report",
     "render_tier_recommendations",
+    "render_top_debtors",
     "render_vat_return",
     "renewal_forecast",
     "renewal_invoices",
@@ -621,6 +636,7 @@ __all__ = [
     "revenue_report",
     "reverse_charge_report",
     "review_credit_limit",
+    "round_to_step",
     "send_reminders",
     "shipping_quote",
     "sku_prefix",

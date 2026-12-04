@@ -12,7 +12,7 @@ from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.core.dates import add_months
 from invoicing.core.errors import InvoiceError
-from invoicing.core.money import ZERO, percent_of, split_amount
+from invoicing.core.money import ZERO, percent_of, round_to_step, split_amount
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.line_item import LineItem
@@ -241,6 +241,10 @@ class Invoice:
         """Late fee owed if the invoice is paid on the given day. The policy sets how fees grow."""
         return late_fees.late_fee(self.total, payment_terms.due_date(self.issue_date, None), day, policy)
 
+    def days_until_late_fee_cap(self, policy: LateFeePolicy) -> int | None:
+        """Return the days after the due date at which the late fee of a policy stops growing, or None without a cap."""
+        return late_fees.days_until_cap(self.total, policy)
+
     def early_payment_discount_on(self, day: date) -> Decimal:
         """Discount for paying on the given day. Zero unless the terms give an early payment discount.
 
@@ -356,6 +360,14 @@ class Invoice:
         if self._coupon is not None and self._coupon.is_valid_on(issue_date):
             copy.apply_coupon(self._coupon)
         return copy
+
+    def cash_total(self, step: Decimal = Decimal("0.05")) -> Decimal:
+        """Return the total rounded to the smallest coin, for a payment in cash. The step is 0.05 by default."""
+        return round_to_step(self.total, step)
+
+    def cash_rounding(self, step: Decimal = Decimal("0.05")) -> Decimal:
+        """Return what rounding to the smallest coin adds to the total. It is negative when the total is rounded down."""
+        return self.cash_total(step) - self.total
 
     def installments(self, count: int, first_due: date | None = None) -> tuple[Installment, ...]:
         """Split the total into equal monthly payments.
