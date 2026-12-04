@@ -8,3 +8,11 @@ def normalize_sku(sku: str) -> str:
     one rule decides when two codes mean the same product.
     """
     return sku.strip().upper()
+
+
+def sku_prefix(sku: str) -> str:
+    """Return the part of a SKU before its first hyphen, as the product family.
+
+    "NB-01" belongs to the family "NB". A SKU without a hyphen is its own family.
+    """
+    return normalize_sku(sku).split("-", 1)[0]

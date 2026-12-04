@@ -22,3 +22,27 @@ def tier_discount_rate(customer: Customer | None) -> Decimal:
 def tier_discount(subtotal: Decimal, customer: Customer | None) -> Decimal:
     """Return the loyalty discount on a subtotal, rounded to cents."""
     return round_to_cents(subtotal * tier_discount_rate(customer))
+
+
+# Spend over the last twelve months that earns each tier, highest tier first.
+TIER_SPEND_THRESHOLDS = (
+    (CustomerTier.GOLD, Decimal("20000.00")),
+    (CustomerTier.SILVER, Decimal("5000.00")),
+)
+
+
+def tier_for_spend(spend: Decimal) -> CustomerTier:
+    """Return the highest tier that a spend over twelve months earns.
+
+    A spend exactly at a threshold earns the tier.
+    """
+    for tier, threshold in TIER_SPEND_THRESHOLDS:
+        if spend >= threshold:
+            return tier
+    return CustomerTier.STANDARD
+
+
+def spend_to_next_tier(spend: Decimal) -> Decimal | None:
+    """Return how much more must be spent to reach the next tier, or None when the top tier is reached."""
+    missing = [threshold - spend for _, threshold in TIER_SPEND_THRESHOLDS if threshold > spend]
+    return min(missing) if missing else None

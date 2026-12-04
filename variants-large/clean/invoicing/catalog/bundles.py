@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from invoicing.catalog.product import Product
-from invoicing.core.money import ZERO, round_to_cents, sum_amounts, to_non_negative
+from invoicing.core.money import ZERO, allocate_amount, percent_rate, round_to_cents, sum_amounts, to_non_negative
 from invoicing.tax.category import TaxCategory
 
 
@@ -59,6 +59,36 @@ class Bundle:
         The result is zero when the bundle costs as much as its components or more.
         """
         return max(self.components_price - self.unit_price, ZERO)
+
+    @property
+    def discount_percent(self) -> Decimal:
+        """The savings as a percentage of the component price, rounded to two decimals.
+
+        A bundle that saves nothing has a discount of zero.
+        """
+        if self.components_price == 0:
+            return ZERO
+        return percent_rate(self.savings, self.components_price)
+
+    def expand(self, quantity: int = 1) -> dict[str, int]:
+        """Return the units of each component SKU in a number of bundles.
+
+        Warehouses pick components, not bundles.
+        """
+        return {product.sku: component_quantity * quantity for product, component_quantity in self.components}
+
+    def component_allocation(self) -> dict[str, Decimal]:
+        """Return how the bundle price is shared over its components, per bundle.
+
+        The bundle price is split in proportion to the list price of each
+        component line, in whole cents. Credit notes use it to credit a single
+        component. The shares add up to the bundle price.
+        """
+        weights = [round_to_cents(product.unit_price * quantity) for product, quantity in self.components]
+        if not any(weights):
+            weights = [quantity for _, quantity in self.components]
+        shares = allocate_amount(self.unit_price, weights)
+        return dict(zip(self.component_skus, shares))
 
     def as_product(self) -> Product:
         """Return the bundle as a product that goes on invoice and order lines."""

@@ -87,6 +87,16 @@ def percent_of(amount: Decimal, percent: Decimal) -> Decimal:
     return round_to_cents(amount * percent / HUNDRED)
 
 
+def percent_rate(part: Decimal, whole: Decimal) -> Decimal:
+    """Return part as a percentage of whole, rounded to two decimals: 5 of 40 is 12.50.
+
+    Raise ValueError if whole is not above zero.
+    """
+    if whole <= 0:
+        raise ValueError("whole must be positive")
+    return round_to_cents(part * HUNDRED / whole)
+
+
 def split_amount(amount: Decimal, parts: int) -> tuple[Decimal, ...]:
     """Split an amount into parts that differ by at most one cent and add up to the amount.
 

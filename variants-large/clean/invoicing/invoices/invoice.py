@@ -84,7 +84,7 @@ class Invoice:
 
     def apply_coupon(self, coupon: Coupon) -> None:
         """Attach a coupon. Raise CouponError if it is expired or a coupon is already applied."""
-        self._coupon = attach_coupon(self._coupon, coupon, self.issue_date)
+        self._coupon = attach_coupon(self._coupon, coupon, self.issue_date, self._customer)
 
     def remove_coupon(self) -> None:
         self._coupon = None
@@ -95,7 +95,7 @@ class Invoice:
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self.line_items, self._customer, self._coupon, self._tax_table)
+        return calculate_totals(self.line_items, self._customer, self._coupon, self._tax_table, self._issue_date)
 
     @property
     def subtotal(self) -> Decimal:

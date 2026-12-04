@@ -1,5 +1,6 @@
 """Line items: one product or service, its price, and how many were sold."""
 
+import dataclasses
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -12,7 +13,8 @@ from invoicing.tax.category import TaxCategory
 class LineItem:
     """One line of an invoice, an order or a credit note.
 
-    sku is empty for items that do not come from a catalog.
+    sku is empty for items that do not come from a catalog. weight_grams is
+    the weight of one unit, used for shipping. Zero means the weight is not known.
     """
 
     description: str
@@ -20,6 +22,7 @@ class LineItem:
     quantity: int
     tax_category: TaxCategory = TaxCategory.STANDARD
     sku: str = ""
+    weight_grams: int = 0
 
     def __post_init__(self) -> None:
         description = self.description.strip()
@@ -30,6 +33,10 @@ class LineItem:
             raise TypeError("quantity must be a whole number")
         if self.quantity <= 0:
             raise ValueError("quantity must be positive")
+        if isinstance(self.weight_grams, bool) or not isinstance(self.weight_grams, int):
+            raise TypeError("weight_grams must be a whole number")
+        if self.weight_grams < 0:
+            raise ValueError("weight_grams must not be negative")
         object.__setattr__(self, "description", description)
         object.__setattr__(self, "unit_price", unit_price)
 
@@ -45,11 +52,21 @@ class LineItem:
             quantity=quantity,
             tax_category=product.tax_category,
             sku=product.sku,
+            weight_grams=product.weight_grams,
         )
 
     def with_quantity(self, quantity: int) -> "LineItem":
         """Return a copy of the line with another quantity. Credit notes and partial invoices use it."""
-        return LineItem(self.description, self.unit_price, quantity, self.tax_category, self.sku)
+        return dataclasses.replace(self, quantity=quantity)
+
+    def with_unit_price(self, unit_price: Decimal) -> "LineItem":
+        """Return a copy of the line with another unit price. Price adjustments use it."""
+        return dataclasses.replace(self, unit_price=unit_price)
+
+    @property
+    def total_weight_grams(self) -> int:
+        """Weight of all units of the line."""
+        return self.weight_grams * self.quantity
 
     @property
     def total(self) -> Decimal:

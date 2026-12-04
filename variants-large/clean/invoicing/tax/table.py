@@ -1,21 +1,49 @@
 """The tax table: rates by jurisdiction."""
 
+from bisect import bisect_right
 from collections.abc import Mapping
+from datetime import date
 
 from invoicing.core.errors import UnknownJurisdictionError
 from invoicing.customers.address import Address
+from invoicing.customers.customer import Customer
 from invoicing.tax.rates import TaxRates
+
+# Countries of the European Union, for the reverse charge rule.
+EU_COUNTRIES = frozenset(
+    "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK".split()
+)
 
 
 class TaxTable:
-    """Tax rates by jurisdiction.
+    """Tax rates by jurisdiction, with rate changes over time.
 
     Keys are a country code ("DE") or a country and region code joined by a
     hyphen ("US-CA"). Region rates win over country rates.
+
+    home_country is the country of the seller. It is empty when the seller
+    has no home country. Sales to a business in another EU country are
+    reverse charged: the seller charges no tax and the buyer pays it. That
+    needs a home country.
+
+    A table never changes. with_change returns a new table that has a rate
+    change from a given day on.
     """
 
-    def __init__(self, rates_by_jurisdiction: Mapping[str, TaxRates]) -> None:
+    def __init__(
+        self,
+        rates_by_jurisdiction: Mapping[str, TaxRates],
+        *,
+        home_country: str = "",
+        changes: Mapping[str, tuple[tuple[date, TaxRates], ...]] | None = None,
+    ) -> None:
         self._rates = {key.strip().upper(): rates for key, rates in rates_by_jurisdiction.items()}
+        self._changes = dict(changes or {})
+        self._home_country = home_country.strip().upper()
+
+    @property
+    def home_country(self) -> str:
+        return self._home_country
 
     def jurisdiction_for(self, address: Address) -> str:
         """Return the key of the jurisdiction that taxes the address.
@@ -27,13 +55,55 @@ class TaxTable:
                 return key
         raise UnknownJurisdictionError(f"no tax rates for {address.country} {address.region}".strip())
 
-    def rates_for(self, address: Address) -> TaxRates:
-        """Return the rates for an address, or raise UnknownJurisdictionError."""
-        return self._rates[self.jurisdiction_for(address)]
+    def jurisdictions(self) -> tuple[str, ...]:
+        """Return the keys of all jurisdictions, sorted."""
+        return tuple(sorted(self._rates))
+
+    def rates_for(self, address: Address, on: date | None = None) -> TaxRates:
+        """Return the rates for an address, or raise UnknownJurisdictionError.
+
+        With a day, the rates that were in force on that day. Without one, the
+        rates the table was built with.
+        """
+        key = self.jurisdiction_for(address)
+        if on is None:
+            return self._rates[key]
+        return self._rates_on(key, on)
 
     def covers(self, address: Address) -> bool:
         """Return True if the table has rates for the address."""
         return any(key in self._rates for key in jurisdiction_keys(address))
+
+    def with_change(self, jurisdiction: str, rates: TaxRates, effective_from: date) -> "TaxTable":
+        """Return a copy of the table where a jurisdiction has other rates from a day on.
+
+        Changes may be added in any order. Raise UnknownJurisdictionError if
+        the jurisdiction is not in the table.
+        """
+        key = jurisdiction.strip().upper()
+        if key not in self._rates:
+            raise UnknownJurisdictionError(f"no tax rates for {jurisdiction}")
+        history = sorted([*self._changes.get(key, ()), (effective_from, rates)], key=lambda change: change[0])
+        return TaxTable(self._rates, home_country=self._home_country, changes={**self._changes, key: tuple(history)})
+
+    def is_reverse_charge(self, customer: Customer) -> bool:
+        """Return True if sales to the customer are reverse charged.
+
+        That is the case when the table has a home country, and the customer
+        has a VAT ID of another EU country and lives in an EU country.
+        """
+        return bool(
+            self._home_country
+            and customer.vat_id
+            and customer.vat_country in EU_COUNTRIES
+            and customer.vat_country != self._home_country
+            and customer.address.country in EU_COUNTRIES
+        )
+
+    def _rates_on(self, key: str, on: date) -> TaxRates:
+        history = self._changes.get(key, ())
+        position = bisect_right([day for day, _ in history], on)
+        return history[position - 1][1] if position else self._rates[key]
 
 
 def jurisdiction_keys(address: Address) -> list[str]:

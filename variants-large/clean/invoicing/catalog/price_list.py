@@ -1,11 +1,12 @@
 """Customer price lists: contract prices that replace catalog list prices."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import date
 from decimal import Decimal
 
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku
-from invoicing.core.money import to_non_negative
+from invoicing.core.money import ZERO, percent_of, to_non_negative
 
 
 class PriceList:
@@ -13,9 +14,29 @@ class PriceList:
 
     A contract price only ever lowers the price: when it is above the list
     price, the list price applies.
+
+    A price list can be valid for a time only: valid_from and valid_until are
+    the first and the last day, and either may be left out. Outside that time
+    the list prices apply.
+
+    A SKU can also have quantity breaks: from a number of units on, a lower
+    contract price applies. breaks maps a SKU to pairs of the smallest
+    quantity and the price from there on. The base contract price applies
+    below the first break.
     """
 
-    def __init__(self, prices_by_sku: Mapping[str, Decimal] | None = None) -> None:
+    def __init__(
+        self,
+        prices_by_sku: Mapping[str, Decimal] | None = None,
+        *,
+        valid_from: date | None = None,
+        valid_until: date | None = None,
+        breaks: Mapping[str, Sequence[tuple[int, Decimal]]] | None = None,
+    ) -> None:
+        if valid_from is not None and valid_until is not None and valid_until < valid_from:
+            raise ValueError("price list ends before it starts")
+        self._valid_from = valid_from
+        self._valid_until = valid_until
         self._prices: dict[str, Decimal] = {}
         for sku, price in (prices_by_sku or {}).items():
             price = to_non_negative(price, f"price of {sku}")
@@ -23,16 +44,70 @@ class PriceList:
             if normalized_sku in self._prices:
                 raise ValueError(f"price list has two prices for SKU {normalized_sku}")
             self._prices[normalized_sku] = price
+        self._breaks = {normalize_sku(sku): _clean_breaks(sku, pairs) for sku, pairs in (breaks or {}).items()}
 
-    def price_for(self, product: Product) -> Decimal:
-        """Return the unit price this customer pays for the product."""
-        contract_price = self._prices.get(product.sku)
+    @classmethod
+    def percent_off(cls, products: Sequence[Product], percent: Decimal, **validity: date | None) -> "PriceList":
+        """Make a price list that gives a percentage off the list price of the given products.
+
+        Args:
+            products: The products the contract covers.
+            percent: The percentage off, from 0 up to 100.
+            **validity: valid_from and valid_until, as in the constructor.
+
+        Raises:
+            ValueError: If percent is outside 0 to 100.
+        """
+        if not ZERO <= percent <= 100:
+            raise ValueError("percent must be between 0 and 100")
+        prices = {product.sku: product.unit_price - percent_of(product.unit_price, percent) for product in products}
+        return cls(prices, **validity)
+
+    def is_valid_on(self, day: date) -> bool:
+        """Return True if the price list is in force on a day."""
+        return (self._valid_from is None or day >= self._valid_from) and (
+            self._valid_until is None or day <= self._valid_until
+        )
+
+    def price_for(self, product: Product, quantity: int = 1, on: date | None = None) -> Decimal:
+        """Return the unit price this customer pays for the product.
+
+        Args:
+            product: The product to price.
+            quantity: The units bought. Quantity breaks use it.
+            on: The day of the purchase. None skips the validity check.
+        """
+        if on is not None and not self.is_valid_on(on):
+            return product.unit_price
+        contract_price = self._contract_price(product.sku, quantity)
         if contract_price is None:
             return product.unit_price
         return min(contract_price, product.unit_price)
+
+    def saving_for(self, product: Product, quantity: int = 1, on: date | None = None) -> Decimal:
+        """Return how much less than the list price one unit costs on this price list."""
+        return product.unit_price - self.price_for(product, quantity, on)
+
+    def _contract_price(self, sku: str, quantity: int) -> Decimal | None:
+        price = self._prices.get(sku)
+        for minimum, break_price in self._breaks.get(sku, ()):
+            if quantity >= minimum:
+                price = break_price
+        return price
 
     def __contains__(self, sku: object) -> bool:
         return isinstance(sku, str) and normalize_sku(sku) in self._prices
 
     def __len__(self) -> int:
         return len(self._prices)
+
+
+def _clean_breaks(sku: str, pairs: Sequence[tuple[int, Decimal]]) -> tuple[tuple[int, Decimal], ...]:
+    cleaned = []
+    for minimum, price in sorted(pairs, key=lambda pair: pair[0]):
+        if isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 2:
+            raise ValueError(f"a quantity break of {sku} must start at 2 units or more")
+        if cleaned and cleaned[-1][0] == minimum:
+            raise ValueError(f"{sku} has two breaks at {minimum} units")
+        cleaned.append((minimum, to_non_negative(price, f"break price of {sku}")))
+    return tuple(cleaned)

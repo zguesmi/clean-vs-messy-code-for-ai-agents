@@ -1,8 +1,20 @@
 """Whether a customer is taxed, and with which rates."""
 
+from datetime import date
+from enum import Enum
+
 from invoicing.customers.customer import Customer
 from invoicing.tax.rates import TaxRates
 from invoicing.tax.table import TaxTable
+
+
+class TaxTreatment(Enum):
+    """How the tax of a document is handled."""
+
+    TAXED = "taxed"
+    EXEMPT = "exempt"
+    REVERSE_CHARGE = "reverse charge"
+    NO_CUSTOMER = "no customer"
 
 
 def is_taxed(customer: Customer | None) -> bool:
@@ -13,11 +25,25 @@ def is_taxed(customer: Customer | None) -> bool:
     return customer is not None and not customer.tax_exempt
 
 
-def tax_rates_for(customer: Customer | None, tax_table: TaxTable) -> TaxRates | None:
-    """Rates to charge the customer, or None when the document carries no tax.
+def tax_treatment(customer: Customer | None, tax_table: TaxTable) -> TaxTreatment:
+    """Return how documents for a customer are taxed under a tax table.
+
+    A tax exempt customer is exempt, also when the customer has a VAT ID.
+    """
+    if customer is None:
+        return TaxTreatment.NO_CUSTOMER
+    if customer.tax_exempt:
+        return TaxTreatment.EXEMPT
+    if tax_table.is_reverse_charge(customer):
+        return TaxTreatment.REVERSE_CHARGE
+    return TaxTreatment.TAXED
+
+
+def tax_rates_for(customer: Customer | None, tax_table: TaxTable, on: date | None = None) -> TaxRates | None:
+    """Rates to charge the customer on a day, or None when the document carries no tax.
 
     Raise UnknownJurisdictionError for a taxable customer the table does not cover.
     """
-    if not is_taxed(customer):
+    if tax_treatment(customer, tax_table) is not TaxTreatment.TAXED:
         return None
-    return tax_table.rates_for(customer.address)
+    return tax_table.rates_for(customer.address, on)

@@ -86,7 +86,7 @@ class CreditNote:
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self._line_items, self._customer, self._coupon, self._tax_table)
+        return calculate_totals(self._line_items, self._customer, self._coupon, self._tax_table, self._issue_date)
 
     @property
     def total(self) -> Decimal:

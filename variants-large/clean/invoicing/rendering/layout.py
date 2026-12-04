@@ -11,6 +11,8 @@ from invoicing.discounts.tiers import tier_discount_rate
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.totals import InvoiceTotals
 from invoicing.tax.calculation import TaxLine
+from invoicing.tax.table import TaxTable
+from invoicing.tax.taxable import TaxTreatment, tax_treatment
 
 DESCRIPTION_WIDTH = 20
 QUANTITY_WIDTH = 12
@@ -44,7 +46,9 @@ def summary_row(label: str, amount: Decimal) -> str:
     return f"{label:<{LABEL_WIDTH}}{format_amount(amount):>{AMOUNT_WIDTH}}"
 
 
-def summary_rows(totals: InvoiceTotals, customer: Customer | None, coupon: Coupon | None) -> list[str]:
+def summary_rows(
+    totals: InvoiceTotals, customer: Customer | None, coupon: Coupon | None, tax_table: TaxTable | None = None
+) -> list[str]:
     """Return the totals block: subtotal, discounts, tax and total."""
     rows = [summary_row("Subtotal", totals.subtotal)]
     if totals.tier_discount:
@@ -54,6 +58,8 @@ def summary_rows(totals: InvoiceTotals, customer: Customer | None, coupon: Coupo
         rows.append(summary_row(f"Coupon {coupon.code}", -totals.coupon_discount))
     if customer is not None and customer.tax_exempt:
         rows.append("Tax exempt")
+    elif tax_table is not None and tax_treatment(customer, tax_table) is TaxTreatment.REVERSE_CHARGE:
+        rows.append("Reverse charge")
     rows.extend(_tax_row(line) for line in totals.tax_lines)
     rows.append(summary_row("Total", totals.total))
     return rows

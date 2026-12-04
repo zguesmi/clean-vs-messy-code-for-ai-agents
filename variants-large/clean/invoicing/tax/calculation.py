@@ -71,3 +71,13 @@ def tax_lines(
         if rate > 0:
             lines.append(TaxLine(category, rate, taxable_amount, round_to_cents(taxable_amount * rate)))
     return tuple(lines)
+
+
+def effective_rate(tax: Decimal, net: Decimal) -> Decimal:
+    """Return the tax as a fraction of the net. A net of zero gives zero.
+
+    Documents with several tax categories use it to show the rate they pay on average.
+    """
+    if net <= 0:
+        return ZERO
+    return tax / net

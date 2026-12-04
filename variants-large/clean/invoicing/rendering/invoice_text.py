@@ -10,7 +10,7 @@ def render_invoice(invoice: Invoice) -> str:
         [
             _header(invoice),
             [layout.item_row(item) for item in invoice.line_items],
-            layout.summary_rows(invoice.totals, invoice.customer, invoice.coupon),
+            layout.summary_rows(invoice.totals, invoice.customer, invoice.coupon, invoice.tax_table),
         ]
     )
 

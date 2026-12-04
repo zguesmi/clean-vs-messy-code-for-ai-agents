@@ -98,7 +98,7 @@ class Order:
     def apply_coupon(self, coupon: Coupon) -> None:
         """Attach a coupon. Raise CouponError if it is expired or a coupon is already applied."""
         self._require_draft()
-        self._coupon = attach_coupon(self._coupon, coupon, self._order_date)
+        self._coupon = attach_coupon(self._coupon, coupon, self._order_date, self._customer)
 
     def remove_coupon(self) -> None:
         self._require_draft()
@@ -110,7 +110,7 @@ class Order:
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self.line_items, self._customer, self._coupon, self._tax_table)
+        return calculate_totals(self.line_items, self._customer, self._coupon, self._tax_table, self._order_date)
 
     @property
     def total(self) -> Decimal:

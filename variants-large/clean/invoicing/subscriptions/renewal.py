@@ -45,5 +45,5 @@ def renewal_invoice(subscription: "Subscription", on: date) -> Invoice:
 def preview_renewal(subscription: "Subscription", on: date) -> InvoiceTotals:
     """Return the totals a renewal on a day would have, without issuing an invoice."""
     return calculate_totals(
-        [renewal_line(subscription, on)], subscription.customer, None, subscription.tax_table
+        [renewal_line(subscription, on)], subscription.customer, None, subscription.tax_table, on
     )

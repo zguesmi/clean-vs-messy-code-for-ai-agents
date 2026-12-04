@@ -10,7 +10,7 @@ def render_credit_note(credit_note: CreditNote) -> str:
         [
             _header(credit_note),
             [layout.item_row(item) for item in credit_note.line_items],
-            layout.summary_rows(credit_note.totals, credit_note.customer, credit_note.coupon),
+            layout.summary_rows(credit_note.totals, credit_note.customer, credit_note.coupon, credit_note.tax_table),
         ]
     )
 

@@ -21,6 +21,19 @@ class TaxRates:
                 raise ValueError(f"{field} rate must be between 0 and 1, got {rate}")
             object.__setattr__(self, field, rate)
 
+    @property
+    def is_zero(self) -> bool:
+        """True if neither rate charges any tax."""
+        return self.standard == 0 and self.reduced == 0
+
+    def with_standard(self, rate: Decimal) -> "TaxRates":
+        """Return a copy with another standard rate."""
+        return TaxRates(rate, self.reduced)
+
+    def with_reduced(self, rate: Decimal) -> "TaxRates":
+        """Return a copy with another reduced rate."""
+        return TaxRates(self.standard, rate)
+
     def rate_for(self, category: TaxCategory) -> Decimal:
         """Return the rate that applies to goods of the given category."""
         if category is TaxCategory.STANDARD:

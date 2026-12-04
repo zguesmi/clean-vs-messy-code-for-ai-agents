@@ -35,6 +35,12 @@ PUBLIC_NAMES = {
     "CreditCheck",
     "ImportResult",
     "RowError",
+    "CouponBook",
+    "PriceChange",
+    "TaxTreatment",
+    "spend_to_next_tier",
+    "tax_treatment",
+    "tier_for_spend",
     # Everything else
     "Address",
     "Allocation",
