@@ -102,3 +102,14 @@ def subtotals_by_category(line_items: Sequence[LineItem]) -> dict[TaxCategory, D
 def lines_subtotal(line_items: Iterable[LineItem]) -> Decimal:
     """Return the sum of the line totals. An empty list gives 0.00."""
     return sum_amounts(item.total for item in line_items)
+
+
+def quantities_by_sku(line_items: Iterable[LineItem]) -> dict[str, int]:
+    """Return the units of each SKU over all lines, in the order the SKUs first appear.
+
+    Lines without a SKU are counted under the empty text.
+    """
+    quantities: dict[str, int] = {}
+    for item in line_items:
+        quantities[item.sku] = quantities.get(item.sku, 0) + item.quantity
+    return quantities

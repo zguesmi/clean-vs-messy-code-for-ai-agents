@@ -100,6 +100,20 @@ class CreditNote:
         """True when the note credits nothing: all its lines are free."""
         return not self.totals.subtotal
 
+    @property
+    def tax_credited(self) -> Decimal:
+        """The tax the customer gets back with the credit note."""
+        return self.totals.tax
+
+    @property
+    def net_credited(self) -> Decimal:
+        """What the customer gets back without tax: the subtotal less discounts."""
+        return self.totals.net
+
+    def covers_invoice(self, invoice_total: Decimal) -> bool:
+        """Return True if the credit note gives back the whole total of an invoice."""
+        return self.total >= invoice_total
+
     def to_dict(self) -> dict[str, object]:
         """Return the credit note as a dict of plain values. from_dict reads it back."""
         return {

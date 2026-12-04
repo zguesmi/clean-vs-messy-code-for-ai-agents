@@ -62,13 +62,23 @@ from invoicing.customers.customer import Customer, CustomerTier
 from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit
 from invoicing.customers.registry import CustomerRegistry, ImportResult, RowError
 from invoicing.discounts.coupons import Coupon, CouponBook
-from invoicing.discounts.tiers import spend_to_next_tier, tier_benefits, tier_for_spend, tier_ladder
+from invoicing.discounts.tiers import TierProgress, spend_to_next_tier, tier_benefits, tier_for_spend, tier_ladder, tier_progress
 from invoicing.documents.line_item import LineItem
-from invoicing.documents.totals import InvoiceTotals, LineNet, TotalsDifference, compare_totals, net_lines
+from invoicing.documents.lines import quantities_by_sku
+from invoicing.documents.totals import (
+    InvoiceTotals,
+    LineNet,
+    TotalsDifference,
+    calculation_steps,
+    compare_totals,
+    net_lines,
+    tax_by_category,
+    totals_to_dict,
+)
 from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus
 from invoicing.invoices.late_fees import LateFeePolicy, late_fee_schedule, late_interest
 from invoicing.invoices.payment_terms import PAYMENT_TERMS_PRESETS, PaymentTerms
-from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Parcel, Shipment, ShippingRates, split_into_parcels
+from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Parcel, Shipment, ShippingRates, shipping_quote, split_into_parcels
 from invoicing.orders.conversion import BillingProgress
 from invoicing.orders.order import DeliveryPerformance, Order, Quote
 from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, can_change, next_statuses
@@ -196,7 +206,7 @@ from invoicing.tax.category import TaxCategory, describe_category, parse_categor
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE, jurisdiction_name
 from invoicing.tax.rates import TaxRates
 from invoicing.tax.table import EU_COUNTRIES, TaxTable
-from invoicing.tax.taxable import TaxTreatment, explain_treatment, tax_treatment
+from invoicing.tax.taxable import TaxTreatment, explain_treatment, tax_treatment, treatment_counts
 
 __all__ = [
     "ALL_ERRORS",
@@ -310,6 +320,7 @@ __all__ = [
     "TaxSummary",
     "TaxTable",
     "TaxTreatment",
+    "TierProgress",
     "TierRecommendation",
     "TotalsDifference",
     "UnknownJurisdictionError",
@@ -325,6 +336,7 @@ __all__ = [
     "average_amount",
     "average_open_age",
     "business_days_in",
+    "calculation_steps",
     "can_change",
     "cash_report",
     "churn_rate",
@@ -392,6 +404,7 @@ __all__ = [
     "payment_behavior",
     "payment_status",
     "previous_business_day",
+    "quantities_by_sku",
     "quarter_label",
     "quarter_of",
     "quarter_period",
@@ -444,6 +457,7 @@ __all__ = [
     "reverse_charge_report",
     "review_credit_limit",
     "send_reminders",
+    "shipping_quote",
     "sku_prefix",
     "sku_suffix",
     "spend_to_next_tier",
@@ -451,6 +465,7 @@ __all__ = [
     "split_into_parcels",
     "subscription_summary",
     "suspend_overdue",
+    "tax_by_category",
     "tax_from_gross",
     "tax_payable",
     "tax_report",
@@ -460,10 +475,13 @@ __all__ = [
     "tier_benefits",
     "tier_for_spend",
     "tier_ladder",
+    "tier_progress",
     "tier_recommendations",
     "top_customers",
     "total_fees",
+    "totals_to_dict",
     "trailing_revenue",
+    "treatment_counts",
     "uncredited_lines",
     "vat_return",
     "weighted_average_age",

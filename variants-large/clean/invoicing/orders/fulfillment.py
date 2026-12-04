@@ -259,6 +259,25 @@ def split_into_parcels(units: Mapping[str, int], weights: Mapping[str, int], max
     return tuple(Parcel(tuple(sorted(items.items())), load) for items, load in zip(packed, loads))
 
 
+def shipping_quote(
+    units: Mapping[str, int], weights: Mapping[str, int], goods_net: Decimal, destination_country: str, rates: "ShippingRates"
+) -> tuple[Decimal, tuple[Parcel, ...]]:
+    """Return what shipping goods costs and how they are packed.
+
+    The goods are packed into parcels no heavier than the heaviest band. Each
+    parcel pays its own band charge. The free shipping limit looks at the net
+    of all the goods together: when it is reached, no parcel pays.
+
+    Raises:
+        OrderError: If one unit is heavier than the heaviest band.
+    """
+    parcels = split_into_parcels(units, weights, rates.heaviest_parcel_grams)
+    if not parcels:
+        return ZERO, ()
+    charge = sum((rates.charge(parcel.weight_grams, goods_net, destination_country) for parcel in parcels), ZERO)
+    return charge, parcels
+
+
 DEFAULT_SHIPPING_RATES = ShippingRates(
     bands=(
         (500, Decimal("4.90")),

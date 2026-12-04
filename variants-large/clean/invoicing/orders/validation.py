@@ -113,3 +113,21 @@ def _line_warnings(order: "Order") -> list[OrderProblem]:
         if line.is_free:
             problems.append(OrderProblem(WARNING, "free_line", f"line {line.description!r} is free"))
     return problems
+
+
+def shipment_problem(order: "Order", sku: str, quantity: int) -> str | None:
+    """Return why a shipment of a SKU could not ship now, or None when it could.
+
+    The check does not ship anything. It tells staff in advance what ship would refuse.
+    """
+    if not order.status.accepts_shipments:
+        return f"an order that is {order.status.value} cannot ship"
+    key = sku.strip().upper()
+    waiting = order.backorder.get(key, 0)
+    if key not in order.quantities():
+        return f"order has no SKU {key}"
+    if quantity <= 0:
+        return "quantity must be positive"
+    if quantity > waiting:
+        return f"cannot ship {quantity} of {key}, only {waiting} on backorder"
+    return None

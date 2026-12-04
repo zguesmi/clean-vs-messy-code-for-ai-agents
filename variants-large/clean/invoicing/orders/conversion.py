@@ -9,6 +9,7 @@ from invoicing.core.errors import OrderError
 from invoicing.core.money import ZERO, sum_amounts
 from invoicing.core.numbering import format_number
 from invoicing.documents.line_item import LineItem
+from invoicing.documents.lines import quantities_by_sku
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders.fulfillment import Fulfillment
 from invoicing.tax.category import TaxCategory
@@ -109,7 +110,7 @@ class BillingProgress:
 
 def billing_progress(order: "Order", fulfillment: Fulfillment) -> BillingProgress:
     """Work out how much of an order is cancelled, waiting to ship, shipped but not invoiced, and invoiced."""
-    ordered_units = _units_by_sku(order)
+    ordered_units = quantities_by_sku(order.line_items)
     invoiced_units = {sku: fulfillment.invoiced_quantity(sku) for sku in ordered_units}
     return BillingProgress(
         ordered=_value(order, ordered_units),
@@ -118,13 +119,6 @@ def billing_progress(order: "Order", fulfillment: Fulfillment) -> BillingProgres
         shipped_not_invoiced=_value(order, fulfillment.uninvoiced),
         invoiced=_value(order, invoiced_units),
     )
-
-
-def _units_by_sku(order: "Order") -> dict[str, int]:
-    units: dict[str, int] = {}
-    for line in order.line_items:
-        units[line.sku] = units.get(line.sku, 0) + line.quantity
-    return units
 
 
 def _value(order: "Order", units: dict[str, int]) -> Decimal:

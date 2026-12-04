@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.money import ZERO, allocate_amount, sum_amounts
+from invoicing.core.money import ZERO, allocate_amount, format_amount, sum_amounts
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon
 from invoicing.discounts.tiers import tier_discount
@@ -150,3 +150,52 @@ def compare_totals(before: InvoiceTotals, after: InvoiceTotals) -> TotalsDiffere
         after.tax - before.tax,
         after.total - before.total,
     )
+
+
+def calculation_steps(totals: InvoiceTotals, customer: Customer | None = None, coupon: Coupon | None = None) -> tuple[str, ...]:
+    """Explain how a document total came about, one step per line, in the order of the calculation.
+
+    Support staff use it to answer "how did you get this amount". The steps
+    are the subtotal, the tier discount, the coupon, the tax lines and the
+    total. Steps that changed nothing are left out.
+    """
+    steps = [f"Subtotal of the lines: {format_amount(totals.subtotal)}"]
+    if totals.tier_discount:
+        who = f"{customer.tier.value} tier" if customer is not None else "tier"
+        steps.append(f"Less {who} discount: {format_amount(totals.tier_discount)}")
+    if totals.coupon_discount:
+        name = f"coupon {coupon.code}" if coupon is not None else "coupon"
+        steps.append(f"Less {name}: {format_amount(totals.coupon_discount)}")
+    steps.append(f"Net after discounts: {format_amount(totals.net)}")
+    for line in totals.tax_lines:
+        steps.append(
+            f"Plus {line.category.value} tax {(line.rate * 100).normalize():f}% on {format_amount(line.taxable_amount)}: {format_amount(line.tax)}"
+        )
+    steps.append(f"Total: {format_amount(totals.total)}")
+    return tuple(steps)
+
+
+def totals_to_dict(totals: InvoiceTotals) -> dict[str, object]:
+    """Return totals as a dict of amounts as text, with the tax lines as a list of dicts."""
+    return {
+        "subtotal": str(totals.subtotal),
+        "tier_discount": str(totals.tier_discount),
+        "coupon_discount": str(totals.coupon_discount),
+        "net": str(totals.net),
+        "tax_lines": [
+            {
+                "category": line.category.value,
+                "rate": str(line.rate),
+                "taxable_amount": str(line.taxable_amount),
+                "tax": str(line.tax),
+            }
+            for line in totals.tax_lines
+        ],
+        "tax": str(totals.tax),
+        "total": str(totals.total),
+    }
+
+
+def tax_by_category(totals: InvoiceTotals) -> dict[TaxCategory, Decimal]:
+    """Return the tax of each category of a document, in the order of its tax lines."""
+    return {line.category: line.tax for line in totals.tax_lines}

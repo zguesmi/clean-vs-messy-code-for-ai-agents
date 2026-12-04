@@ -9,6 +9,7 @@ from invoicing.core.dates import ReportPeriod, add_months, months_of_year, quart
 from invoicing.core.money import ZERO, average_amount, median_amount, percent_rate, sum_amounts
 from invoicing.customers.customer import CustomerTier
 from invoicing.discounts.tiers import tier_for_spend
+from invoicing.documents.lines import quantities_by_sku
 from invoicing.documents.totals import net_by_category
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders.order import Order
@@ -325,18 +326,11 @@ def order_backlog(orders: Iterable[Order]) -> tuple[BacklogRow, ...]:
         units = 0
         value = ZERO
         for order in selected:
-            waiting = order.backorder if order.backorder or order.status.accepts_shipments else _all_units(order)
+            waiting = order.backorder if order.backorder or order.status.accepts_shipments else quantities_by_sku(order.line_items)
             units += sum(waiting.values())
             value += sum_amounts(_unshipped_value(order, waiting))
         rows.append(BacklogRow(status, len(selected), units, value))
     return tuple(rows)
-
-
-def _all_units(order: Order) -> dict[str, int]:
-    units: dict[str, int] = {}
-    for line in order.line_items:
-        units[line.sku] = units.get(line.sku, 0) + line.quantity
-    return units
 
 
 def _unshipped_value(order: Order, waiting: dict[str, int]) -> list[Decimal]:

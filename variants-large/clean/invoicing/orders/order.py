@@ -16,13 +16,21 @@ from invoicing.customers.credit_limit import CreditCheck, credit_check
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon, attach_coupon
 from invoicing.documents.line_item import LineItem
-from invoicing.documents.lines import LineList
+from invoicing.documents.lines import LineList, quantities_by_sku
 from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders import conversion
-from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Fulfillment, Parcel, Shipment, ShippingRates, split_into_parcels
+from invoicing.orders.fulfillment import (
+    DEFAULT_SHIPPING_RATES,
+    Fulfillment,
+    Parcel,
+    Shipment,
+    ShippingRates,
+    shipping_quote,
+    split_into_parcels,
+)
 from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, days_in_status, require_change, require_quote_change
-from invoicing.orders.validation import OrderProblem, order_problems, validate_order
+from invoicing.orders.validation import OrderProblem, order_problems, shipment_problem, validate_order
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
@@ -152,6 +160,14 @@ class Order:
         """The catalog products added with add_product, by SKU. Their quantity rules are checked on confirm."""
         return dict(self._products)
 
+    def quantities(self) -> dict[str, int]:
+        """Return the ordered units per SKU, in the order the SKUs first appear."""
+        return quantities_by_sku(self.line_items)
+
+    def shipment_problem(self, sku: str, quantity: int) -> str | None:
+        """Return why a shipment would be refused, or None when ship would accept it. Nothing ships."""
+        return shipment_problem(self, sku, quantity)
+
     def quantity_of(self, sku: str) -> int:
         """Return how many units of a SKU the order holds, over all its lines."""
         return self._lines.quantity_of(normalize_sku(sku))
@@ -226,7 +242,7 @@ class Order:
         require_change(self._status, OrderStatus.CONFIRMED)
         validate_order(self, outstanding)
         self._change_status(OrderStatus.CONFIRMED, on)
-        self._fulfillment = Fulfillment({sku: self._lines.quantity_of(sku) for sku in self._ordered_skus()})
+        self._fulfillment = Fulfillment(quantities_by_sku(self.line_items))
 
     def cancel(self, reason: str = "", on: date | None = None) -> None:
         """Cancel a draft or confirmed order. Raise OrderError once goods have shipped."""
@@ -363,6 +379,27 @@ class Order:
         weights = {line.sku: line.weight_grams for line in self.line_items}
         return split_into_parcels(self.backorder, weights, max_grams)
 
+    def shipping_quote(self, rates: ShippingRates | None = None) -> tuple[Decimal, tuple[Parcel, ...]]:
+        """Return what shipping the goods on backorder would cost, and how they are packed.
+
+        Rates default to the shipping rates of the order, else to the default rates.
+        Free shipping looks at the net of the goods on backorder.
+        """
+        used = rates or self._shipping_rates or DEFAULT_SHIPPING_RATES
+        weights = {line.sku: line.weight_grams for line in self.line_items}
+        net = calculate_totals(self._backorder_lines(), self._customer, None, self._tax_table, self._order_date).net
+        return shipping_quote(self.backorder, weights, net, self._customer.address.country, used)
+
+    def _backorder_lines(self) -> list[LineItem]:
+        remaining = dict(self.backorder)
+        lines = []
+        for line in self.line_items:
+            quantity = min(line.quantity, remaining.get(line.sku, 0))
+            if quantity:
+                remaining[line.sku] -= quantity
+                lines.append(line.with_quantity(quantity))
+        return lines
+
     def proforma_invoice(self, on: date) -> Invoice:
         """Return a draft invoice of the whole order, dated on, that does not change the order.
 
@@ -419,9 +456,6 @@ class Order:
     def invoiced_total(self) -> Decimal:
         """The total of all invoices of this order so far."""
         return sum((invoice.total for invoice in self._invoices), Decimal("0.00"))
-
-    def _ordered_skus(self) -> list[str]:
-        return list(dict.fromkeys(line.sku for line in self.line_items))
 
     def _require_draft(self) -> None:
         if self._status is not OrderStatus.DRAFT:

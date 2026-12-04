@@ -1,5 +1,6 @@
 """Tier discounts: the loyalty discount of each customer tier."""
 
+from dataclasses import dataclass
 from decimal import Decimal
 
 from invoicing.core.money import ZERO, round_to_cents
@@ -63,3 +64,31 @@ def tier_ladder() -> tuple[tuple[CustomerTier, Decimal], ...]:
     """Return the tiers from the lowest to the highest, each with the spend over twelve months that earns it."""
     thresholds = dict(TIER_SPEND_THRESHOLDS)
     return tuple((tier, thresholds.get(tier, ZERO)) for tier in CustomerTier)
+
+
+@dataclass(frozen=True)
+class TierProgress:
+    """How far a customer is from the next tier.
+
+    spend is the spend over twelve months. next_tier is None at the top.
+    missing is what is left to spend for the next tier. progress is the
+    spend as a fraction of the threshold of the next tier, to four decimals, at most one.
+    """
+
+    earned_tier: CustomerTier
+    next_tier: CustomerTier | None
+    spend: Decimal
+    missing: Decimal | None
+    progress: Decimal
+
+
+def tier_progress(spend: Decimal) -> TierProgress:
+    """Return the tier a spend has earned and how far it is from the next one."""
+    earned = tier_for_spend(spend)
+    thresholds = tier_ladder()
+    position = [tier for tier, _ in thresholds].index(earned)
+    if position + 1 >= len(thresholds):
+        return TierProgress(earned, None, spend, None, Decimal("1.0000"))
+    next_tier, threshold = thresholds[position + 1]
+    fraction = min(spend / threshold, Decimal("1")).quantize(Decimal("0.0001"))
+    return TierProgress(earned, next_tier, spend, threshold - spend, fraction)

@@ -1,5 +1,6 @@
 """Whether a customer is taxed, and with which rates."""
 
+from collections.abc import Iterable
 from datetime import date
 from enum import Enum
 
@@ -66,3 +67,11 @@ def explain_treatment(customer: Customer | None, tax_table: TaxTable, on: date |
         )
     rates = tax_table.rates_for(customer.address, on)
     return f"{customer.name} is taxed in {tax_table.jurisdiction_for(customer.address)}: {rates.describe()}."
+
+
+def treatment_counts(customers: Iterable[Customer | None], tax_table: TaxTable) -> dict[TaxTreatment, int]:
+    """Count how many customers fall under each tax treatment. Every treatment is in the result, with zero for none."""
+    counts = {treatment: 0 for treatment in TaxTreatment}
+    for customer in customers:
+        counts[tax_treatment(customer, tax_table)] += 1
+    return counts
