@@ -428,7 +428,7 @@ def quote_cancellation(subscription: "Subscription", on: date) -> ChangeQuote:
 
     Raise SubscriptionError unless the subscription is active.
     """
-    return _quote_credit(subscription, on, "cancel")
+    return _qc(subscription, on, "cancel")
 
 
 def quote_pause(subscription: "Subscription", on: date) -> ChangeQuote:
@@ -436,7 +436,7 @@ def quote_pause(subscription: "Subscription", on: date) -> ChangeQuote:
 
     Raise SubscriptionError unless the subscription is active.
     """
-    return _quote_credit(subscription, on, "pause")
+    return _qc(subscription, on, "pause")
 
 
 def quote_plan_change(subscription: "Subscription", plan: Plan, on: date) -> ChangeQuote:
@@ -449,7 +449,7 @@ def quote_plan_change(subscription: "Subscription", plan: Plan, on: date) -> Cha
     return ChangeQuote("change plan", on, period_days(start, end) - (on - start).days, period_days(start, end), change.net)
 
 
-def _quote_credit(subscription: "Subscription", on: date, action: str) -> ChangeQuote:
+def _qc(subscription: "Subscription", on: date, action: str) -> ChangeQuote:
     subscription.require_active(f"{action}")
     start, end = subscription.current_period(on)
     price = subscription.billed_price_with(subscription.plan, on)

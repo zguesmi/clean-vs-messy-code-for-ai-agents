@@ -450,7 +450,7 @@ def allocate_with_target(
     ordered = order_candidates(candidates, strategy)
     ordered.sort(key=lambda candidate: candidate.invoice_number != target)
     if strategy is AllocationStrategy.PRO_RATA:
-        return _allocate_pro_rata(amount, ordered, target)
+        return _apr(amount, ordered, target)
     return allocate_payment(amount, [(candidate.invoice_number, candidate.open_amount) for candidate in ordered])
 
 
@@ -585,7 +585,7 @@ def _named_invoice(payment: "Payment", available: dict[str, tuple[str, Decimal]]
     return None
 
 
-def _allocate_pro_rata(amount: Decimal, ordered: Sequence[Candidate], target: str) -> tuple[Allocation, ...]:
+def _apr(amount: Decimal, ordered: Sequence[Candidate], target: str) -> tuple[Allocation, ...]:
     """Pay the target invoice first, then share what is left over the other invoices by their open amounts.
 
     No invoice gets more than it has open. Cents that rounding leaves over go

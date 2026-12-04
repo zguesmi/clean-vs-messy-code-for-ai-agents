@@ -300,7 +300,7 @@ class Address:
         object.__setattr__(self, "region", self.region.strip().upper())
         object.__setattr__(self, "street", self.street.strip())
         object.__setattr__(self, "city", self.city.strip())
-        object.__setattr__(self, "postal_code", _normalize_postal_code(country, self.postal_code))
+        object.__setattr__(self, "postal_code", _npc(country, self.postal_code))
 
     @property
     def code(self) -> str:
@@ -339,7 +339,7 @@ class Address:
         return " ".join(part for part in parts if part)
 
 
-def _normalize_postal_code(country: str, text: str) -> str:
+def _npc(country: str, text: str) -> str:
     code = text.strip().upper()
     if not code:
         return ""
@@ -427,8 +427,8 @@ class Customer:
             object.__setattr__(self, "credit_limit", to_non_negative(self.credit_limit, "credit_limit"))
         object.__setattr__(self, "customer_id", customer_id)
         object.__setattr__(self, "name", name)
-        object.__setattr__(self, "email", _clean_email(self.email))
-        object.__setattr__(self, "vat_id", _clean_vat_id(self.vat_id))
+        object.__setattr__(self, "email", _cem(self.email))
+        object.__setattr__(self, "vat_id", _cvat(self.vat_id))
 
     @property
     def vat_country(self) -> str:
@@ -559,14 +559,14 @@ class Customer:
         return dataclasses.replace(self, credit_limit=credit_limit)
 
 
-def _clean_email(text: str) -> str:
+def _cem(text: str) -> str:
     email = text.strip().lower()
     if email and not _EMAIL.fullmatch(email):
         raise ValueError(f"not an email address: {text!r}")
     return email
 
 
-def _clean_vat_id(text: str) -> str:
+def _cvat(text: str) -> str:
     vat_id = _VAT_SEPARATORS.sub("", text).upper()
     if vat_id and not _VAT_ID.fullmatch(vat_id):
         raise ValueError(f"not a VAT ID: {text!r}")
@@ -697,7 +697,7 @@ class CustomerRegistry:
         """
         groups: dict[tuple[str, str], list[Customer]] = {}
         for customer in self._customers.values():
-            keys = [("name", _name_key(customer.name))]
+            keys = [("name", _nk(customer.name))]
             if customer.email:
                 keys.append(("email", customer.email))
             if customer.vat_id:
@@ -842,7 +842,7 @@ def _limit_from_text(text: str) -> Decimal | None:
 _COMPANY_ENDINGS = {"ltd", "limited", "gmbh", "ag", "inc", "llc", "sa", "sarl", "bv", "nv", "co", "corp", "plc"}
 
 
-def _name_key(name: str) -> str:
+def _nk(name: str) -> str:
     words = [word.strip(".,").casefold() for word in name.split()]
     return " ".join(word for word in words if word and word not in _COMPANY_ENDINGS)
 
@@ -1137,9 +1137,9 @@ class Product:
             raise ValueError("sku must not be empty")
         if not name:
             raise ValueError("name must not be empty")
-        _require_whole(self.weight_grams, "weight_grams", minimum=0)
-        _require_whole(self.min_order_quantity, "min_order_quantity", minimum=1)
-        _require_whole(self.order_multiple, "order_multiple", minimum=1)
+        _rw(self.weight_grams, "weight_grams", minimum=0)
+        _rw(self.min_order_quantity, "min_order_quantity", minimum=1)
+        _rw(self.order_multiple, "order_multiple", minimum=1)
         object.__setattr__(self, "sku", sku)
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "unit_price", unit_price)
@@ -1223,7 +1223,7 @@ class Product:
         return None
 
 
-def _require_whole(value: object, field: str, minimum: int) -> None:
+def _rw(value: object, field: str, minimum: int) -> None:
     if isinstance(value, bool) or not isinstance(value, int):
         raise TypeError(f"{field} must be a whole number")
     if value < minimum:
@@ -1857,7 +1857,7 @@ class PriceList:
             if normalized_sku in self._prices:
                 raise ValueError(f"price list has two prices for SKU {normalized_sku}")
             self._prices[normalized_sku] = price
-        self._breaks = {normalize_sku(sku): _clean_breaks(sku, pairs) for sku, pairs in (breaks or {}).items()}
+        self._breaks = {normalize_sku(sku): _cb(sku, pairs) for sku, pairs in (breaks or {}).items()}
 
     @classmethod
     def percent_off(cls, products: Sequence[Product], percent: Decimal, **validity: date | None) -> "PriceList":
@@ -2005,7 +2005,7 @@ class PriceList:
         return set(self._prices) | set(self._breaks)
 
 
-def _clean_breaks(sku: str, pairs: Sequence[tuple[int, Decimal]]) -> tuple[tuple[int, Decimal], ...]:
+def _cb(sku: str, pairs: Sequence[tuple[int, Decimal]]) -> tuple[tuple[int, Decimal], ...]:
     cleaned = []
     for minimum, price in sorted(pairs, key=lambda pair: pair[0]):
         if isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 2:
@@ -3154,10 +3154,10 @@ class LineItem:
         return cls(
             str(data["description"]),
             Decimal(str(data["unit_price"])),
-            _whole_number(data["quantity"], "quantity"),
+            _wn(data["quantity"], "quantity"),
             parse_category(str(data.get("tax_category", "standard"))),
             str(data.get("sku", "")),
-            _whole_number(data.get("weight_grams", 0), "weight_grams"),
+            _wn(data.get("weight_grams", 0), "weight_grams"),
         )
 
     def with_quantity(self, quantity: int) -> "LineItem":
@@ -3208,7 +3208,7 @@ class LineItem:
         return rnd(self.unit_price * self.quantity)
 
 
-def _whole_number(value: object, field: str) -> int:
+def _wn(value: object, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, str)) or (isinstance(value, str) and not value.strip().lstrip("-").isdigit()):
         raise ValueError(f"{field} must be a whole number, got {value!r}")
     return int(value)

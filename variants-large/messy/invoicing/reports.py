@@ -197,7 +197,7 @@ def _rep(kind, src, a, b=None, c=None):
         if not src.knows_customer(a):
             raise PaymentError(f"ledger has nothing of customer {a}")
         opening = src.balance(a, per.day_before)
-        entries = _entries(src, a, per, opening)
+        entries = _stm(src, a, per, opening)
         items = []
         for inv in src.invoices(a, per.end):
             amt = src.open_amount(inv.number, per.end)
@@ -524,7 +524,7 @@ def monthly_recurring_revenue(subscriptions: Iterable[Subscription], on: date) -
     A subscription counts from its start date. A yearly period price counts
     as a twelfth. Seats and add-ons are part of the price.
     """
-    return sum_amounts(_monthly_amount(subscription) for subscription in subscriptions if _is_recurring(subscription, on))
+    return sum_amounts(_mo(subscription) for subscription in subscriptions if _rec(subscription, on))
 
 
 def subscription_summary(subscriptions: Iterable[Subscription], on: date) -> SubscriptionSummary:
@@ -533,11 +533,11 @@ def subscription_summary(subscriptions: Iterable[Subscription], on: date) -> Sub
     Subscriptions that start after the day are not counted.
     """
     started = [subscription for subscription in subscriptions if subscription.start_date <= on]
-    recurring = [subscription for subscription in started if _is_recurring(subscription, on)]
+    recurring = [subscription for subscription in started if _rec(subscription, on)]
     plans = []
     for code in sorted({subscription.plan.code for subscription in recurring}):
         on_plan = [subscription for subscription in recurring if subscription.plan.code == code]
-        plans.append(PlanRecurringRevenue(code, len(on_plan), sum_amounts(_monthly_amount(s) for s in on_plan)))
+        plans.append(PlanRecurringRevenue(code, len(on_plan), sum_amounts(_mo(s) for s in on_plan)))
     return SubscriptionSummary(
         on,
         len(recurring),
@@ -602,8 +602,8 @@ def mrr_movement(subscriptions: Iterable[Subscription], start: date, end: date) 
     """
     period = ReportPeriod(start, end)
     subscriptions = list(subscriptions)
-    new = sum_amounts(_monthly_amount(s) for s in subscriptions if period.contains(s.start_date))
-    lost = sum_amounts(_monthly_amount(s) for s in subscriptions if s.ended_on is not None and period.contains(s.ended_on))
+    new = sum_amounts(_mo(s) for s in subscriptions if period.contains(s.start_date))
+    lost = sum_amounts(_mo(s) for s in subscriptions if s.ended_on is not None and period.contains(s.ended_on))
     return MrrMovement(new, lost)
 
 
@@ -626,11 +626,11 @@ def churn_rate(subscriptions: Iterable[Subscription], start: date, end: date) ->
     return (Decimal(lost) / len(running)).quantize(Decimal("0.0001"))
 
 
-def _is_recurring(subscription: Subscription, on: date) -> bool:
+def _rec(subscription: Subscription, on: date) -> bool:
     return subscription.status is SubscriptionStatus.ACTIVE and subscription.start_date <= on
 
 
-def _monthly_amount(subscription: Subscription) -> Decimal:
+def _mo(subscription: Subscription) -> Decimal:
     return rnd(subscription.period_price * subscription.periods_per_year / 12)
 
 
@@ -836,13 +836,13 @@ def revenue_report(ledger: Ledger, start: date, end: date) -> RevenueReport:
 
 def revenue_by_month(ledger: Ledger, year: int) -> tuple[PeriodRevenue, ...]:
     """Return the revenue of each of the twelve months of a year."""
-    return tuple(_period_revenue(ledger, period, f"{period.start:%Y-%m}") for period in months_of_year(year))
+    return tuple(_prev(ledger, period, f"{period.start:%Y-%m}") for period in months_of_year(year))
 
 
 def revenue_by_quarter(ledger: Ledger, year: int) -> tuple[PeriodRevenue, ...]:
     """Return the revenue of each of the four quarters of a year."""
     return tuple(
-        _period_revenue(ledger, period, quarter_label(period.start)) for period in quarters_of_year(year)
+        _prev(ledger, period, quarter_label(period.start)) for period in quarters_of_year(year)
     )
 
 
@@ -978,7 +978,7 @@ def _unshipped_value(order: Order, waiting: dict[str, int]) -> list[Decimal]:
     return values
 
 
-def _period_revenue(ledger: Ledger, period: ReportPeriod, label: str) -> PeriodRevenue:
+def _prev(ledger: Ledger, period: ReportPeriod, label: str) -> PeriodRevenue:
     report = revenue_report(ledger, period.start, period.end)
     return PeriodRevenue(label, period.start, period.end, report.invoiced, report.credited)
 
@@ -1087,7 +1087,7 @@ def revenue_by_country(ledger: Ledger, start: date, end: date) -> tuple[GroupRev
 
     A customer counts in the country of its address. Ties are sorted by country code.
     """
-    return _revenue_by_group(ledger, start, end, lambda customer: customer.address.country)
+    return _rbg(ledger, start, end, lambda customer: customer.address.country)
 
 
 def revenue_by_tier(ledger: Ledger, start: date, end: date) -> tuple[GroupRevenue, ...]:
@@ -1095,10 +1095,10 @@ def revenue_by_tier(ledger: Ledger, start: date, end: date) -> tuple[GroupRevenu
 
     A customer counts in the tier it has on the documents. Ties are sorted by tier name.
     """
-    return _revenue_by_group(ledger, start, end, lambda customer: customer.tier.value)
+    return _rbg(ledger, start, end, lambda customer: customer.tier.value)
 
 
-def _revenue_by_group(ledger: Ledger, start: date, end: date, key) -> tuple[GroupRevenue, ...]:
+def _rbg(ledger: Ledger, start: date, end: date, key) -> tuple[GroupRevenue, ...]:
     groups: dict[str, list] = {}
     for row, customer in _customer_rows(ledger, start, end):
         entry = groups.setdefault(key(customer), [set(), ZERO, ZERO])
@@ -1210,7 +1210,7 @@ def reverse_charge_report(ledger: Ledger, start: date, end: date) -> tuple[Rever
     """
     period = ReportPeriod(start, end)
     sales: dict[str, list] = {}
-    for sign, document in _documents(ledger, period):
+    for sign, document in _docs(ledger, period):
         customer = document.customer
         if customer is None or tax_treatment(customer, document.tax_table) is not TaxTreatment.REVERSE_CHARGE:
             continue
@@ -1233,7 +1233,7 @@ def tax_payable(report: TaxReport) -> Decimal:
     return report.total_tax
 
 
-def _documents(ledger: Ledger, period: ReportPeriod):
+def _docs(ledger: Ledger, period: ReportPeriod):
     for invoice in ledger.invoices_between(period):
         yield 1, invoice
     for note in ledger.credit_notes_between(period):
@@ -1310,7 +1310,7 @@ def eu_consumer_sales(ledger: Ledger, start: date, end: date) -> tuple[ConsumerS
     """
     period = ReportPeriod(start, end)
     sales: dict[str, list[Decimal]] = {}
-    for sign, document in _documents(ledger, period):
+    for sign, document in _docs(ledger, period):
         customer = document.customer
         if customer is None or customer.tax_exempt or customer.vat_id:
             continue
@@ -1348,7 +1348,7 @@ def tax_by_customer(ledger: Ledger, start: date, end: date) -> tuple[CustomerTax
     """
     period = ReportPeriod(start, end)
     rows: dict[str, list] = {}
-    for sign, document in _documents(ledger, period):
+    for sign, document in _docs(ledger, period):
         customer = document.customer
         if customer is None:
             continue
@@ -1418,7 +1418,7 @@ def customer_statement(ledger: Ledger, customer_id: str, start: date, end: date)
     return _rep("statement", ledger, customer_id, start, end)
 
 
-def _entries(ledger: Ledger, customer_id: str, period: ReportPeriod, opening: Decimal) -> tuple[StatementEntry, ...]:
+def _stm(ledger: Ledger, customer_id: str, period: ReportPeriod, opening: Decimal) -> tuple[StatementEntry, ...]:
     raw = [(i.issue_date, INVOICE, i.number, i.total) for i in ledger.invoices(customer_id)]
     raw += [(n.issue_date, CREDIT_NOTE, n.number, -n.total) for n in ledger.credit_notes(customer_id)]
     raw += [(p.received_on, PAYMENT, p.reference, -p.amount) for p in ledger.payments(customer_id)]
@@ -1481,11 +1481,11 @@ def account_summary(ledger: Ledger, customer_id: str, on: date) -> AccountSummar
         max((on - invoice.issue_date).days for invoice in open_invoices) if open_invoices else None,
         max(payments) if payments else None,
         ledger.average_days_to_pay(customer_id),
-        _utilization(ledger, customer_id, sum_amounts(open_amounts.values())),
+        _util(ledger, customer_id, sum_amounts(open_amounts.values())),
     )
 
 
-def _utilization(ledger: Ledger, customer_id: str, open_total: Decimal) -> Decimal | None:
+def _util(ledger: Ledger, customer_id: str, open_total: Decimal) -> Decimal | None:
     invoices = ledger.invoices(customer_id)
     if not invoices:
         return None
@@ -1604,7 +1604,7 @@ def report_to_csv(report: object) -> str:
     return buffer.getvalue()
 
 
-def _aging_rows(report: AgingReport) -> list[list]:
+def _agr(report: AgingReport) -> list[list]:
     header = ["customer_id", "customer_name", "current", "days_1_30", "days_31_60", "days_61_90", "over_90", "total"]
     rows = [header]
     for row in report.rows:
@@ -1658,7 +1658,7 @@ _RECORDS = {Dashboard, AccountSummary, InvoiceStatistics, VatReturn}
 
 
 _WRITERS = {
-    AgingReport: _aging_rows,
+    AgingReport: _agr,
     RevenueReport: _revenue_rows,
     TaxReport: _tax_rows,
     Statement: _statement_rows,

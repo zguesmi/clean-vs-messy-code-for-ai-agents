@@ -1266,7 +1266,7 @@ def credit_price_difference(
     """
     new_price = to_non_negative(new_unit_price, "new_unit_price")
     wanted = sku.strip().upper()
-    remaining = _remaining_quantities(invoice)
+    remaining = _rem(invoice)
     lines = []
     for key, quantity in remaining.items():
         if key.sku != wanted:
@@ -1277,7 +1277,7 @@ def credit_price_difference(
             lines.append(LineItem(f"{key.description} (price adjustment)", key.unit_price - new_price, quantity, key.tax_category, key.sku))
     if not lines:
         raise CreditNoteError(f"invoice {invoice.number} has no uncredited units of {wanted}")
-    return _credit_adjustment(invoice, lines, issue_date, reason or "Price adjustment", CreditReason.PRICE_ADJUSTMENT)
+    return _adj(invoice, lines, issue_date, reason or "Price adjustment", CreditReason.PRICE_ADJUSTMENT)
 
 
 def credit_bundle_component(
@@ -1298,12 +1298,12 @@ def credit_bundle_component(
         raise CreditNoteError(f"{wanted} is not a component of bundle {bundle.sku}")
     if quantity < 1:
         raise CreditNoteError("quantity must be at least 1")
-    bundle_line = next((key for key, left in _remaining_quantities(invoice).items() if key.sku == bundle.sku and left >= quantity), None)
+    bundle_line = next((key for key, left in _rem(invoice).items() if key.sku == bundle.sku and left >= quantity), None)
     if bundle_line is None:
         raise CreditNoteError(f"invoice {invoice.number} has fewer than {quantity} uncredited units of bundle {bundle.sku}")
     component = next(product for product, _ in bundle.components if product.sku == wanted)
     line = LineItem(f"{component.name} of {bundle_line.description}", shares[wanted], quantity, bundle_line.tax_category, bundle.sku)
-    return _credit_adjustment(invoice, [line], issue_date, f"Component {wanted} of bundle {bundle.sku}", CreditReason.RETURN)
+    return _adj(invoice, [line], issue_date, f"Component {wanted} of bundle {bundle.sku}", CreditReason.RETURN)
 
 
 def credit_shipping(invoice: Invoice, *, issue_date: date | None = None, reason: str = "") -> CreditNote:
@@ -1314,7 +1314,7 @@ def credit_shipping(invoice: Invoice, *, issue_date: date | None = None, reason:
     """
     lines = [
         key.with_quantity(quantity)
-        for key, quantity in _remaining_quantities(invoice).items()
+        for key, quantity in _rem(invoice).items()
         if key.sku == SHIPPING_SKU and quantity > 0
     ]
     if not lines:
@@ -1333,10 +1333,10 @@ def uncredited_lines(invoice: Invoice) -> tuple[LineItem, ...]:
 
     Lines that are fully credited are left out.
     """
-    return tuple(key.with_quantity(quantity) for key, quantity in _remaining_quantities(invoice).items() if quantity > 0)
+    return tuple(key.with_quantity(quantity) for key, quantity in _rem(invoice).items() if quantity > 0)
 
 
-def _credit_adjustment(invoice: Invoice, lines: list[LineItem], issue_date: date | None, reason: str, code: CreditReason) -> CreditNote:
+def _adj(invoice: Invoice, lines: list[LineItem], issue_date: date | None, reason: str, code: CreditReason) -> CreditNote:
     """Make a credit note for lines that are not copies of invoice lines, and check its amount."""
     credit_note = CreditNote(
         invoice.customer,
@@ -1348,30 +1348,30 @@ def _credit_adjustment(invoice: Invoice, lines: list[LineItem], issue_date: date
         tax_table=invoice.tax_table,
         reason_code=code,
     )
-    _check_amount_limit(invoice, credit_note)
+    _chk(invoice, credit_note)
     invoice.record_credit_note(credit_note)
     return credit_note
 
 
-def _line_key(line: LineItem) -> LineItem:
+def _k1(line: LineItem) -> LineItem:
     """Return the line with quantity one. Two lines with the same key are the same goods."""
     return line.with_quantity(1)
 
 
-def _remaining_quantities(invoice: Invoice) -> dict[LineItem, int]:
+def _rem(invoice: Invoice) -> dict[LineItem, int]:
     """Units of each invoice line that no credit note has taken yet.
 
     Adjustment notes, such as price adjustments, do not take units.
     """
     remaining: dict[LineItem, int] = {}
     for line in invoice.line_items:
-        key = _line_key(line)
+        key = _k1(line)
         remaining[key] = remaining.get(key, 0) + line.quantity
     for credit_note in invoice.credit_notes:
         if credit_note.reason_code is CreditReason.PRICE_ADJUSTMENT:
             continue
         for line in credit_note.line_items:
-            key = _line_key(line)
+            key = _k1(line)
             if key in remaining:
                 remaining[key] -= line.quantity
     return remaining
@@ -1379,7 +1379,7 @@ def _remaining_quantities(invoice: Invoice) -> dict[LineItem, int]:
 
 
 
-def _check_amount_limit(invoice: Invoice, credit_note: CreditNote) -> None:
+def _chk(invoice: Invoice, credit_note: CreditNote) -> None:
     credited = sum_amounts(note.total for note in invoice.credit_notes) + credit_note.total
     if credited > invoice.total:
         raise CreditNoteError(

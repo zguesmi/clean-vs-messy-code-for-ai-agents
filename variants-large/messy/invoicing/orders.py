@@ -701,7 +701,7 @@ def invoice_shipped(order: "Order", fulfillment: Fulfillment, on: date) -> Invoi
         tax_table=order.tax_table,
         purchase_order=order.purchase_order,
     )
-    lines = _billable_lines(order, fulfillment, to_bill)
+    lines = _bl(order, fulfillment, to_bill)
     for line in lines:
         invoice.add(line)
     if bills_whole_order and order.coupon is not None:
@@ -714,7 +714,7 @@ def invoice_shipped(order: "Order", fulfillment: Fulfillment, on: date) -> Invoi
     return invoice
 
 
-def _billable_lines(order: "Order", fulfillment: Fulfillment, to_bill: dict[str, int]) -> list[LineItem]:
+def _bl(order: "Order", fulfillment: Fulfillment, to_bill: dict[str, int]) -> list[LineItem]:
     """Cut the order lines down to the units to bill, skipping units billed before."""
     to_skip = {sku: fulfillment.invoiced_quantity(sku) for sku in to_bill}
     remaining = dict(to_bill)
