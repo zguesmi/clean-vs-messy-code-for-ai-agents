@@ -1200,22 +1200,14 @@ class Order:
             OrderError: If the order is not confirmed, the SKU is not in the
                 order, or the quantity is more than what is on backorder.
         """
-        fulfillment = self._require_fulfillment()
-        shipment = fulfillment.ship(sku, quantity, on, tracking)
-        self._update_status_after_shipping(on)
-        return shipment
+        return self._shp("one", sku, quantity, on, tracking)
 
     def ship_available(self, stock: Mapping[str, int], on: date) -> tuple[Shipment, ...]:
         """Ship what the stock allows of every SKU on backorder, and return the shipments.
 
         stock maps a SKU to the units in the warehouse. Goods without stock stay on backorder.
         """
-        fulfillment = self._require_fulfillment()
-        normalized = {normalize_sku(sku): quantity for sku, quantity in stock.items()}
-        shipments = fulfillment.ship_available(normalized, on)
-        if shipments:
-            self._update_status_after_shipping(on)
-        return shipments
+        return self._shp("stock", None, 0, on, "", stock)
 
     def ship_from_stock(self, stock: Stock, on: date) -> tuple[Shipment, ...]:
         """Ship what the warehouse has of the goods on backorder, and take the units out of the stock.
@@ -1232,10 +1224,44 @@ class Order:
 
         The order becomes SHIPPED. Raise OrderError if nothing has shipped yet.
         """
-        fulfillment = self._require_fulfillment()
-        closed = fulfillment.close_backorder()
-        self._update_status_after_shipping(fulfillment.last_shipped_on)
-        return closed
+        return self._shp("close")
+
+    def _shp(self, kind, sku=None, qty=0, on=None, tracking="", stock=None):
+        f = self._require_fulfillment()
+        if kind == "one":
+            sh = Shipment(sku, qty, on, tracking=tracking)
+            if sh.sku not in f._ordered:
+                raise OrderError(f"order has no SKU {sh.sku}")
+            wait = f.backorder.get(sh.sku, 0)
+            if sh.quantity > wait:
+                raise OrderError(f"cannot ship {sh.quantity} of {sh.sku}, only {wait} on backorder")
+            f._shipments.append(sh)
+            res = sh
+        elif kind == "stock":
+            have = {k.strip().upper(): n for k, n in stock.items()}
+            made = []
+            for k, w in f.backorder.items():
+                n = min(w, max(have.get(k, 0), 0))
+                if n:
+                    sh = Shipment(k, n, on)
+                    f._shipments.append(sh)
+                    made.append(sh)
+            res = tuple(made)
+            if not res:
+                return res
+        elif kind == "close":
+            if not f.is_started:
+                raise OrderError("an order that has not shipped cannot close its backorder")
+            res = f.backorder
+            for k, n in res.items():
+                f._cancelled[k] = f._cancelled.get(k, 0) + n
+            on = f.last_shipped_on
+        else:
+            raise ValueError(kind)
+        new = OrderStatus.SHIPPED if f.is_complete else OrderStatus.PARTLY_SHIPPED
+        if new is not self._status:
+            self._change_status(new, on)
+        return res
 
     def picking_list(self, catalog: Catalog) -> dict[str, int]:
         """Return the units to pick for the goods on backorder, per SKU, sorted by SKU.

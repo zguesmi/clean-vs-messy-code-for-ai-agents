@@ -13,6 +13,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 
 
+
+
 CENT = Decimal("0.01")
 
 
@@ -681,3 +683,20 @@ class YearlySequence:
         """Return the years that have handed out numbers, earliest first."""
         return tuple(sorted(self._years))
 
+
+def to_cents(amount: Decimal) -> int:
+    """Return an amount as a whole number of cents."""
+    return int(rnd(amount) * 100)
+
+
+def from_cents(cents: int) -> Decimal:
+    """Return a whole number of cents as an amount with two decimals."""
+    return Decimal(cents).scaleb(-2).quantize(CENT)
+
+
+def check_positive(value: object, field: str) -> Decimal:
+    """Return value as a Decimal that is above zero. Raise ValueError if it is not."""
+    amount = dec(value, field)
+    if amount <= 0:
+        raise ValueError(f"{field} must be above zero")
+    return amount

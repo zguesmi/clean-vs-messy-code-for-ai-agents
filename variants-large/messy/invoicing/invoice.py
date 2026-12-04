@@ -25,6 +25,7 @@ from invoicing.utils import (
     ZERO,
 )
 from invoicing.models import (
+    AMOUNT_WIDTH,
     attach_coupon,
     bill_to,
     Bundle,
@@ -34,18 +35,23 @@ from invoicing.models import (
     Customer,
     CustomerTier,
     DEFAULT_TAX_TABLE,
+    DESCRIPTION_WIDTH,
+    get_discount,
     InvoiceError,
     InvoiceTotals,
     item_row,
     join_sections,
     key_value_rows,
+    LABEL_WIDTH,
     LineItem,
     LineList,
     net_from_gross,
     plural,
     PriceList,
     Product,
+    QUANTITY_WIDTH,
     SHIPPING_SKU,
+    shorten,
     subtotals_by_category,
     summary_rows,
     tax_rates_for,
@@ -683,6 +689,12 @@ class Invoice:
     def _require_draft(self) -> None:
         if self._status is not InvoiceStatus.DRAFT:
             raise InvoiceError(f"an invoice that is {self._status.value} cannot change")
+
+    def _get_subtotal(self) -> Decimal:
+        total = ZERO
+        for li in self.line_items:
+            total += li.total
+        return total
 
 
 class RecurringInvoice:
@@ -1378,15 +1390,57 @@ def render_invoice(invoice: Invoice) -> str:
     An invoice with a purchase order, payment terms, an early payment
     discount or notes shows them after the totals.
     """
-    return join_sections(
-        [
-            _header(invoice),
-            [item_row(item) for item in invoice.line_items],
-            summary_rows(invoice.totals, invoice.customer, invoice.coupon, invoice.tax_table),
-            _conditions(invoice),
-            wrap(invoice.notes),
-        ]
-    )
+    tot = invoice.totals
+    c = invoice.customer
+    out = []
+    head = [
+        f"Invoice {invoice.number}" if invoice.number else "Invoice",
+        f"Issued: {invoice.issue_date.isoformat()}",
+        f"Due: {invoice.due_date.isoformat()}",
+    ]
+    if c is not None:
+        a = c.address
+        key = f"{a.country}-{a.region}" if a.region else a.country
+        head.append(f"Bill to: {c.name} ({c.customer_id}), {key}")
+    out.append(head)
+    rows = []
+    for li in invoice.line_items:
+        d = shorten(li.description, DESCRIPTION_WIDTH - 1)
+        q = f"{li.quantity} x {fmt(li.unit_price)}"
+        rows.append(f"{d:<{DESCRIPTION_WIDTH}}{q:>{QUANTITY_WIDTH}}{fmt(rnd(li.unit_price * li.quantity)):>{AMOUNT_WIDTH}}")
+    out.append(rows)
+    s = [f"{'Subtotal':<{LABEL_WIDTH}}{fmt(tot.subtotal):>{AMOUNT_WIDTH}}"]
+    if tot.tier_discount:
+        r = pct(get_discount(c))
+        lab = f"{c.tier.value.capitalize()} tier discount ({r})"
+        s.append(f"{lab:<{LABEL_WIDTH}}{fmt(-tot.tier_discount):>{AMOUNT_WIDTH}}")
+    if tot.coupon_discount:
+        lab = f"Coupon {invoice.coupon.code}"
+        s.append(f"{lab:<{LABEL_WIDTH}}{fmt(-tot.coupon_discount):>{AMOUNT_WIDTH}}")
+    if c is not None and c.tax_exempt:
+        s.append("Tax exempt")
+    elif c is not None and invoice.tax_table.is_reverse_charge(c):
+        s.append("Reverse charge")
+    for tl in tot.tax_lines:
+        lab = f"Tax {tl.category.value} {pct(tl.rate)} on {fmt(tl.taxable_amount)}"
+        s.append(f"{lab:<{LABEL_WIDTH}}{fmt(tl.tax):>{AMOUNT_WIDTH}}")
+    s.append(f"{'Total':<{LABEL_WIDTH}}{fmt(tot.total):>{AMOUNT_WIDTH}}")
+    out.append(s)
+    cond = []
+    if invoice.purchase_order:
+        cond.append(f"Your order: {invoice.purchase_order}")
+    terms = invoice.terms
+    if terms is not None:
+        cond.append(f"Payment terms: {plural(invoice.payment_terms_days, 'day')} net")
+        if terms.has_early_discount:
+            by = terms.discount_deadline(invoice.issue_date)
+            cond.append(
+                f"{terms.discount_percent.normalize():f}% discount if paid by {by.isoformat()}: "
+                f"{fmt(invoice.total - invoice.early_payment_discount_on(invoice.issue_date))}"
+            )
+    out.append(cond)
+    out.append(wrap(invoice.notes))
+    return join_sections(out)
 
 
 def render_installments(invoice: Invoice, count: int) -> str:
@@ -1407,28 +1461,8 @@ def render_picking_list(picks: dict[str, int]) -> str:
     )
 
 
-def _header(invoice: Invoice) -> list[str]:
-    title = f"Invoice {invoice.number}" if invoice.number else "Invoice"
-    lines = [title, f"Issued: {invoice.issue_date.isoformat()}", f"Due: {invoice.due_date.isoformat()}"]
-    if invoice.customer is not None:
-        lines.append(bill_to(invoice.customer))
-    return lines
 
 
-def _conditions(invoice: Invoice) -> list[str]:
-    lines = []
-    if invoice.purchase_order:
-        lines.append(f"Your order: {invoice.purchase_order}")
-    terms = invoice.terms
-    if terms is not None:
-        lines.append(f"Payment terms: {plural(invoice.payment_terms_days, 'day')} net")
-        if terms.has_early_discount:
-            deadline = terms.discount_deadline(invoice.issue_date)
-            lines.append(
-                f"{terms.discount_percent.normalize():f}% discount if paid by {deadline.isoformat()}: "
-                f"{fmt(invoice.total - invoice.early_payment_discount_on(invoice.issue_date))}"
-            )
-    return lines
 
 
 def render_invoice_markdown(invoice: Invoice) -> str:
@@ -1571,3 +1605,17 @@ def render_credit_note_with_invoice(credit_note: CreditNote, invoice: Invoice) -
         ]
     )
     return join_sections([[render_credit_note(credit_note)], position])
+
+
+def credit_note_total(credit_note: CreditNote) -> Decimal:
+    """Return the amount a credit note gives back: its net plus its tax."""
+    totals = credit_note.totals
+    return rnd(totals.net + totals.tax)
+
+
+def render_html(invoice: Invoice) -> str:
+    """Return the invoice as an HTML table."""
+    rows = "".join(
+        f"<tr><td>{escape(li.description)}</td><td>{li.quantity}</td><td>{fmt(li.unit_price)}</td></tr>" for li in invoice.line_items
+    )
+    return f"<table>{rows}<tr><td>Total</td><td>{fmt(invoice.total)}</td></tr></table>"

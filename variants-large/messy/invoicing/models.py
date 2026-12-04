@@ -2223,6 +2223,9 @@ class TaxTable:
         position = bisect_right([day for day, _ in history], on)
         return history[position - 1][1] if position else self._rt[key]
 
+    def _add(self, key: str, rates: TaxRates) -> None:
+        self._rt[key.strip().upper()] = rates
+
 
 def jurisdiction_keys(address: Address) -> list[str]:
     """Keys to look up for an address, most specific first."""
@@ -3743,3 +3746,8 @@ def two_columns(left: list[str], right: list[str], gap: int = 4) -> list[str]:
 
 
 SHIPPING_SKU = "SHIPPING"
+
+
+def calc_tax(amount: Decimal, address: Address, table: TaxTable = DEFAULT_TAX_TABLE, category: TaxCategory = TaxCategory.STANDARD) -> Decimal:
+    """Return the tax on one amount at the rates of an address, rounded to cents."""
+    return rnd(amount * table.rates_for(address).rate_for(category))
