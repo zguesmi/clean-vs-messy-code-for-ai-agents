@@ -1,6 +1,7 @@
 """Tier discounts: the loyalty discount of each customer tier."""
 
 from dataclasses import dataclass
+from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicing.core.money import ZERO, round_to_cents
@@ -92,3 +93,109 @@ def tier_progress(spend: Decimal) -> TierProgress:
     next_tier, threshold = thresholds[position + 1]
     fraction = min(spend / threshold, Decimal("1")).quantize(Decimal("0.0001"))
     return TierProgress(earned, next_tier, spend, threshold - spend, fraction)
+
+
+@dataclass(frozen=True)
+class LoyaltyPolicy:
+    """How loyalty points are earned, spent and lost.
+
+    Customers earn points_per_currency_unit points for every whole currency
+    unit of net revenue. A point is worth point_value when spent. Points
+    expire expiry_days days after the day they were earned.
+    """
+
+    points_per_currency_unit: Decimal = Decimal("1")
+    point_value: Decimal = Decimal("0.01")
+    expiry_days: int = 365
+
+    def __post_init__(self) -> None:
+        for field in ("points_per_currency_unit", "point_value"):
+            if getattr(self, field) <= 0:
+                raise ValueError(f"{field} must be positive")
+        if self.expiry_days < 1:
+            raise ValueError("expiry_days must be at least 1")
+
+    def points_for(self, net_revenue: Decimal) -> int:
+        """Return the points a net revenue earns: whole currency units times the rate, rounded down."""
+        return int(net_revenue.to_integral_value(rounding="ROUND_DOWN") * self.points_per_currency_unit)
+
+
+@dataclass(frozen=True)
+class PointsEntry:
+    """Points earned or spent by one customer on one day. Spent points are negative."""
+
+    customer_id: str
+    points: int
+    on: date
+    reason: str
+
+
+class LoyaltyBook:
+    """The loyalty points of all customers.
+
+    Points earned expire after the days of the policy, oldest first. A
+    customer spends the oldest points first, so a spend never wastes points
+    that are about to expire while newer ones are kept.
+    """
+
+    def __init__(self, policy: LoyaltyPolicy | None = None) -> None:
+        self._policy = policy or LoyaltyPolicy()
+        self._entries: list[PointsEntry] = []
+
+    @property
+    def policy(self) -> LoyaltyPolicy:
+        return self._policy
+
+    def earn(self, customer_id: str, net_revenue: Decimal, on: date, reason: str = "purchase") -> int:
+        """Give a customer the points a net revenue earns, and return the points. Revenue of zero or less earns none."""
+        points = self._policy.points_for(max(net_revenue, ZERO))
+        if points:
+            self._entries.append(PointsEntry(customer_id, points, on, reason))
+        return points
+
+    def balance(self, customer_id: str, on: date) -> int:
+        """Return the points a customer can spend on a day: earned, not yet expired, less what was spent."""
+        return sum(remaining for remaining, _ in self._open_lots(customer_id, on))
+
+    def expiring(self, customer_id: str, on: date, within_days: int = 30) -> int:
+        """Return how many points of a customer expire in the next days, counting from the day."""
+        limit = on + timedelta(days=within_days)
+        return sum(
+            remaining
+            for remaining, earned_on in self._open_lots(customer_id, on)
+            if earned_on + timedelta(days=self._policy.expiry_days) <= limit
+        )
+
+    def spend(self, customer_id: str, points: int, on: date) -> Decimal:
+        """Spend points of a customer and return what they are worth, rounded to cents.
+
+        Raises:
+            ValueError: If points is not positive or more than the customer can spend on the day.
+        """
+        if points <= 0:
+            raise ValueError("points must be positive")
+        available = self.balance(customer_id, on)
+        if points > available:
+            raise ValueError(f"customer {customer_id} has {available} points, cannot spend {points}")
+        self._entries.append(PointsEntry(customer_id, -points, on, "spent"))
+        return round_to_cents(points * self._policy.point_value)
+
+    def history(self, customer_id: str) -> tuple[PointsEntry, ...]:
+        """Return the entries of a customer in the order they were made."""
+        return tuple(entry for entry in self._entries if entry.customer_id == customer_id)
+
+    def _open_lots(self, customer_id: str, on: date) -> list[tuple[int, date]]:
+        """Return the earned lots that can still be spent on a day as pairs of points left and earning day, oldest first."""
+        earned = sorted(
+            ((entry.points, entry.on) for entry in self._entries if entry.customer_id == customer_id and entry.points > 0 and entry.on <= on),
+            key=lambda lot: lot[1],
+        )
+        spent = sum(-entry.points for entry in self._entries if entry.customer_id == customer_id and entry.points < 0 and entry.on <= on)
+        lots = []
+        for points, earned_on in earned:
+            used = min(points, spent)
+            spent -= used
+            left = points - used
+            if left and earned_on + timedelta(days=self._policy.expiry_days) > on:
+                lots.append((left, earned_on))
+        return lots

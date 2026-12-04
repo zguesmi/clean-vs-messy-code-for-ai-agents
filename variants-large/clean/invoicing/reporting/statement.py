@@ -1,13 +1,14 @@
 """The customer statement: what happened on one customer's account in a period."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 from invoicing.core.dates import ReportPeriod, month_period
 from invoicing.core.errors import PaymentError
-from invoicing.core.money import sum_amounts
-from invoicing.customers.credit_limit import CreditReview, credit_limit_for, review_credit_limit
+from invoicing.core.money import ZERO, sum_amounts
+from invoicing.customers.credit_limit import CreditCheck, CreditReview, credit_check, credit_limit_for, review_credit_limit
 from invoicing.customers.customer import Customer
 from invoicing.invoices.payment_terms import payment_terms_days
 from invoicing.payments.balances import credit_utilization, is_open, is_overdue
@@ -232,3 +233,16 @@ def close_month(ledger: Ledger, year: int, month: int) -> MonthEnd:
     findings = ledger_findings(ledger, period.end)
     ledger.close_period(period.end)
     return MonthEnd(period, statements, reminders, revenue, findings)
+
+
+def credit_exposure(ledger: Ledger, customer: Customer, on: date, orders: Iterable = ()) -> CreditCheck:
+    """Return how much of the credit limit of a customer is used on a day, by invoices and orders together.
+
+    The exposure is what the customer owes on open invoices plus the price
+    of goods on the given orders that no invoice has billed yet, shipped or
+    not. Orders of other customers are ignored. The order price is before
+    discounts and tax. Nothing is requested: the check's requested amount is zero.
+    """
+    owed = ledger.balance(customer.customer_id, on) if ledger.knows_customer(customer.customer_id) else ZERO
+    unbilled = sum_amounts(order.billing_progress().to_bill for order in orders if order.customer.customer_id == customer.customer_id)
+    return credit_check(customer, ZERO, max(owed, ZERO) + unbilled)

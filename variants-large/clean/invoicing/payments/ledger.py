@@ -214,6 +214,44 @@ class Ledger:
                     room -= amount
         return tuple(collected)
 
+    def as_of(self, day: date) -> "Ledger":
+        """Return a new ledger with the documents that existed on a day: invoices, credit notes and payments dated on or before it.
+
+        The documents are recorded again in date order, payments with the
+        allocation of the day they came in. Refunds, write-offs, disputes and
+        reminders are not copied. Use it to run reports as the books stood.
+        """
+        copy = Ledger()
+        events = [(invoice.issue_date, 0, invoice) for invoice in self._invoices.values() if invoice.issue_date <= day]
+        events += [(note.issue_date, 1, note) for note in self._credit_notes.values() if note.issue_date <= day]
+        events += [(payment.received_on, 2, payment) for payment in self._payments if payment.received_on <= day]
+        for _, kind, item in sorted(events, key=lambda event: (event[0], event[1])):
+            if kind == 0:
+                copy.record_invoice(item)
+            elif kind == 1:
+                copy.record_credit_note(item)
+            else:
+                copy.record_payment(item)
+        return copy
+
+    def merged_with(self, other: "Ledger") -> "Ledger":
+        """Return a new ledger with the documents of both, for example after a business was bought.
+
+        Raise PaymentError if both ledgers have an invoice or credit note
+        with the same number. Payments of both are kept, in date order.
+        """
+        clash = sorted((set(self._invoices) & set(other._invoices)) | (set(self._credit_notes) & set(other._credit_notes)))
+        if clash:
+            raise PaymentError(f"both ledgers have the number {clash[0]}")
+        combined = Ledger()
+        invoices = [*self._invoices.values(), *other._invoices.values()]
+        notes = [*self._credit_notes.values(), *other._credit_notes.values()]
+        payments = [*self._payments, *other._payments]
+        events = [(i.issue_date, 0, i) for i in invoices] + [(n.issue_date, 1, n) for n in notes] + [(p.received_on, 2, p) for p in payments]
+        for _, kind, item in sorted(events, key=lambda event: (event[0], event[1])):
+            (combined.record_invoice if kind == 0 else combined.record_credit_note if kind == 1 else combined.record_payment)(item)
+        return combined
+
     def record_refund(self, refund: Refund) -> None:
         """Pay unapplied credit back to a customer.
 

@@ -120,7 +120,7 @@ from invoicing.customers.customer import Customer, CustomerTier
 from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit
 from invoicing.customers.registry import CustomerRegistry, ImportResult, RowError
 from invoicing.discounts.coupons import Coupon, CouponBook
-from invoicing.discounts.tiers import TierProgress, spend_to_next_tier, tier_benefits, tier_for_spend, tier_ladder, tier_progress
+from invoicing.discounts.tiers import LoyaltyBook, LoyaltyPolicy, PointsEntry, TierProgress, spend_to_next_tier, tier_benefits, tier_for_spend, tier_ladder, tier_progress
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.lines import quantities_by_sku
 from invoicing.documents.totals import (
@@ -284,6 +284,7 @@ from invoicing.reporting.statement import (
     StatementEntry,
     account_summary,
     close_month,
+    credit_exposure,
     credit_review,
     customer_statement,
     statement_run,
@@ -384,6 +385,8 @@ __all__ = [
     "LevelSummary",
     "LineItem",
     "LineNet",
+    "LoyaltyBook",
+    "LoyaltyPolicy",
     "Match",
     "MonthEnd",
     "MrrMovement",
@@ -407,6 +410,7 @@ __all__ = [
     "PlanChange",
     "PlanRecurringRevenue",
     "PlannedPayment",
+    "PointsEntry",
     "PriceChange",
     "PriceList",
     "Product",
@@ -469,6 +473,7 @@ __all__ = [
     "collections_candidates",
     "compare_totals",
     "credit_bundle_component",
+    "credit_exposure",
     "credit_invoice",
     "credit_price_difference",
     "credit_review",
