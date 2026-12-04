@@ -6,8 +6,11 @@ from invoicing.catalog.sku import group_by_family, next_sku, normalize_sku, sku_
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.core.dates import (
+    HolidayCalendar,
     ReportPeriod,
     add_business_days,
+    easter_sunday,
+    holidays_of,
     add_months,
     business_days_in,
     months_in,
@@ -53,7 +56,7 @@ from invoicing.credit_notes.crediting import (
     uncredited_lines,
 )
 from invoicing.core.numbering import NumberSequence, format_number
-from invoicing.core.money import allocate_amount, average_amount, median_amount, parse_amount, split_amount
+from invoicing.core.money import allocate_amount, average_amount, format_amount, format_amount_for, median_amount, parse_amount, split_amount
 from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer, CustomerTier
 from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit
@@ -214,6 +217,7 @@ __all__ = [
     "DuplicateProductError",
     "EU_COUNTRIES",
     "ForecastMonth",
+    "HolidayCalendar",
     "ImportResult",
     "Installment",
     "Invoice",
@@ -318,14 +322,18 @@ __all__ = [
     "describe_error",
     "dunning_summary",
     "earned_revenue",
+    "easter_sunday",
     "error_code",
     "error_codes",
     "explain_treatment",
     "fiscal_year_of",
     "fiscal_year_period",
+    "format_amount",
+    "format_amount_for",
     "format_number",
     "group_by_family",
     "growth_percent",
+    "holidays_of",
     "invoice_statistics",
     "is_leap_year",
     "jurisdiction_name",

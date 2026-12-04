@@ -2,6 +2,7 @@
 
 import calendar
 from dataclasses import dataclass
+from collections.abc import Iterable
 from datetime import date, timedelta
 
 
@@ -213,3 +214,101 @@ def months_in(period: ReportPeriod) -> tuple[ReportPeriod, ...]:
         months.append(month_period(day.year, day.month))
         day = add_months(day, 1)
     return tuple(months)
+
+
+def easter_sunday(year: int) -> date:
+    """Return Easter Sunday of a year in the Gregorian calendar.
+
+    It uses the algorithm of Meeus, Jones and Butcher, which is valid for every year from 1583.
+    """
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month, day_of_month = divmod(h + l - 7 * m + 114, 31)
+    return date(year, month, day_of_month + 1)
+
+
+# Public holidays on a fixed day, as (month, day), by country.
+FIXED_HOLIDAYS = {
+    "DE": ((1, 1), (5, 1), (10, 3), (12, 25), (12, 26)),
+    "FR": ((1, 1), (5, 1), (5, 8), (7, 14), (8, 15), (11, 1), (11, 11), (12, 25)),
+    "GB": ((1, 1), (12, 25), (12, 26)),
+    "NL": ((1, 1), (4, 27), (12, 25), (12, 26)),
+    "US": ((1, 1), (7, 4), (11, 11), (12, 25)),
+}
+
+# Public holidays that move with Easter, as days after Easter Sunday, by country.
+EASTER_HOLIDAYS = {
+    "DE": (-2, 1, 39, 50),
+    "FR": (1, 39, 50),
+    "GB": (-2, 1),
+    "NL": (-2, 1, 39, 50),
+    "US": (),
+}
+
+
+def holidays_of(year: int, country: str) -> frozenset[date]:
+    """Return the public holidays of a country in a year, for the countries the library knows.
+
+    The sets are national holidays only. Regional holidays are not included.
+    An unknown country has none.
+    """
+    code = country.strip().upper()
+    fixed = {date(year, month, day) for month, day in FIXED_HOLIDAYS.get(code, ())}
+    easter = easter_sunday(year)
+    moving = {easter + timedelta(days=offset) for offset in EASTER_HOLIDAYS.get(code, ())}
+    return frozenset(fixed | moving)
+
+
+class HolidayCalendar:
+    """Business days of one country: Monday to Friday except its public holidays.
+
+    extra_holidays adds days off of the business, such as a company outing.
+    """
+
+    def __init__(self, country: str, extra_holidays: Iterable[date] = ()) -> None:
+        self._country = country.strip().upper()
+        self._extra = frozenset(extra_holidays)
+
+    @property
+    def country(self) -> str:
+        return self._country
+
+    def is_holiday(self, day: date) -> bool:
+        """Return True if the day is a public holiday of the country or an extra day off."""
+        return day in self._extra or day in holidays_of(day.year, self._country)
+
+    def is_business_day(self, day: date) -> bool:
+        """Return True for a weekday that is not a holiday."""
+        return is_business_day(day) and not self.is_holiday(day)
+
+    def add_business_days(self, day: date, count: int) -> date:
+        """Return the business day a number of business days after day, or before it for a negative count.
+
+        With a count of zero, a day that is not a business day moves on to the next one.
+        """
+        if count == 0:
+            while not self.is_business_day(day):
+                day += timedelta(days=1)
+            return day
+        step = 1 if count > 0 else -1
+        remaining = abs(count)
+        while remaining:
+            day += timedelta(days=step)
+            if self.is_business_day(day):
+                remaining -= 1
+        return day
+
+    def business_days_in(self, period: ReportPeriod) -> int:
+        """Return how many business days a period has, both ends included."""
+        return sum(1 for day in days_of(period) if self.is_business_day(day))
+
+    def next_business_day(self, day: date) -> date:
+        """Return the day itself if it is a business day, else the next one."""
+        return self.add_business_days(day, 0)

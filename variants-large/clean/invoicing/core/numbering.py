@@ -38,6 +38,25 @@ class NumberSequence:
         self._next += 1
         return number
 
+    def peek(self) -> str:
+        """Return the number next_number would give, without moving the counter on."""
+        return format_number(self._prefix, self._next, self._width)
+
+    def reserve(self, count: int) -> tuple[str, ...]:
+        """Hand out several numbers at once, in order. Raise ValueError if count is below one."""
+        if count < 1:
+            raise ValueError("count must be at least 1")
+        return tuple(self.next_number() for _ in range(count))
+
+    def skip_to(self, sequence: int) -> None:
+        """Move the counter on so that the next number has this sequence value.
+
+        Raise ValueError if the sequence is below the counter. A number that was handed out is never given again.
+        """
+        if sequence < self._next:
+            raise ValueError(f"sequence {sequence} was handed out already, the next is {self._next}")
+        self._next = sequence
+
     @property
     def issued(self) -> int:
         """How many numbers this sequence has handed out, counting from its start."""

@@ -177,3 +177,28 @@ def median_amount(amounts: Sequence[Decimal]) -> Decimal:
     if len(ordered) % 2:
         return round_to_cents(ordered[middle])
     return round_to_cents((ordered[middle - 1] + ordered[middle]) / 2)
+
+
+# How each language writes 1234.50: the group separator and the decimal mark.
+NUMBER_FORMATS = {
+    "en": (",", "."),
+    "de": (".", ","),
+    "fr": ("\u202f", ","),
+    "nl": (".", ","),
+    "ch": ("\u2019", "."),
+}
+
+
+def format_amount_for(amount: Decimal, language: str) -> str:
+    """Format an amount the way a language writes numbers: 1,234.50 in English and 1.234,50 in German.
+
+    French uses a narrow no-break space between thousands. Swiss German uses an apostrophe.
+
+    Raises:
+        ValueError: If the language is not "en", "de", "fr", "nl" or "ch".
+    """
+    try:
+        group, mark = NUMBER_FORMATS[language.strip().lower()]
+    except KeyError:
+        raise ValueError(f"unknown language {language!r}, expected one of {', '.join(NUMBER_FORMATS)}") from None
+    return format_amount(amount).replace(",", "\0").replace(".", mark).replace("\0", group)
