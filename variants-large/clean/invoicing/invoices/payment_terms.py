@@ -133,3 +133,8 @@ def due_date(issue_date: date, customer: Customer | None, terms: PaymentTerms | 
     if terms is not None:
         return terms.due_date(issue_date)
     return issue_date + timedelta(days=payment_terms_days(customer))
+
+
+def tier_terms(tier: CustomerTier) -> PaymentTerms:
+    """Return the payment terms a customer tier gets, as agreed terms with no early payment discount."""
+    return PaymentTerms(PAYMENT_TERMS_DAYS[tier])

@@ -145,7 +145,7 @@ from invoicing.documents.totals import (
 )
 from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus, RecurringInvoice
 from invoicing.invoices.late_fees import LateFeePolicy, late_fee_schedule, late_interest
-from invoicing.invoices.payment_terms import PAYMENT_TERMS_PRESETS, PaymentTerms
+from invoicing.invoices.payment_terms import PAYMENT_TERMS_PRESETS, PaymentTerms, tier_terms
 from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Parcel, Shipment, ShippingRates, shipping_quote, split_into_parcels
 from invoicing.orders.conversion import BillingProgress, ShipmentBilling
 from invoicing.orders.order import DeliveryPerformance, Order, Quote
@@ -239,6 +239,7 @@ from invoicing.rendering.reminder_text import (
     render_reminder,
     render_reminder_email,
     render_reminder_letter,
+    render_reminder_letters,
     render_renewal_notice,
 )
 from invoicing.rendering.statement_text import (
@@ -328,6 +329,7 @@ from invoicing.rendering.invoice_text import (
     render_invoice_html,
     render_invoice_markdown,
     render_order,
+    render_order_history,
     render_parcels,
     render_picking_list,
     render_quote,
@@ -611,6 +613,7 @@ __all__ = [
     "render_next_reminder",
     "render_order",
     "render_order_backlog",
+    "render_order_history",
     "render_parcels",
     "render_payment_behavior",
     "render_payment_plan",
@@ -623,6 +626,7 @@ __all__ = [
     "render_reminder",
     "render_reminder_email",
     "render_reminder_letter",
+    "render_reminder_letters",
     "render_renewal_forecast",
     "render_renewal_notice",
     "render_revenue_chart",
@@ -675,6 +679,7 @@ __all__ = [
     "tier_ladder",
     "tier_progress",
     "tier_recommendations",
+    "tier_terms",
     "top_customers",
     "top_debtors",
     "total_fees",

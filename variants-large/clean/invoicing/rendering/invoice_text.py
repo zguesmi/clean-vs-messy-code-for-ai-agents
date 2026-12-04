@@ -1,6 +1,7 @@
 """Plain-text rendering of the documents that bill: invoices and orders."""
 
 from collections.abc import Iterable
+from datetime import date
 from html import escape
 
 from invoicing.core.money import format_amount
@@ -188,3 +189,16 @@ def render_parcels(parcels: Iterable[Parcel]) -> str:
     ]
     table = layout.table(["Parcel", "Contents", "Weight"], rows, right_aligned={2}) if rows else ["Nothing to pack"]
     return layout.join_sections([["Parcels"], table, [layout.plural(len(parcels), "parcel")]])
+
+
+def render_order_history(order: Order, today: date) -> str:
+    """Return the life of an order as a table: each status, the day it started and how many days the order stayed in it.
+
+    The current status is counted up to today.
+    """
+    rows = [
+        [change.status.value, change.changed_on.isoformat(), str(order.days_in_status(change.status, today))]
+        for change in order.history
+    ]
+    title = f"History of order {order.number}" if order.number else "History of order"
+    return layout.join_sections([[title], layout.table(["Status", "Since", "Days"], rows, right_aligned={2})])

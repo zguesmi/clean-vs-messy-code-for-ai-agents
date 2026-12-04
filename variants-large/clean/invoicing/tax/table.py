@@ -1,11 +1,12 @@
 """The tax table: rates by jurisdiction."""
 
 from bisect import bisect_right
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
 
 from invoicing.core.errors import UnknownJurisdictionError
+from invoicing.core.money import parse_amount
 from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer
 from invoicing.tax.rates import TaxRates
@@ -132,6 +133,41 @@ class TaxTable:
     def countries(self) -> tuple[str, ...]:
         """Return the countries the table has rates for, sorted. A region such as US-CA counts as its country."""
         return tuple(sorted({key.split("-", 1)[0] for key in self._rates}))
+
+    def to_rows(self) -> list[dict[str, str]]:
+        """Return the rates the table was built with as rows of text fields: jurisdiction, standard and reduced, as percentages.
+
+        Rate changes over time and the home country are not part of the rows.
+        """
+        return [
+            {
+                "jurisdiction": key,
+                "standard": f"{(self._rates[key].standard * 100).normalize():f}",
+                "reduced": f"{(self._rates[key].reduced * 100).normalize():f}",
+            }
+            for key in sorted(self._rates)
+        ]
+
+    @classmethod
+    def from_rows(cls, rows: Iterable[Mapping[str, str]], *, home_country: str = "") -> "TaxTable":
+        """Build a table from rows with jurisdiction, standard and reduced as percentages, such as "19" and "7".
+
+        Raises:
+            ValueError: If a row misses a field, a percentage is not a number, or a jurisdiction is listed twice.
+        """
+        rates: dict[str, TaxRates] = {}
+        for number, row in enumerate(rows, start=1):
+            for field in ("jurisdiction", "standard", "reduced"):
+                if not row.get(field, "").strip():
+                    raise ValueError(f"row {number} is missing {field}")
+            key = row["jurisdiction"].strip().upper()
+            if key in rates:
+                raise ValueError(f"row {number} lists {key} again")
+            try:
+                rates[key] = TaxRates.from_percent(parse_amount(row["standard"]), parse_amount(row["reduced"]))
+            except ValueError as error:
+                raise ValueError(f"row {number}: {error}") from None
+        return cls(rates, home_country=home_country)
 
     def differences_to(self, other: "TaxTable") -> dict[str, str]:
         """Say how another table differs from this one, by jurisdiction: "added", "removed" or "changed".

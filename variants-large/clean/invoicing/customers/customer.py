@@ -1,6 +1,7 @@
 """Customers who receive invoices."""
 
 import dataclasses
+import json
 import re
 from dataclasses import dataclass
 from decimal import Decimal
@@ -125,6 +126,21 @@ class Customer:
             "email": self.email,
             "vat_id": self.vat_id,
         }
+
+    def to_json(self) -> str:
+        """Return the customer as JSON text with the keys of to_dict, sorted, indented by two spaces."""
+        return json.dumps(self.to_dict(), indent=2, sort_keys=True)
+
+    @classmethod
+    def from_json(cls, text: str) -> "Customer":
+        """Make a customer from JSON text that to_json gives. Raise ValueError if the text is not a JSON object."""
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"not valid JSON: {error}") from None
+        if not isinstance(data, dict):
+            raise ValueError("a customer in JSON is an object")
+        return cls.from_dict(data)
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> "Customer":

@@ -134,3 +134,8 @@ def render_renewal_notice(subscription: Subscription, renews_on: date) -> str:
         lines.append(layout.summary_row("Tax", totals.tax))
     lines.append(layout.summary_row("Total", totals.total))
     return "\n".join(lines)
+
+
+def render_reminder_letters(reminders: Iterable[Reminder], sent_on: date, separator: str = "\f") -> str:
+    """Return the letters of many reminders as one text, each on a new page. No reminders give an empty text."""
+    return separator.join(render_reminder_letter(reminder, sent_on) for reminder in reminders)

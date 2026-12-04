@@ -473,6 +473,45 @@ class Order:
             invoice.apply_coupon(self._coupon)
         return invoice
 
+    def to_dict(self) -> dict[str, object]:
+        """Return the order as a dict of plain values: customer, lines, coupon text, references and status.
+
+        Shipments and invoices are not part of it. from_dict makes a draft from it.
+        """
+        return {
+            "number": self._number,
+            "order_date": self._order_date.isoformat(),
+            "customer": self._customer.to_dict(),
+            "lines": [line.to_dict() for line in self.line_items],
+            "coupon": self._coupon.describe() if self._coupon else None,
+            "purchase_order": self._purchase_order,
+            "notes": self._notes,
+            "status": self._status.value,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object], tax_table: TaxTable = DEFAULT_TAX_TABLE) -> "Order":
+        """Make a draft order from the dict that to_dict gives, whatever status the dict has.
+
+        Raises:
+            ValueError: If the customer or the order date is missing, or a value is not valid.
+        """
+        if "customer" not in data or "order_date" not in data:
+            raise ValueError("order is missing customer or order_date")
+        order = cls(
+            Customer.from_dict(data["customer"]),
+            order_date=date.fromisoformat(str(data["order_date"])),
+            number=str(data.get("number", "")),
+            tax_table=tax_table,
+            purchase_order=str(data.get("purchase_order", "")),
+            notes=str(data.get("notes", "")),
+        )
+        for line in data.get("lines", []):
+            order.add(LineItem.from_dict(line))
+        if data.get("coupon"):
+            order.apply_coupon(Coupon.parse(str(data["coupon"])))
+        return order
+
     def copy_as_draft(self, order_date: date, number: str = "") -> "Order":
         """Return a new draft order with the same customer, lines, coupon and references, for a repeat order.
 
