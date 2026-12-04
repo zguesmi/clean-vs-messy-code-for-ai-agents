@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
+from enum import Enum
 
 from invoicing.core.errors import CreditNoteError
 from invoicing.customers.customer import Customer
@@ -12,6 +13,18 @@ from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
+
+
+class CreditReason(Enum):
+    """Why an invoice is credited. Reports group credit notes by it."""
+
+    RETURN = "return"
+    DAMAGED = "damaged"
+    PRICE_ADJUSTMENT = "price adjustment"
+    BILLING_ERROR = "billing error"
+    GOODWILL = "goodwill"
+    CANCELLATION = "cancellation"
+    OTHER = "other"
 
 
 class CreditNote:
@@ -38,6 +51,7 @@ class CreditNote:
         reason: str = "",
         coupon: Coupon | None = None,
         tax_table: TaxTable = DEFAULT_TAX_TABLE,
+        reason_code: CreditReason = CreditReason.OTHER,
     ) -> None:
         lines = tuple(line_items)
         if not lines:
@@ -51,6 +65,7 @@ class CreditNote:
         self._reason = reason.strip()
         self._coupon = coupon
         self._tax_table = tax_table
+        self._reason_code = reason_code
 
     @property
     def number(self) -> str:
@@ -71,6 +86,24 @@ class CreditNote:
     @property
     def reason(self) -> str:
         return self._reason
+
+    @property
+    def reason_code(self) -> CreditReason:
+        return self._reason_code
+
+    def credited_quantity(self, sku: str) -> int:
+        """Return how many units of a SKU the note credits. The SKU must be normalized."""
+        return sum(item.quantity for item in self._line_items if item.sku == sku)
+
+    @property
+    def is_empty_value(self) -> bool:
+        """True when the note credits nothing: all its lines are free."""
+        return not self.totals.subtotal
+
+    def describe(self) -> str:
+        """Return the note in one line: number, reason and the amount the customer gets back."""
+        label = self._number or "(no number)"
+        return f"Credit note {label}, {self._reason_code.value}, {self.total}"
 
     @property
     def line_items(self) -> tuple[LineItem, ...]:

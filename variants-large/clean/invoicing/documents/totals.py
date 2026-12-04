@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from invoicing.core.money import ZERO, sum_amounts
+from invoicing.core.money import ZERO, allocate_amount, sum_amounts
 from invoicing.customers.customer import Customer
 from invoicing.discounts.coupons import Coupon
 from invoicing.discounts.tiers import tier_discount
@@ -101,3 +101,52 @@ def _tax_lines_for(line_items: Sequence[LineItem], net: Decimal, rates: TaxRates
     if rates is None:
         return ()
     return tax_lines(subtotals_by_category(line_items), net, rates)
+
+
+@dataclass(frozen=True)
+class LineNet:
+    """What one line is worth after its share of the document discounts, before tax."""
+
+    line: LineItem
+    discount: Decimal
+    net: Decimal
+
+
+@dataclass(frozen=True)
+class TotalsDifference:
+    """How the totals of one document differ from the totals of another. Positive means the second is higher."""
+
+    subtotal: Decimal
+    discount_total: Decimal
+    tax: Decimal
+    total: Decimal
+
+
+def net_lines(line_items: Sequence[LineItem], totals: InvoiceTotals) -> tuple[LineNet, ...]:
+    """Share the discounts of a document over its lines, in proportion to the line totals.
+
+    The shares are in whole cents and add up to the discount of the
+    document, so the nets of all lines add up to the net of the document.
+    Documents without any line value share nothing.
+    """
+    if not line_items:
+        return ()
+    weights = [item.total for item in line_items]
+    if not any(weights) or not totals.discount_total:
+        return tuple(LineNet(item, ZERO, item.total) for item in line_items)
+    discounts = allocate_amount(totals.discount_total, weights)
+    return tuple(LineNet(item, discount, item.total - discount) for item, discount in zip(line_items, discounts))
+
+
+def compare_totals(before: InvoiceTotals, after: InvoiceTotals) -> TotalsDifference:
+    """Return the differences of two sets of totals, after less before.
+
+    A quote that turns into an order, or an order that turns into invoices,
+    uses it to show what changed.
+    """
+    return TotalsDifference(
+        after.subtotal - before.subtotal,
+        after.discount_total - before.discount_total,
+        after.tax - before.tax,
+        after.total - before.total,
+    )

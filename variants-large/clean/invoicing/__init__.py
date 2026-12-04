@@ -18,8 +18,16 @@ from invoicing.core.errors import (
     UnknownJurisdictionError,
     UnknownProductError,
 )
-from invoicing.credit_notes.credit_note import CreditNote
-from invoicing.credit_notes.crediting import credit_invoice
+from invoicing.credit_notes.credit_note import CreditNote, CreditReason
+from invoicing.credit_notes.crediting import (
+    CreditSummary,
+    credit_bundle_component,
+    credit_invoice,
+    credit_price_difference,
+    credit_shipping,
+    credit_summary,
+    uncredited_lines,
+)
 from invoicing.core.money import allocate_amount, parse_amount, split_amount
 from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer, CustomerTier
@@ -28,7 +36,7 @@ from invoicing.customers.registry import CustomerRegistry, ImportResult, RowErro
 from invoicing.discounts.coupons import Coupon, CouponBook
 from invoicing.discounts.tiers import spend_to_next_tier, tier_for_spend
 from invoicing.documents.line_item import LineItem
-from invoicing.documents.totals import InvoiceTotals
+from invoicing.documents.totals import InvoiceTotals, LineNet, TotalsDifference, compare_totals, net_lines
 from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus
 from invoicing.invoices.late_fees import LateFeePolicy
 from invoicing.invoices.payment_terms import PaymentTerms
@@ -137,6 +145,8 @@ __all__ = [
     "CreditLimitError",
     "CreditNote",
     "CreditNoteError",
+    "CreditReason",
+    "CreditSummary",
     "Customer",
     "CustomerRegistry",
     "CustomerRevenue",
@@ -155,6 +165,7 @@ __all__ = [
     "Ledger",
     "LedgerEvent",
     "LineItem",
+    "LineNet",
     "OpenItem",
     "Order",
     "OrderError",
@@ -195,6 +206,7 @@ __all__ = [
     "TaxTable",
     "TaxTreatment",
     "TierRecommendation",
+    "TotalsDifference",
     "UnknownJurisdictionError",
     "UnknownProductError",
     "WriteOff",
@@ -207,7 +219,12 @@ __all__ = [
     "cash_report",
     "churn_rate",
     "collections_candidates",
+    "compare_totals",
+    "credit_bundle_component",
     "credit_invoice",
+    "credit_price_difference",
+    "credit_shipping",
+    "credit_summary",
     "customer_statement",
     "customers_at_risk",
     "deferred_revenue",
@@ -215,6 +232,7 @@ __all__ = [
     "growth_percent",
     "month_period",
     "monthly_recurring_revenue",
+    "net_lines",
     "order_backlog",
     "overdue_share",
     "overdue_total",
@@ -259,4 +277,5 @@ __all__ = [
     "top_customers",
     "total_fees",
     "trailing_revenue",
+    "uncredited_lines",
 ]
