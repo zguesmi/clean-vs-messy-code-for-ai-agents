@@ -113,8 +113,13 @@ def run_experiment(
             for rep in range(first_rep, first_rep + reps):
                 row = run_one(task, variant, rep, agent_command, variants_dir=variants_dir, tasks_dir=tasks_dir)
                 # The row goes first, so a failed diff write cannot lose a paid Run.
-                _append_row(results_path, row)
-                _save_diff(diffs_dir, row)
+                # SIGTERM waits until both are written, so a stop never leaves half a row.
+                signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+                try:
+                    _append_row(results_path, row)
+                    _save_diff(diffs_dir, row)
+                finally:
+                    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
                 print(f"{task} {variant} rep {rep}: {'passed' if row['passed'] else 'failed'}")
 
 
@@ -156,9 +161,13 @@ def _highest_rep(results_path: Path, task: str, variant: str) -> int:
     return max(reps, default=0)
 
 
+def diff_path(diffs_dir: Path, task: str, variant: str, rep: int | str) -> Path:
+    """Where the diff of one Run goes: <diffs_dir>/<task>/<variant>-rep<rep>.diff."""
+    return diffs_dir / task / f"{variant}-rep{rep}.diff"
+
+
 def _save_diff(diffs_dir: Path, row: dict) -> None:
-    """Write the Run's diff to <diffs_dir>/<task>/<variant>-rep<rep>.diff."""
-    path = diffs_dir / row["task"] / f"{row['variant']}-rep{row['rep']}.diff"
+    path = diff_path(diffs_dir, row["task"], row["variant"], row["rep"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(row["diff"], encoding="utf-8")
 
@@ -286,23 +295,24 @@ def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: fl
             stdin=subprocess.PIPE, stdout=stdout_file, start_new_session=True,
         )
         try:
-            agent.stdin.write(task_text)
-            agent.stdin.close()
-        except BrokenPipeError:
-            pass  # The agent exited without reading the Task.
-        try:
+            try:
+                agent.stdin.write(task_text)
+                agent.stdin.close()
+            except BrokenPipeError:
+                pass  # The agent exited without reading the Task.
             agent.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
-            _kill_process_group(agent.pid)
+            kill_process_group(agent.pid)
             agent.wait()
             print(f"agent killed after {timeout_s} s", file=sys.stderr)
             return {**_agent_stats({}, None, None), "capped": True}
         except BaseException:
-            # The harness itself is being stopped, for example by the round runner.
-            _kill_process_group(agent.pid)
+            # Something stops the harness itself, for example the round runner.
+            # The agent runs in its own session, so the harness must kill it.
+            kill_process_group(agent.pid)
             raise
         # Processes the agent left running must not change the working copy during grading.
-        _kill_process_group(agent.pid)
+        kill_process_group(agent.pid)
         stdout_file.seek(0)
         stdout = stdout_file.read()
     if agent.returncode != 0:
@@ -310,9 +320,9 @@ def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: fl
     return _agent_stats(*_parse_agent_stream(stdout, workdir))
 
 
-def _kill_process_group(group_id: int) -> None:
+def kill_process_group(group_id: int, signal_number: int = signal.SIGKILL) -> None:
     try:
-        os.killpg(group_id, signal.SIGKILL)
+        os.killpg(group_id, signal_number)
     except ProcessLookupError:
         pass
 
@@ -518,14 +528,13 @@ def _subdirectories(directory: Path) -> list[str]:
     return sorted(path.name for path in directory.iterdir() if path.is_dir())
 
 
-def _exit_on_sigterm(_signal_number, _frame) -> None:
+def exit_on_sigterm(_signal_number=None, _frame=None) -> None:
+    """A SIGTERM handler that raises SystemExit, so cleanup code runs on the way out."""
     sys.exit(128 + signal.SIGTERM)
 
 
-def main() -> None:
-    # SIGTERM raises SystemExit, so a running agent is killed on the way out.
-    signal.signal(signal.SIGTERM, _exit_on_sigterm)
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def add_experiment_arguments(parser: argparse.ArgumentParser) -> None:
+    """The flags that harness.run and harness.rounds share: the agent, Tasks, variants and output paths."""
     agent = parser.add_mutually_exclusive_group()
     agent.add_argument("--agent-command", help="agent command line, with absolute paths; overrides AGENT_COMMAND")
     agent.add_argument("--fake-agent", choices=FAKE_AGENTS, help="use a fake agent instead of AGENT_COMMAND")
@@ -533,19 +542,28 @@ def main() -> None:
     parser.add_argument("--variants", nargs="+", help="variant names; default: every folder in --variants-dir")
     parser.add_argument("--variants-dir", type=Path, default=VARIANTS_DIR, help="folder of variants; default: variants/")
     parser.add_argument("--tasks-dir", type=Path, default=TASKS_DIR, help="folder of Tasks; default: tasks/")
-    parser.add_argument("--reps", type=int, default=DEFAULT_REPS)
     parser.add_argument("--out", type=Path, default=DEFAULT_RESULTS_PATH)
     parser.add_argument("--diffs-dir", type=Path, help='where to save each Run diff; default: a "diffs" folder next to --out')
-    args = parser.parse_args()
+
+
+def agent_command_from(args: argparse.Namespace) -> list[str]:
     if args.agent_command:
-        agent_command = shlex.split(args.agent_command)
-    elif args.fake_agent:
-        agent_command = FAKE_AGENTS[args.fake_agent]
-    else:
-        agent_command = AGENT_COMMAND
+        return shlex.split(args.agent_command)
+    if args.fake_agent:
+        return FAKE_AGENTS[args.fake_agent]
+    return AGENT_COMMAND
+
+
+def main() -> None:
+    # On SIGTERM the harness kills a running agent before it exits.
+    signal.signal(signal.SIGTERM, exit_on_sigterm)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_experiment_arguments(parser)
+    parser.add_argument("--reps", type=int, default=DEFAULT_REPS)
+    args = parser.parse_args()
     run_experiment(
         args.tasks or all_tasks(args.tasks_dir), args.variants or all_variants(args.variants_dir),
-        args.reps, agent_command, args.out, args.diffs_dir, args.variants_dir, args.tasks_dir,
+        args.reps, agent_command_from(args), args.out, args.diffs_dir, args.variants_dir, args.tasks_dir,
     )
 
 

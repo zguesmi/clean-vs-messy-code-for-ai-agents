@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-from harness.rounds import QUOTA_STOP_STATUS, run_rounds
+from harness.rounds import HARNESS_FAILED_STATUS, QUOTA_STOP_STATUS, run_rounds
 from harness.run import DO_NOTHING_AGENT, TASKS_DIR, USAGE_LIMIT_AGENT, VARIANTS_DIR
 
 TASK = "01-bulk-discount"
@@ -74,14 +74,14 @@ def test_rounds_stop_on_a_usage_limit_error_and_remove_the_failed_run(tmp_path):
     assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == ["clean-rep1.diff"]
 
 
-def test_rounds_kill_a_run_stuck_on_rate_limit_retries_before_it_records_a_row(tmp_path):
+def test_rounds_kill_a_run_at_once_when_its_log_says_the_usage_limit_is_reached(tmp_path):
     results = tmp_path / "results.csv"
     pid_file = tmp_path / "agent.pid"
     retrying_agent = _agent_from_source(tmp_path, f"""
 import os, pathlib, sys, time
 sys.stdin.read()
 pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid()))
-print("API Error: 429 rate_limit_error, retrying in 60 seconds", file=sys.stderr, flush=True)
+print("API Error: 429 usage_limit_reached", file=sys.stderr, flush=True)
 time.sleep(120)
 """)
     started = time.monotonic()
@@ -165,4 +165,23 @@ def test_rounds_stop_with_status_1_when_the_harness_itself_fails(tmp_path):
         tasks=["no-such-task"], variants=["clean"], poll_seconds=0.1,
     )
 
-    assert status == 1
+    assert status == HARNESS_FAILED_STATUS
+
+
+def test_a_finished_run_that_logged_a_rate_limit_retry_keeps_its_row_but_the_rounds_stop(tmp_path):
+    results = tmp_path / "results.csv"
+    retried_agent = _agent_from_source(tmp_path, f"""
+import sys
+sys.stdin.read()
+print("API Error: 529 overloaded_error, retrying", file=sys.stderr)
+print({json.dumps(RESULT_EVENT)!r})
+""")
+
+    status = run_rounds(
+        reps=1, agent_command=retried_agent, results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    assert status == QUOTA_STOP_STATUS
+    assert [(row["variant"], row["cost_usd"]) for row in _read_rows(results)] == [("clean", "0.12")]
+    assert (tmp_path / "diffs" / TASK / "clean-rep1.diff").exists()

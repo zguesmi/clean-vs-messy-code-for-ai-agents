@@ -150,7 +150,7 @@ def report_tables(runs: list[dict]) -> str:
 
 
 def _mixed_files_read_note(runs: list[dict]) -> str | None:
-    """A warning when some Runs use the old files_read count and some the new one.
+    """A warning when some or all Runs use the old files_read count.
 
     Commit 8c8ce30 changed files_read from Read calls only to Read, Grep and Bash
     reads, and added the searches column in the same commit. So a Run with
@@ -158,8 +158,14 @@ def _mixed_files_read_note(runs: list[dict]) -> str | None:
     """
     with_files_read = [run for run in runs if _has_value(run, "files_read")]
     old = sum(not _has_value(run, "searches") for run in with_files_read)
-    if old == 0 or old == len(with_files_read):
+    if old == 0:
         return None
+    if old == len(with_files_read):
+        return (
+            f"Warning: All {old} Runs with files_read use the old count."
+            " Runs before commit 8c8ce30 counted only Read calls, so their files_read is lower"
+            " than in later results.\n"
+        )
     return (
         f"Warning: {old} of the {len(with_files_read)} Runs with files_read use the old count."
         " Runs before commit 8c8ce30 counted only Read calls, so their files_read is lower."

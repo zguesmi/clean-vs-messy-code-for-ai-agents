@@ -1,8 +1,13 @@
-"""Run the experiment in rounds of one rep per Task and variant, until every pair has --reps rows.
+"""Run the experiment in rounds of one Run per Task and variant, until each has --reps Runs.
 
 Usage: python3 -m harness.rounds --reps N [--out PATH] [--diffs-dir PATH]
        [--variants-dir PATH] [--tasks-dir PATH] [--tasks ...] [--variants ...]
        [--agent-command CMD | --fake-agent NAME]
+
+Exit code 0 means every Task and variant has N Runs. Exit code 3 means a Run
+hit the subscription quota or a rate limit. The runner then removed that Run's
+row and diff, so the same command continues after the quota resets.
+Exit code 1 means the harness failed for another reason.
 """
 
 import argparse
@@ -17,8 +22,9 @@ import tempfile
 from pathlib import Path
 
 from harness.run import (
-    AGENT_COMMAND, DEFAULT_RESULTS_PATH, DIFFS_DIR_NAME, FAKE_AGENTS, TASKS_DIR, VARIANTS_DIR,
-    all_tasks, all_variants,
+    DEFAULT_RESULTS_PATH, DIFFS_DIR_NAME, TASKS_DIR, VARIANTS_DIR,
+    add_experiment_arguments, agent_command_from, all_tasks, all_variants, diff_path, exit_on_sigterm,
+    kill_process_group,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -27,11 +33,15 @@ QUOTA_STOP_STATUS = 3
 HARNESS_FAILED_STATUS = 1
 STOP_GRACE_SECONDS = 10
 
-# A log line that matches this means the agent hit the subscription quota or a
-# rate limit. "agent exited with code" is not on the list: the harness prints it
-# for any failing agent, with the tail of the agent output, so a quota failure
-# still matches through that tail.
+# A log line that matches this pattern is a sign of the subscription quota or a
+# rate limit. The pattern leaves out "agent exited with code", because the
+# harness prints that line for any failing agent. The harness adds the tail of
+# the agent output to that line, so a quota failure still matches the pattern.
 QUOTA_PATTERN = re.compile(r"usage limit|usage_limit|rate limit|rate_limit|quota|overloaded|limit reached", re.IGNORECASE)
+# The subset of QUOTA_PATTERN that means the quota is gone. On these signs the
+# runner stops a Run at once. On the other signs the agent may retry and
+# finish, so the runner lets the Run end and stops after it.
+QUOTA_GONE_PATTERN = re.compile(r"usage limit|usage_limit|quota|limit reached", re.IGNORECASE)
 # A Run with this many turns or fewer did no real work.
 MAX_FAILED_TURNS = 2
 
@@ -47,30 +57,40 @@ def run_rounds(
     variants: list[str] | None = None,
     poll_seconds: float = POLL_SECONDS,
 ) -> int:
-    """Run rounds until every pair has reps rows. Return 0 when done.
+    """Run rounds until each Task and variant has reps rows, and return an exit code.
 
-    Return HARNESS_FAILED_STATUS when a harness process fails for a reason
-    that is not the quota, for example an unknown Task.
+    Each round gives one more Run to every Task and variant with fewer rows than
+    the round number. So after a stop, every Task and variant has the same
+    number of Runs, give or take one. Each Run is its own harness process.
 
-    Each Run is its own harness process. When a Run hits the quota, the runner
-    stops it, removes its row and diff, and returns QUOTA_STOP_STATUS. A second
-    call after the quota resets continues from the rows in the results file.
+    Return 0 when done. Return QUOTA_STOP_STATUS on a sign of the quota, after
+    the removal of the failed Run's row and diff. Return HARNESS_FAILED_STATUS
+    when the harness fails for another reason, for example an unknown Task.
     """
     diffs_dir = diffs_dir or results_path.parent / DIFFS_DIR_NAME
-    pairs = [(task, variant) for task in tasks or all_tasks(tasks_dir) for variant in variants or all_variants(variants_dir)]
+    pairs = [
+        (task, variant)
+        for task in tasks or all_tasks(tasks_dir)
+        for variant in variants or all_variants(variants_dir)
+    ]
     for round_number in range(1, reps + 1):
         for task, variant in pairs:
-            if _rep_count(results_path, task, variant) >= round_number:
+            if _run_count(results_path, task, variant) >= round_number:
                 continue
             rows_before = len(_read_rows(results_path))
-            log_hit_quota, harness_status = _run_pair(
+            log_shows_quota, harness_status = _run_one_in_harness(
                 task, variant, agent_command, results_path, diffs_dir, variants_dir, tasks_dir, poll_seconds,
             )
-            new_rows = _read_rows(results_path)[rows_before:]
-            failed = [row for row in new_rows if log_hit_quota or _is_failed_run(row)]
-            if log_hit_quota or failed:
+            # With a quota sign in the log, a Run with no cost is removed even when capped:
+            # rate-limit retries can hold the agent until the time cap.
+            failed = [
+                index for index, row in enumerate(_read_rows(results_path))
+                if index >= rows_before
+                and (_is_failed_run(row) or (log_shows_quota and not row["cost_usd"].strip()))
+            ]
+            if log_shows_quota or failed:
                 _remove_rows(results_path, diffs_dir, failed)
-                print(f"Stopped: {task} {variant} looks like a quota or rate-limit failure."
+                print(f"Stopped: the {task} {variant} Run shows a quota or rate-limit failure."
                       f" Removed {len(failed)} row(s). Run the same command again after the quota resets.",
                       file=sys.stderr)
                 return QUOTA_STOP_STATUS
@@ -82,9 +102,9 @@ def run_rounds(
 
 
 def _is_failed_run(row: dict) -> bool:
-    """A Run the agent never really started: no cost or almost no turns, and not stopped by a cap.
+    """True for a Run with no cost or with MAX_FAILED_TURNS turns or fewer, unless a cap stopped it.
 
-    A Run killed at the time cap has no cost either, but it is a real result, so it stays.
+    A Run that the harness killed at the time cap has no cost either. It is a real result, so it stays.
     """
     if row["capped"] == "true":
         return False
@@ -92,25 +112,27 @@ def _is_failed_run(row: dict) -> bool:
     return not row["cost_usd"].strip() or not turns or float(turns) <= MAX_FAILED_TURNS
 
 
-def _remove_rows(results_path: Path, diffs_dir: Path, removed: list[dict]) -> None:
-    """Rewrite the results file without the removed rows, then delete their diffs."""
-    if not removed:
+def _remove_rows(results_path: Path, diffs_dir: Path, indexes: list[int]) -> None:
+    """Rewrite the results file without the rows at these indexes, then delete their diffs."""
+    if not indexes:
         return
     with results_path.open(newline="") as file:
         reader = csv.DictReader(file)
         header = reader.fieldnames
-        rows = [row for row in reader if row not in removed]
+        rows = list(reader)
+    removed = [rows[index] for index in indexes]
+    # Write a new file, then swap it in, so a crash cannot leave the results half written.
     new_path = results_path.with_name(results_path.name + ".new")
     with new_path.open("w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=header)
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows(row for index, row in enumerate(rows) if index not in indexes)
     os.replace(new_path, results_path)
     for row in removed:
-        (diffs_dir / row["task"] / f"{row['variant']}-rep{row['rep']}.diff").unlink(missing_ok=True)
+        diff_path(diffs_dir, row["task"], row["variant"], row["rep"]).unlink(missing_ok=True)
 
 
-def _rep_count(results_path: Path, task: str, variant: str) -> int:
+def _run_count(results_path: Path, task: str, variant: str) -> int:
     return sum(1 for row in _read_rows(results_path) if row["task"] == task and row["variant"] == variant)
 
 
@@ -121,13 +143,15 @@ def _read_rows(results_path: Path) -> list[dict]:
         return list(csv.DictReader(file))
 
 
-def _run_pair(task, variant, agent_command, results_path, diffs_dir, variants_dir, tasks_dir, poll_seconds) -> tuple[bool, int]:
-    """Run one rep of one pair in its own process group.
+def _run_one_in_harness(
+    task: str, variant: str, agent_command: list[str], results_path: Path, diffs_dir: Path,
+    variants_dir: Path, tasks_dir: Path, poll_seconds: float,
+) -> tuple[bool, int]:
+    """Run one Run in a harness process with its own process group.
 
-    Return whether its log shows a quota error, and the harness exit code.
-
-    The log is checked every poll_seconds, so a Run stuck on rate-limit retries
-    is killed before the harness records it.
+    Return whether the log shows a quota sign, and the harness exit code. The
+    runner reads the log every poll_seconds. When the log shows that the quota
+    is gone, the runner stops the harness, so the Run never records a row.
     """
     command = [
         sys.executable, "-m", "harness.run", "--reps", "1",
@@ -138,20 +162,20 @@ def _run_pair(task, variant, agent_command, results_path, diffs_dir, variants_di
     ]
     with tempfile.TemporaryDirectory() as tmp:
         # The harness writes the log through its own file handle and the runner
-        # reads it through another, so the reads never move the harness's write position.
+        # reads it through another, so a read never moves the write position.
         log_path = Path(tmp) / "run.log"
         with log_path.open("w") as log:
             process = subprocess.Popen(
                 command, cwd=REPO_ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
             )
         try:
-            while not _finished_within(process, poll_seconds) and not _log_hit_quota(log_path):
+            while not _finished_within(process, poll_seconds) and not QUOTA_GONE_PATTERN.search(_read_log(log_path)):
                 pass
         finally:
             _stop(process)
-        log_text = log_path.read_text(errors="replace")
+        log_text = _read_log(log_path)
     sys.stdout.write(log_text)
-    return _log_hit_quota_text(log_text), process.returncode
+    return bool(QUOTA_PATTERN.search(log_text)), process.returncode
 
 
 def _finished_within(process: subprocess.Popen, seconds: float) -> bool:
@@ -162,58 +186,36 @@ def _finished_within(process: subprocess.Popen, seconds: float) -> bool:
     return True
 
 
-def _log_hit_quota(log_path: Path) -> bool:
-    return _log_hit_quota_text(log_path.read_text(errors="replace"))
-
-
-def _log_hit_quota_text(log_text: str) -> bool:
-    return any(QUOTA_PATTERN.search(line) for line in log_text.splitlines())
+def _read_log(log_path: Path) -> str:
+    return log_path.read_text(errors="replace")
 
 
 def _stop(process: subprocess.Popen) -> None:
-    """Stop a harness process that is still running, and its agent.
+    """Stop a harness process that still runs, and its agent.
 
-    SIGTERM first, so the harness kills the agent's own process group. SIGKILL
-    to the harness group if it does not exit in STOP_GRACE_SECONDS.
+    SIGTERM goes first, so the harness kills the agent's own process group.
+    If the harness does not exit in STOP_GRACE_SECONDS, SIGKILL goes to the
+    harness group. The agent can then outlive the harness.
     """
     if process.poll() is not None:
         return
-    _signal_group(process.pid, signal.SIGTERM)
+    kill_process_group(process.pid, signal.SIGTERM)
     try:
         process.wait(timeout=STOP_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
-        _signal_group(process.pid, signal.SIGKILL)
+        kill_process_group(process.pid, signal.SIGKILL)
         process.wait()
 
 
-def _signal_group(group_id: int, signal_number: int) -> None:
-    try:
-        os.killpg(group_id, signal_number)
-    except ProcessLookupError:
-        pass
-
-
 def main() -> None:
+    # On SIGTERM the runner stops the running harness before it exits.
+    signal.signal(signal.SIGTERM, exit_on_sigterm)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    agent = parser.add_mutually_exclusive_group()
-    agent.add_argument("--agent-command", help="agent command line, with absolute paths; overrides AGENT_COMMAND")
-    agent.add_argument("--fake-agent", choices=FAKE_AGENTS, help="use a fake agent instead of AGENT_COMMAND")
-    parser.add_argument("--reps", type=int, required=True, help="reps every Task and variant pair should reach")
-    parser.add_argument("--out", type=Path, default=DEFAULT_RESULTS_PATH)
-    parser.add_argument("--diffs-dir", type=Path, help='where to save each Run diff; default: a "diffs" folder next to --out')
-    parser.add_argument("--variants-dir", type=Path, default=VARIANTS_DIR, help="folder of variants; default: variants/")
-    parser.add_argument("--tasks-dir", type=Path, default=TASKS_DIR, help="folder of Tasks; default: tasks/")
-    parser.add_argument("--tasks", nargs="+", help="Task names; default: every folder in --tasks-dir")
-    parser.add_argument("--variants", nargs="+", help="variant names; default: every folder in --variants-dir")
+    add_experiment_arguments(parser)
+    parser.add_argument("--reps", type=int, required=True, help="Runs each Task and variant should reach")
     args = parser.parse_args()
-    if args.agent_command:
-        agent_command = shlex.split(args.agent_command)
-    elif args.fake_agent:
-        agent_command = FAKE_AGENTS[args.fake_agent]
-    else:
-        agent_command = AGENT_COMMAND
     sys.exit(run_rounds(
-        args.reps, agent_command, args.out, args.diffs_dir, args.variants_dir, args.tasks_dir,
+        args.reps, agent_command_from(args), args.out, args.diffs_dir, args.variants_dir, args.tasks_dir,
         args.tasks, args.variants,
     ))
 

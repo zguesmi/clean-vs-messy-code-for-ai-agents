@@ -2,7 +2,7 @@
 
 It prints a 429 error on stderr and an error result event with one turn on
 stdout, then exits with code 1. The exact text of a real quota failure is not
-recorded, so this copies the parts the ticket 11 run showed: a 429 and
+recorded. This fake agent copies the two parts the ticket 11 experiment showed: a 429 and
 usage_limit_reached.
 """
 

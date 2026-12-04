@@ -270,3 +270,12 @@ def test_report_tables_say_when_one_file_mixes_the_old_and_new_files_read_count(
 
     assert "1 of the 2 Runs with files_read use the old count" in text
     assert "commit 8c8ce30" in text
+
+
+def test_report_tables_say_when_every_files_read_value_uses_the_old_count(tmp_path):
+    path = _write_csv(tmp_path, [])
+    path.write_text(NEW_HEADER + "01-a,clean,1,true,true,true,0.10,10,20.0,false,400,50,300,20,2,1,3,1\n")
+
+    text = report_tables(load_runs(path))
+
+    assert "All 1 Runs with files_read use the old count" in text
