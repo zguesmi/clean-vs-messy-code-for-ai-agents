@@ -1,7 +1,7 @@
 """Plain-text rendering of a customer statement."""
 
-from invoicing.reporting.statement import Statement
 from invoicing.rendering import layout
+from invoicing.reporting.statement import Statement
 
 
 def render_statement(statement: Statement) -> str:

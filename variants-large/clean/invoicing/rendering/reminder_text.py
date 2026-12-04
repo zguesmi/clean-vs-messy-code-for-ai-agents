@@ -1,6 +1,10 @@
-"""Plain-text rendering of a payment reminder."""
+"""Plain-text rendering of payment reminders."""
 
-from invoicing.payments.dunning import Reminder
+from collections.abc import Iterable
+from datetime import date, timedelta
+
+from invoicing.core.money import format_amount
+from invoicing.payments.dunning import Reminder, total_fees
 from invoicing.rendering import layout
 
 # The title of each dunning level. Level 3 is the final notice.
@@ -9,6 +13,16 @@ LEVEL_TITLES = {
     2: "Second reminder",
     3: "Final notice",
 }
+
+# What the letter of each level says after the amounts.
+LEVEL_MESSAGES = {
+    1: "Our records show that this invoice is still open. Please pay it now if you have not done so already.",
+    2: "We have not received payment for this invoice, although we reminded you before. Please pay now.",
+    3: "This is the last reminder. If we receive no payment, we will hand the invoice to a collection agency.",
+}
+
+# Days a customer gets to pay after a reminder before the next step.
+GRACE_DAYS = {1: 14, 2: 14, 3: 7}
 
 
 def render_reminder(reminder: Reminder) -> str:
@@ -27,3 +41,33 @@ def render_reminder(reminder: Reminder) -> str:
         layout.summary_row("Amount due now", reminder.open_amount + reminder.fee),
     ]
     return layout.join_sections([header, amounts])
+
+
+def render_reminder_letter(reminder: Reminder, sent_on: date) -> str:
+    """Return the reminder as a letter: the reminder itself, a message for its level and a payment deadline.
+
+    The deadline is the grace period of the level counted from the day the letter goes out.
+    """
+    deadline = sent_on + timedelta(days=GRACE_DAYS[reminder.level])
+    return layout.join_sections(
+        [
+            [f"Date: {sent_on.isoformat()}"],
+            [render_reminder(reminder)],
+            layout.wrap(LEVEL_MESSAGES[reminder.level]),
+            [f"Please pay {format_amount(reminder.open_amount + reminder.fee)} by {deadline.isoformat()}."],
+        ]
+    )
+
+
+def render_dunning_run(reminders: Iterable[Reminder], on: date) -> str:
+    """Return the reminders of a day as one table, with the number of reminders and the fees at the end."""
+    reminders = list(reminders)
+    if not reminders:
+        return layout.join_sections([[f"Dunning run on {on.isoformat()}"], ["No reminders due"]])
+    rows = [
+        [r.invoice_number, r.customer_id, str(r.level), str(r.days_overdue), format_amount(r.open_amount), format_amount(r.fee)]
+        for r in reminders
+    ]
+    table = layout.table(["Invoice", "Customer", "Level", "Days", "Open", "Fee"], rows, right_aligned={2, 3, 4, 5})
+    summary = [f"{layout.plural(len(reminders), 'reminder')}, fees {format_amount(total_fees(reminders))}"]
+    return layout.join_sections([[f"Dunning run on {on.isoformat()}"], table, summary])

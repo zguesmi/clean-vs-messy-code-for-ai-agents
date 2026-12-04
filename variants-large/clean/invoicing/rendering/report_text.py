@@ -1,7 +1,15 @@
-"""Plain-text rendering of the aging report."""
+"""Plain-text rendering of reports: aging, revenue, tax, cash and subscriptions."""
 
-from invoicing.reporting.aging import AgingReport, AgingRow
+from collections.abc import Iterable
+
+from invoicing.core.money import format_amount
+from invoicing.payments.ledger import LedgerEvent
 from invoicing.rendering import layout
+from invoicing.reporting.aging import AgingReport, AgingRow
+from invoicing.reporting.deferred import SubscriptionSummary
+from invoicing.reporting.revenue import CashReport, CustomerRevenue, PeriodRevenue, RevenueReport
+from invoicing.reporting.statement import AccountSummary
+from invoicing.reporting.tax_report import TaxReport
 
 COLUMN_LABELS = ("Current", "1-30", "31-60", "61-90", "Over 90", "Total")
 
@@ -18,5 +26,121 @@ def render_aging_report(report: AgingReport) -> str:
     return layout.join_sections([title, table])
 
 
+def render_revenue_report(report: RevenueReport) -> str:
+    """Return the revenue report as a table by tax category, with a total row."""
+    rows = [[row.category.value, format_amount(row.invoiced), format_amount(row.credited), format_amount(row.net)] for row in report.rows]
+    rows.append(["Total", format_amount(report.invoiced), format_amount(report.credited), format_amount(report.net)])
+    return layout.join_sections(
+        [
+            [f"Revenue from {report.start.isoformat()} to {report.end.isoformat()}"],
+            layout.table(["Category", "Invoiced", "Credited", "Net"], rows, right_aligned={1, 2, 3}),
+        ]
+    )
+
+
+def render_period_revenue(periods: Iterable[PeriodRevenue], title: str) -> str:
+    """Return the revenue of months or quarters as a table under a title, with a total row."""
+    periods = list(periods)
+    rows = [[p.label, format_amount(p.invoiced), format_amount(p.credited), format_amount(p.net)] for p in periods]
+    invoiced = sum(p.invoiced for p in periods)
+    credited = sum(p.credited for p in periods)
+    rows.append(["Total", format_amount(invoiced), format_amount(credited), format_amount(invoiced - credited)])
+    return layout.join_sections([[title], layout.table(["Period", "Invoiced", "Credited", "Net"], rows, right_aligned={1, 2, 3})])
+
+
+def render_customer_revenue(rows: Iterable[CustomerRevenue], title: str = "Revenue by customer") -> str:
+    """Return revenue per customer as a table in the order given, with a share of the total net in percent."""
+    rows = list(rows)
+    total = sum(row.net for row in rows)
+    cells = [
+        [row.customer_id, row.customer_name, format_amount(row.net), _share(row.net, total)]
+        for row in rows
+    ]
+    return layout.join_sections([[title], layout.table(["ID", "Customer", "Net", "Share"], cells, right_aligned={2, 3})])
+
+
+def render_tax_report(report: TaxReport) -> str:
+    """Return the tax report as a table by jurisdiction and category, then the totals and the untaxed sales."""
+    rows = [
+        [row.jurisdiction, row.category.value, layout.percent(row.rate), format_amount(row.taxable_amount), format_amount(row.tax)]
+        for row in report.rows
+    ]
+    rows.append(["Total", "", "", format_amount(report.total_taxable), format_amount(report.total_tax)])
+    untaxed = layout.key_value_rows(
+        [("Zero-rated sales", format_amount(report.zero_rated_net)), ("Tax exempt sales", format_amount(report.exempt_net))]
+    )
+    return layout.join_sections(
+        [
+            [f"Tax from {report.start.isoformat()} to {report.end.isoformat()}"],
+            layout.table(["Jurisdiction", "Category", "Rate", "Taxable", "Tax"], rows, right_aligned={2, 3, 4}),
+            untaxed,
+        ]
+    )
+
+
+def render_cash_report(report: CashReport) -> str:
+    """Return the payments of a period as a table by method, with the fees and what the business keeps."""
+    rows = [
+        [row.method.value, str(row.payments), format_amount(row.amount), format_amount(row.fees), format_amount(row.net)]
+        for row in report.rows
+    ]
+    rows.append(["Total", str(sum(row.payments for row in report.rows)), format_amount(report.amount), format_amount(report.fees), format_amount(report.net)])
+    return layout.join_sections(
+        [
+            [f"Payments from {report.start.isoformat()} to {report.end.isoformat()}"],
+            layout.table(["Method", "Payments", "Amount", "Fees", "Net"], rows, right_aligned={1, 2, 3, 4}),
+        ]
+    )
+
+
+def render_subscription_summary(summary: SubscriptionSummary) -> str:
+    """Return the subscriptions of a day: status counts, recurring revenue and a table by plan."""
+    counts = layout.key_value_rows(
+        [
+            ("Active", str(summary.active)),
+            ("Paused", str(summary.paused)),
+            ("Cancelled", str(summary.cancelled)),
+            ("Monthly recurring revenue", format_amount(summary.monthly_recurring_revenue)),
+            ("Annual recurring revenue", format_amount(summary.annual_recurring_revenue)),
+        ]
+    )
+    plans = [[plan.plan_code, str(plan.subscriptions), format_amount(plan.monthly)] for plan in summary.plans]
+    return layout.join_sections(
+        [
+            [f"Subscriptions on {summary.on.isoformat()}"],
+            counts,
+            layout.table(["Plan", "Subscriptions", "Monthly"], plans, right_aligned={1, 2}) if plans else [],
+        ]
+    )
+
+
+def render_account_summary(summary: AccountSummary) -> str:
+    """Return the account of a customer as label and value lines."""
+    pairs = [
+        ("Balance", format_amount(summary.balance)),
+        ("Open invoices", format_amount(summary.open_total)),
+        ("Overdue", format_amount(summary.overdue_total)),
+        ("Unapplied credit", format_amount(summary.unapplied_credit)),
+        ("Oldest open invoice", layout.plural(summary.oldest_open_days, "day") if summary.oldest_open_days is not None else "none"),
+        ("Last payment", summary.last_payment_on.isoformat() if summary.last_payment_on else "none"),
+        ("Average days to pay", str(summary.average_days_to_pay) if summary.average_days_to_pay is not None else "unknown"),
+    ]
+    return layout.join_sections([[f"Account {summary.customer_id} on {summary.on.isoformat()}"], layout.key_value_rows(pairs)])
+
+
+def render_ledger_events(events: Iterable[LedgerEvent]) -> str:
+    """Return the audit trail as a table in the order given. An empty trail says so."""
+    rows = [[event.day.isoformat(), event.kind, event.reference, event.customer_id, format_amount(event.amount)] for event in events]
+    if not rows:
+        return "No ledger events"
+    return "\n".join(layout.table(["Day", "Kind", "Reference", "Customer", "Amount"], rows, right_aligned={4}))
+
+
 def _amounts(row: AgingRow) -> list:
     return [row.current, row.days_1_30, row.days_31_60, row.days_61_90, row.over_90, row.total]
+
+
+def _share(amount, total) -> str:
+    if total <= 0:
+        return "-"
+    return f"{amount * 100 / total:.1f}%"

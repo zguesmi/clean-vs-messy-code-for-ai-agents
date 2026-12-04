@@ -40,8 +40,18 @@ from invoicing.payments.dunning import Reminder, collections_candidates, reminde
 from invoicing.payments.ledger import Ledger, LedgerEvent, WriteOff
 from invoicing.payments.payment import Payment, PaymentMethod, Refund
 from invoicing.rendering.credit_note_text import render_credit_note
-from invoicing.rendering.report_text import render_aging_report
-from invoicing.rendering.reminder_text import render_reminder
+from invoicing.rendering.report_text import (
+    render_account_summary,
+    render_aging_report,
+    render_cash_report,
+    render_customer_revenue,
+    render_ledger_events,
+    render_period_revenue,
+    render_revenue_report,
+    render_subscription_summary,
+    render_tax_report,
+)
+from invoicing.rendering.reminder_text import render_dunning_run, render_reminder, render_reminder_letter
 from invoicing.rendering.statement_text import render_statement
 from invoicing.reporting.aging import AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
 from invoicing.reporting.csv_export import report_to_csv
@@ -93,7 +103,7 @@ from invoicing.reporting.tax_report import (
     tax_report,
     tax_report_by_quarter,
 )
-from invoicing.rendering.invoice_text import render_invoice
+from invoicing.rendering.invoice_text import render_installments, render_invoice, render_order, render_picking_list
 from invoicing.subscriptions.changes import PlanChange
 from invoicing.subscriptions.renewal import ScheduledRenewal
 from invoicing.subscriptions.plan import AddOn, BillingPeriod, Plan
@@ -212,11 +222,24 @@ __all__ = [
     "quarter_period",
     "reminder_schedule",
     "reminders_due",
+    "render_account_summary",
     "render_aging_report",
+    "render_cash_report",
     "render_credit_note",
+    "render_customer_revenue",
+    "render_dunning_run",
+    "render_installments",
     "render_invoice",
+    "render_ledger_events",
+    "render_order",
+    "render_period_revenue",
+    "render_picking_list",
     "render_reminder",
+    "render_reminder_letter",
+    "render_revenue_report",
     "render_statement",
+    "render_subscription_summary",
+    "render_tax_report",
     "report_to_csv",
     "revenue_by_customer",
     "revenue_by_month",

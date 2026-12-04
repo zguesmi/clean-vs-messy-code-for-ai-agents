@@ -112,3 +112,77 @@ def report_header(name_label: str, labels: Iterable[str]) -> str:
     """Return the header row that goes with report_row."""
     cells = "".join(f"{label:>{REPORT_AMOUNT_WIDTH}}" for label in labels)
     return f"{name_label:<{REPORT_NAME_WIDTH}}{cells}"
+
+
+TEXT_WIDTH = 62
+RULE_CHARACTER = "-"
+
+
+def rule(width: int = TEXT_WIDTH) -> str:
+    """Return a horizontal line of the given width."""
+    return RULE_CHARACTER * width
+
+
+def centered(text: str, width: int = TEXT_WIDTH) -> str:
+    """Return the text centered in a line of the given width, without trailing spaces."""
+    return text.center(width).rstrip()
+
+
+def wrap(text: str, width: int = TEXT_WIDTH, indent: str = "") -> list[str]:
+    """Break text into lines of at most width characters, at spaces.
+
+    A word longer than the width gets a line of its own and is not cut. Runs of
+    whitespace count as one space. Each line starts with the indent, which
+    counts against the width. Empty text gives no lines.
+    """
+    room = max(width - len(indent), 1)
+    lines: list[str] = []
+    current = ""
+    for word in text.split():
+        candidate = f"{current} {word}" if current else word
+        if len(candidate) <= room or not current:
+            current = candidate
+        else:
+            lines.append(indent + current)
+            current = word
+    if current:
+        lines.append(indent + current)
+    return lines
+
+
+def table(headers: list[str], rows: list[list[str]], right_aligned: set[int] | None = None) -> list[str]:
+    """Return a table as lines: a header, a rule and the rows.
+
+    Each column is as wide as its widest cell. Columns listed in
+    right_aligned have their cells on the right, which suits amounts. Cells
+    of a row that has too few cells stay empty.
+    """
+    right_aligned = right_aligned or set()
+    widths = [max([len(header)] + [len(row[index]) for row in rows if index < len(row)]) for index, header in enumerate(headers)]
+
+    def line(cells: list[str]) -> str:
+        padded = [
+            (cells[index] if index < len(cells) else "").rjust(width) if index in right_aligned else (cells[index] if index < len(cells) else "").ljust(width)
+            for index, width in enumerate(widths)
+        ]
+        return "  ".join(padded).rstrip()
+
+    return [line(headers), RULE_CHARACTER * len(line(headers)), *(line(row) for row in rows)]
+
+
+def key_value_rows(pairs: list[tuple[str, str]]) -> list[str]:
+    """Return label and value pairs as lines with the values lined up in one column."""
+    width = max((len(label) for label, _ in pairs), default=0)
+    return [f"{label + ':':<{width + 2}}{value}" for label, value in pairs]
+
+
+def signed(amount: Decimal) -> str:
+    """Format an amount with a plus sign for gains, a minus sign for losses, and none for zero."""
+    text = format_amount(amount)
+    return f"+{text}" if amount > 0 else text
+
+
+def plural(count: int, singular: str, plural_form: str | None = None) -> str:
+    """Return the count with its noun: "1 day", "2 days"."""
+    noun = singular if count == 1 else (plural_form or singular + "s")
+    return f"{count} {noun}"
