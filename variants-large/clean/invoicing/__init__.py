@@ -1,4 +1,62 @@
-"""Invoicing library."""
+"""Invoicing library.
+
+The library prices goods, bills customers, tracks what they pay and reports
+on it. It is pure Python with no dependencies. Money is Decimal, never float.
+Everything below is importable from this package.
+
+Customers and products
+----------------------
+Customer, Address and CustomerRegistry describe who is billed. A customer has
+a tier (CustomerTier) that sets the discount, the payment terms and the credit
+limit. Product, Catalog, Bundle, PriceList and Stock describe what is sold.
+SKUs are stored trimmed and in upper case, so lookups ignore case.
+
+Pricing and tax
+---------------
+LineItem is one line of any document. InvoiceTotals is the result of the one
+totals calculation: the line total, the tier discount, the coupon and then the
+tax on what is left. TaxTable holds tax rates by jurisdiction, with rate
+changes over time and a reverse charge rule for sales to businesses in other
+EU countries. DEFAULT_TAX_TABLE ships sample rates for Europe and the United
+States. They are sample figures, not tax advice. Coupon and CouponBook cover
+promotion codes.
+
+Documents
+---------
+Invoice is the bill. It is a draft until finalize() issues it, and void() can
+cancel an issued invoice. PaymentTerms, LateFeePolicy and the installment plan
+decide when and how it is paid. CreditNote and credit_invoice give money back,
+in whole or in part, and credit_price_difference, credit_bundle_component and
+credit_shipping cover the other reasons. Order holds what a customer wants to
+buy: it is confirmed, shipped in parts, and invoiced for what shipped. Quote is
+an offer that becomes an order when the customer accepts it.
+
+Subscriptions
+-------------
+Plan, AddOn and Subscription bill a customer every month or year. A
+subscription has seats, add-ons, a trial, a coupon, and a fixed term if wanted.
+cancel(), pause() and change_plan() end the paid period early and give the
+unused days back as credit. renew() bills a period and preview_renewal() shows
+what it would cost.
+
+Payments and collection
+-----------------------
+Ledger keeps invoices, credit notes, payments, refunds and write-offs of all
+customers. It spreads payments over open invoices, keeps an audit trail, and
+can close the books up to a day. reminders_due() and send_reminders() give the
+dunning reminders. Payment plans and disputes pause the reminders.
+
+Reports and text
+----------------
+aging_report, revenue_report, tax_report, customer_statement and the other
+reports return plain data. report_to_csv writes them as CSV. The render_
+functions write documents and reports as fixed-width text. Invoices also have
+Markdown and HTML forms.
+
+Errors
+------
+Every error is a ValueError and an InvoicingError, with a code.
+"""
 
 from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.catalog import Catalog, CatalogImport, CatalogRowError, PriceChange, Stock

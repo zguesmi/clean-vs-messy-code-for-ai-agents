@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku
-from invoicing.core.money import ZERO, percent_of, to_non_negative
+from invoicing.core.money import ZERO, parse_amount, percent_of, to_non_negative
 
 
 class PriceList:
@@ -94,6 +94,35 @@ class PriceList:
             if quantity >= minimum:
                 price = break_price
         return price
+
+    def to_rows(self) -> list[dict[str, str]]:
+        """Return the price list as rows of text: the contract prices first, then the quantity breaks, each sorted by SKU.
+
+        A row has sku, price and, for a break, min_quantity. from_rows reads the rows back.
+        """
+        rows = [{"sku": sku, "price": str(price)} for sku, price in sorted(self._prices.items())]
+        for sku, pairs in sorted(self._breaks.items()):
+            rows += [{"sku": sku, "min_quantity": str(minimum), "price": str(price)} for minimum, price in pairs]
+        return rows
+
+    @classmethod
+    def from_rows(cls, rows: Sequence[Mapping[str, str]]) -> "PriceList":
+        """Build a price list from the rows of to_rows.
+
+        Raises:
+            ValueError: If a row has no sku or price, or a number is not valid.
+        """
+        prices: dict[str, Decimal] = {}
+        breaks: dict[str, list[tuple[int, Decimal]]] = {}
+        for row in rows:
+            if not row.get("sku", "").strip() or not row.get("price", "").strip():
+                raise ValueError("a price list row needs a sku and a price")
+            price = parse_amount(row["price"])
+            if row.get("min_quantity", "").strip():
+                breaks.setdefault(row["sku"], []).append((int(row["min_quantity"]), price))
+            else:
+                prices[row["sku"]] = price
+        return cls(prices, breaks=breaks)
 
     def skus(self) -> tuple[str, ...]:
         """Return the SKUs the price list has a price or a quantity break for, sorted."""

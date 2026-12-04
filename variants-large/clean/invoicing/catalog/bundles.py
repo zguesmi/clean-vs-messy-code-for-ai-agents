@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from invoicing.catalog.product import Product
+from invoicing.catalog.sku import normalize_sku
 from invoicing.core.money import ZERO, allocate_amount, percent_of, percent_rate, round_to_cents, sum_amounts, to_non_negative
 from invoicing.tax.category import TaxCategory
 
@@ -124,6 +125,58 @@ class Bundle:
             raise ValueError("discount_percent must be between 0 and 100")
         list_price = sum_amounts(round_to_cents(product.unit_price * quantity) for product, quantity in components)
         return cls(sku, name, components, list_price - percent_of(list_price, discount_percent))
+
+    def contains(self, sku: str) -> bool:
+        """Return True if the SKU is a component of the bundle."""
+        return normalize_sku(sku) in self.component_skus
+
+    def quantity_of(self, sku: str) -> int:
+        """Return how many units of a component one bundle holds. Zero for a SKU that is not a component."""
+        key = normalize_sku(sku)
+        return next((quantity for product, quantity in self.components if product.sku == key), 0)
+
+    def substitute(self, sku: str, replacement: Product) -> "Bundle":
+        """Return a copy of the bundle where one component is swapped for another product, in the same place and quantity.
+
+        The price does not change.
+
+        Raises:
+            ValueError: If the SKU is not a component, or the replacement is a component already.
+        """
+        key = normalize_sku(sku)
+        if not self.contains(key):
+            raise ValueError(f"{key} is not a component of bundle {self.sku}")
+        if replacement.sku != key and self.contains(replacement.sku):
+            raise ValueError(f"{replacement.sku} is a component of bundle {self.sku} already")
+        swapped = [(replacement, quantity) if product.sku == key else (product, quantity) for product, quantity in self.components]
+        return Bundle(self.sku, self.name, swapped, self.unit_price)
+
+    def scaled(self, factor: int, sku: str, name: str) -> "Bundle":
+        """Return a bundle that holds factor times the units of every component, at factor times the price.
+
+        Use it for a double pack of a bundle. The new bundle needs its own SKU and name.
+
+        Raises:
+            ValueError: If factor is below two.
+        """
+        if factor < 2:
+            raise ValueError("factor must be at least 2")
+        return Bundle(sku, name, [(product, quantity * factor) for product, quantity in self.components], self.unit_price * factor)
+
+    def pricing_warnings(self) -> tuple[str, ...]:
+        """Return what looks wrong with the price of the bundle, or an empty tuple.
+
+        A bundle that costs more than its components bought one by one has no
+        point. A bundle that costs less than its components cost the business
+        loses money on every sale.
+        """
+        warnings = []
+        if self.unit_price > self.components_price:
+            warnings.append(f"bundle {self.sku} costs more than its components together")
+        cost = self.cost_price
+        if cost is not None and self.unit_price < cost:
+            warnings.append(f"bundle {self.sku} is priced below the cost of its components")
+        return tuple(warnings)
 
     def as_product(self) -> Product:
         """Return the bundle as a product that goes on invoice and order lines."""

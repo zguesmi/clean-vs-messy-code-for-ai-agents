@@ -51,6 +51,23 @@ class Product:
         if self.cost_price is not None:
             object.__setattr__(self, "cost_price", to_non_negative(self.cost_price, "cost_price"))
 
+    def label(self) -> str:
+        """Return the product as one line for lists: "NB-01 Notebook 2.50". A product that is not sold shows "(discontinued)"."""
+        text = f"{self.sku} {self.name} {self.unit_price}"
+        return text if self.active else f"{text} (discontinued)"
+
+    def with_weight(self, weight_grams: int) -> "Product":
+        """Return a copy of the product with another unit weight."""
+        return dataclasses.replace(self, weight_grams=weight_grams)
+
+    def with_order_rules(self, min_order_quantity: int = 1, order_multiple: int = 1) -> "Product":
+        """Return a copy with other quantity rules for orders."""
+        return dataclasses.replace(self, min_order_quantity=min_order_quantity, order_multiple=order_multiple)
+
+    def allowed_quantities(self, limit: int) -> tuple[int, ...]:
+        """Return the quantities up to limit that an order may hold: from the minimum, in steps of the order multiple."""
+        return tuple(quantity for quantity in range(self.min_order_quantity, limit + 1) if quantity % self.order_multiple == 0)
+
     def with_price(self, unit_price: Decimal) -> "Product":
         """Return a copy of the product with another list price."""
         return dataclasses.replace(self, unit_price=unit_price)

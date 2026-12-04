@@ -98,7 +98,24 @@ US_STATE_RATES = {
     "US-WY": TaxRates(standard=Decimal("0.04"), reduced=Decimal("0")),  # Wyoming
 }
 
-SAMPLE_RATES = {**EUROPEAN_RATES, **OTHER_RATES, **US_STATE_RATES}
+# Canada: the federal tax and the provincial tax together. Books are zero-rated.
+CANADIAN_RATES = {
+    "CA-AB": TaxRates(standard=Decimal("0.05"), reduced=Decimal("0")),  # Alberta
+    "CA-BC": TaxRates(standard=Decimal("0.12"), reduced=Decimal("0.05")),  # British Columbia
+    "CA-MB": TaxRates(standard=Decimal("0.12"), reduced=Decimal("0.05")),  # Manitoba
+    "CA-NB": TaxRates(standard=Decimal("0.15"), reduced=Decimal("0")),  # New Brunswick
+    "CA-NL": TaxRates(standard=Decimal("0.15"), reduced=Decimal("0")),  # Newfoundland and Labrador
+    "CA-NS": TaxRates(standard=Decimal("0.15"), reduced=Decimal("0")),  # Nova Scotia
+    "CA-ON": TaxRates(standard=Decimal("0.13"), reduced=Decimal("0")),  # Ontario
+    "CA-PE": TaxRates(standard=Decimal("0.15"), reduced=Decimal("0")),  # Prince Edward Island
+    "CA-QC": TaxRates(standard=Decimal("0.14975"), reduced=Decimal("0")),  # Quebec
+    "CA-SK": TaxRates(standard=Decimal("0.11"), reduced=Decimal("0.05")),  # Saskatchewan
+}
+
+# Australia: one goods and services tax for the whole country. Basic food is not taxed.
+AUSTRALIAN_RATES = {"AU": TaxRates(standard=Decimal("0.10"), reduced=Decimal("0"))}
+
+SAMPLE_RATES = {**EUROPEAN_RATES, **OTHER_RATES, **US_STATE_RATES, **CANADIAN_RATES, **AUSTRALIAN_RATES}
 
 # Names of the jurisdictions, for documents and reports.
 JURISDICTION_NAMES = {
@@ -183,6 +200,17 @@ JURISDICTION_NAMES = {
     "US-WI": "Wisconsin, United States",
     "US-WV": "West Virginia, United States",
     "US-WY": "Wyoming, United States",
+    "CA-AB": "Alberta, Canada",
+    "CA-BC": "British Columbia, Canada",
+    "CA-MB": "Manitoba, Canada",
+    "CA-NB": "New Brunswick, Canada",
+    "CA-NL": "Newfoundland and Labrador, Canada",
+    "CA-NS": "Nova Scotia, Canada",
+    "CA-ON": "Ontario, Canada",
+    "CA-PE": "Prince Edward Island, Canada",
+    "CA-QC": "Quebec, Canada",
+    "CA-SK": "Saskatchewan, Canada",
+    "AU": "Australia",
 }
 
 # The default seller lives in Germany, so sales to businesses in other EU countries are reverse charged.
