@@ -9,7 +9,7 @@ from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku, sku_prefix
 from invoicing.core.errors import DuplicateProductError, InvoicingError, UnknownProductError
-from invoicing.core.money import parse_amount, to_non_negative
+from invoicing.core.money import average_amount, parse_amount, to_non_negative
 from invoicing.tax.category import TaxCategory, parse_category
 
 
@@ -180,6 +180,41 @@ class Catalog:
         """Return the products whose SKU starts with the prefix and a hyphen, such as NB for NB-01."""
         wanted = sku_prefix(prefix)
         return tuple(product for product in self._products.values() if sku_prefix(product.sku) == wanted)
+
+    def price_range(self) -> tuple[Decimal, Decimal] | None:
+        """Return the lowest and the highest list price of the products that are still sold, or None without any."""
+        prices = [product.unit_price for product in self.active_products]
+        return (min(prices), max(prices)) if prices else None
+
+    def average_price(self, category: TaxCategory | None = None) -> Decimal | None:
+        """Return the average list price of the products still sold, rounded to cents, or None without any.
+
+        With a category, only the products of that tax category count.
+        """
+        prices = [
+            product.unit_price for product in self.active_products if category is None or product.tax_category is category
+        ]
+        return average_amount(prices) if prices else None
+
+    def category_counts(self) -> dict[TaxCategory, int]:
+        """Return how many products each tax category has. Categories without products count zero."""
+        return {category: len(self.in_category(category)) for category in TaxCategory}
+
+    def missing_costs(self) -> tuple[Product, ...]:
+        """Return the products that have no cost price, in catalog order. Margin reports skip them."""
+        return tuple(product for product in self._products.values() if product.cost_price is None)
+
+    def low_margin(self, below_percent: Decimal) -> tuple[Product, ...]:
+        """Return the products whose margin is below a percentage of the price, the lowest margin first.
+
+        Products without a cost price, or a price of zero, are left out.
+        """
+        found = [
+            product
+            for product in self._products.values()
+            if product.margin_percent is not None and product.margin_percent < below_percent
+        ]
+        return tuple(sorted(found, key=lambda product: (product.margin_percent, product.sku)))
 
     @property
     def products(self) -> tuple[Product, ...]:

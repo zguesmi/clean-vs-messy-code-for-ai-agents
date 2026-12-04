@@ -157,6 +157,26 @@ class Customer:
             str(data.get("vat_id", "")),
         )
 
+    def anonymized(self) -> "Customer":
+        """Return a copy without personal data, for customers who ask to be forgotten.
+
+        The name becomes "Former customer" and the customer ID stays, so old
+        documents still match. Email and address details go. Country and
+        region stay, because tax rules need them. Tier, limit, VAT ID and
+        tax exemption stay because the accounts need them.
+        """
+        return dataclasses.replace(
+            self,
+            name="Former customer",
+            address=Address(self.address.country, self.address.region),
+            email="",
+        )
+
+    def matches(self, text: str) -> bool:
+        """Return True if the text is part of the ID, name, email or VAT ID, ignoring case and spaces at the ends."""
+        needle = text.strip().casefold()
+        return any(needle in field.casefold() for field in (self.customer_id, self.name, self.email, self.vat_id))
+
     def with_email(self, email: str) -> "Customer":
         """Return a copy of the customer with another email address. An empty text removes it."""
         return dataclasses.replace(self, email=email)

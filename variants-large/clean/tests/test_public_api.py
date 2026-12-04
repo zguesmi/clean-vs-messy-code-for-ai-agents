@@ -95,6 +95,7 @@ PUBLIC_NAMES = {
     "Quote",
     "QuoteStatus",
     "Reconciliation",
+    "RecurringInvoice",
     "Refund",
     "Reminder",
     "ReportPeriod",

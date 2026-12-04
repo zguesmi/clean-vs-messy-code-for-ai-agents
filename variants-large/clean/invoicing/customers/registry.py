@@ -144,6 +144,21 @@ class CustomerRegistry:
                 found.append(group)
         return tuple(found)
 
+    def anonymize(self, customer_id: str) -> Customer:
+        """Replace a customer with its anonymized copy and return the copy. Raise InvoicingError if there is none."""
+        customer = self.get(customer_id).anonymized()
+        self.replace(customer)
+        return customer
+
+    def without_email(self) -> tuple[Customer, ...]:
+        """Return the customers that have no email address, in the order they were added."""
+        return tuple(customer for customer in self._customers.values() if not customer.email)
+
+    def with_credit_limit_above(self, amount: Decimal) -> tuple[Customer, ...]:
+        """Return the customers with an own credit limit above an amount, the highest limit first."""
+        found = [customer for customer in self._customers.values() if customer.credit_limit is not None and customer.credit_limit > amount]
+        return tuple(sorted(found, key=lambda customer: (-customer.credit_limit, customer.customer_id)))
+
     def countries(self) -> dict[str, int]:
         """Return how many customers live in each country, sorted by country code."""
         counts: dict[str, int] = {}

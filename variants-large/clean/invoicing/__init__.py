@@ -134,7 +134,7 @@ from invoicing.documents.totals import (
     tax_by_category,
     totals_to_dict,
 )
-from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus
+from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus, RecurringInvoice
 from invoicing.invoices.late_fees import LateFeePolicy, late_fee_schedule, late_interest
 from invoicing.invoices.payment_terms import PAYMENT_TERMS_PRESETS, PaymentTerms
 from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Parcel, Shipment, ShippingRates, shipping_quote, split_into_parcels
@@ -384,6 +384,7 @@ __all__ = [
     "Quote",
     "QuoteStatus",
     "Reconciliation",
+    "RecurringInvoice",
     "Refund",
     "Reminder",
     "ReportPeriod",

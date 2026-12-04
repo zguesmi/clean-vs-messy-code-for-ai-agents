@@ -387,3 +387,62 @@ class Invoice:
     def _require_draft(self) -> None:
         if self._status is not InvoiceStatus.DRAFT:
             raise InvoiceError(f"an invoice that is {self._status.value} cannot change")
+
+
+class RecurringInvoice:
+    """A template that makes the same invoice again and again on a schedule.
+
+    The template is an invoice with the lines, terms and notes to repeat. The
+    schedule has a first issue day, a number of months between invoices and
+    an optional last day. issue_due_invoices makes every invoice that is due
+    and not made yet, so a job that runs late catches up. Each invoice gets
+    the number prefix plus the count of invoices made so far.
+    """
+
+    def __init__(
+        self,
+        template: Invoice,
+        first_issue: date,
+        *,
+        every_months: int = 1,
+        until: date | None = None,
+        number_prefix: str = "REC-",
+    ) -> None:
+        if every_months < 1:
+            raise InvoiceError("every_months must be at least 1")
+        if until is not None and until < first_issue:
+            raise InvoiceError("a schedule cannot end before it starts")
+        self._template = template
+        self._first_issue = first_issue
+        self._every_months = every_months
+        self._until = until
+        self._number_prefix = number_prefix
+        self._issued = 0
+
+    @property
+    def issued(self) -> int:
+        """How many invoices the schedule has made."""
+        return self._issued
+
+    def issue_day(self, index: int) -> date:
+        """Return the day the invoice with this index, counted from zero, is issued. Days are counted from the first issue day."""
+        return add_months(self._first_issue, index * self._every_months)
+
+    def next_issue_day(self) -> date | None:
+        """Return the day the next invoice is issued, or None when the schedule is over."""
+        day = self.issue_day(self._issued)
+        return None if self._until is not None and day > self._until else day
+
+    def issue_due_invoices(self, today: date) -> tuple[Invoice, ...]:
+        """Make every invoice that is due on or before today and has not been made, oldest first.
+
+        Each invoice is a draft that is dated with its own issue day. A
+        template coupon that is no longer valid on that day is left off.
+        """
+        invoices = []
+        while True:
+            day = self.next_issue_day()
+            if day is None or day > today:
+                return tuple(invoices)
+            self._issued += 1
+            invoices.append(self._template.copy_for(self._template.customer, day, f"{self._number_prefix}{self._issued:04d}"))

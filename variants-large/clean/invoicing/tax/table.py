@@ -3,6 +3,7 @@
 from bisect import bisect_right
 from collections.abc import Mapping
 from datetime import date
+from decimal import Decimal
 
 from invoicing.core.errors import UnknownJurisdictionError
 from invoicing.customers.address import Address
@@ -131,6 +132,35 @@ class TaxTable:
     def countries(self) -> tuple[str, ...]:
         """Return the countries the table has rates for, sorted. A region such as US-CA counts as its country."""
         return tuple(sorted({key.split("-", 1)[0] for key in self._rates}))
+
+    def differences_to(self, other: "TaxTable") -> dict[str, str]:
+        """Say how another table differs from this one, by jurisdiction: "added", "removed" or "changed".
+
+        Jurisdictions that are equal in both are left out. Rate changes over time are not compared.
+        """
+        differences = {}
+        for key in sorted(set(self._rates) | set(other._rates)):
+            if key not in self._rates:
+                differences[key] = "added"
+            elif key not in other._rates:
+                differences[key] = "removed"
+            elif self._rates[key] != other._rates[key]:
+                differences[key] = "changed"
+        return differences
+
+    def highest_standard_rate(self) -> tuple[str, Decimal] | None:
+        """Return the jurisdiction with the highest standard rate and that rate, or None for an empty table.
+
+        On a tie the jurisdiction that sorts first wins.
+        """
+        if not self._rates:
+            return None
+        key = min(self._rates, key=lambda name: (-self._rates[name].standard, name))
+        return key, self._rates[key].standard
+
+    def zero_tax_jurisdictions(self) -> tuple[str, ...]:
+        """Return the jurisdictions where neither rate charges tax, sorted."""
+        return tuple(key for key in sorted(self._rates) if self._rates[key].is_zero)
 
     def is_reverse_charge(self, customer: Customer) -> bool:
         """Return True if sales to the customer are reverse charged.
