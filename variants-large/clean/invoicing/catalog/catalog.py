@@ -87,6 +87,7 @@ class Catalog:
                 "min_order_quantity": str(product.min_order_quantity) if product.min_order_quantity != 1 else "",
                 "order_multiple": str(product.order_multiple) if product.order_multiple != 1 else "",
                 "cost_price": "" if product.cost_price is None else str(product.cost_price),
+                "barcode": product.barcode,
             }
             rows.append({key: value for key, value in fields.items() if value})
         return rows
@@ -171,6 +172,14 @@ class Catalog:
             for product in self._products.values()
             if needle in product.sku.casefold() or needle in product.name.casefold()
         )
+
+    def by_barcode(self, barcode: str) -> Product:
+        """Return the product with this EAN-13 barcode, spaces ignored, or raise UnknownProductError."""
+        wanted = "".join(barcode.split())
+        for product in self._products.values():
+            if wanted and product.barcode == wanted:
+                return product
+        raise UnknownProductError(f"no product with barcode {wanted}")
 
     def in_category(self, category: TaxCategory) -> tuple[Product, ...]:
         """Return the products of one tax category, in catalog order."""
@@ -361,6 +370,7 @@ def _product_from_row(row: Mapping[str, str]) -> Product:
         _whole(row, "min_order_quantity", 1),
         _whole(row, "order_multiple", 1),
         cost,
+        row.get("barcode", ""),
     )
 
 

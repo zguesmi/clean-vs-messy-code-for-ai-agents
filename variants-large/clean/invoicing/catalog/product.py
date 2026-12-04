@@ -4,7 +4,7 @@ import dataclasses
 from dataclasses import dataclass
 from decimal import Decimal
 
-from invoicing.catalog.sku import normalize_sku
+from invoicing.catalog.sku import is_valid_ean13, normalize_sku
 from invoicing.core.money import HUNDRED, percent_rate, round_to_cents, to_non_negative
 from invoicing.tax.category import TaxCategory
 
@@ -32,6 +32,7 @@ class Product:
     min_order_quantity: int = 1
     order_multiple: int = 1
     cost_price: Decimal | None = None
+    barcode: str = ""
 
     def __post_init__(self) -> None:
         sku = normalize_sku(self.sku)
@@ -50,6 +51,10 @@ class Product:
         object.__setattr__(self, "description", self.description.strip())
         if self.cost_price is not None:
             object.__setattr__(self, "cost_price", to_non_negative(self.cost_price, "cost_price"))
+        barcode = "".join(self.barcode.split())
+        if barcode and not is_valid_ean13(barcode):
+            raise ValueError(f"not a valid EAN-13 barcode: {self.barcode!r}")
+        object.__setattr__(self, "barcode", barcode)
 
     def label(self) -> str:
         """Return the product as one line for lists: "NB-01 Notebook 2.50". A product that is not sold shows "(discontinued)"."""

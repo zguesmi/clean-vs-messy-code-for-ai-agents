@@ -49,7 +49,7 @@ def render_statement_letter(statement: Statement, customer: Customer, summary: A
     and a closing line. When invoices are open it says how much is overdue,
     if the account summary of the end day is given.
     """
-    address = [customer.name, *customer.address.format_lines()]
+    address = layout.two_columns([customer.name, *customer.address.format_lines()], [f"Statement date: {statement.end.isoformat()}"])
     greeting = [f"Dear {customer.name},", "please find the statement of your account below."]
     closing = []
     if summary is not None and summary.overdue_total > 0:
@@ -119,7 +119,7 @@ def render_full_statement(statement: Statement, summary: AccountSummary) -> str:
         ("Overdue", format_amount(summary.overdue_total)),
         ("Credit on account", format_amount(summary.unapplied_credit)),
     ]
-    return layout.join_sections([[render_statement(statement)], ["Account", *layout.key_value_rows(pairs)]])
+    return layout.join_sections([[render_statement(statement)], ["Account", *layout.indent(layout.key_value_rows(pairs))]])
 
 
 def render_statements(statements: Iterable[Statement], separator: str = "\f") -> str:

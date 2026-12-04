@@ -7,6 +7,7 @@ from decimal import Decimal
 from invoicing.core.money import format_amount
 from invoicing.payments.dunning import LevelSummary, NextReminder, Reminder, total_fees
 from invoicing.rendering import layout
+from invoicing.subscriptions.subscription import Subscription
 
 # The title of each dunning level. Level 3 is the final notice.
 LEVEL_TITLES = {
@@ -114,3 +115,22 @@ def render_reminder_email(reminder: Reminder, customer_name: str, sent_on: date)
         body.append(f"Reminder fee: {format_amount(reminder.fee)}")
     body += ["", *layout.wrap(LEVEL_MESSAGES[reminder.level]), "", f"Please pay {format_amount(due_now)} by {deadline.isoformat()}."]
     return "\n".join([subject, "", *body])
+
+
+def render_renewal_notice(subscription: Subscription, renews_on: date) -> str:
+    """Return the notice that tells a customer a subscription will bill soon.
+
+    It names the plan, the day and what the renewal costs, with the tax of
+    the customer.
+    """
+    totals = subscription.preview_renewal(renews_on)
+    lines = [
+        f"Your {subscription.plan.name} subscription renews on {renews_on.isoformat()}.",
+        layout.summary_row("Price before tax", totals.subtotal),
+    ]
+    if totals.discount_total:
+        lines.append(layout.summary_row("Discounts", -totals.discount_total))
+    if totals.tax:
+        lines.append(layout.summary_row("Tax", totals.tax))
+    lines.append(layout.summary_row("Total", totals.total))
+    return "\n".join(lines)

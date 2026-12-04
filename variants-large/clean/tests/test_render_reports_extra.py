@@ -77,7 +77,7 @@ def test_statement_letter_has_address_greeting_statement_and_closing():
 
     text = render_statement_letter(statement, ACME, summary)
 
-    assert text.startswith("Acme Ltd\nDE\n\nDear Acme Ltd,")
+    assert text.startswith("Acme Ltd    Statement date: 2026-03-31\nDE\n\nDear Acme Ltd,")
     assert "Statement C-1" in text
     assert "100.00 is past its due date" in text
     assert text.endswith("Thank you for your business.")

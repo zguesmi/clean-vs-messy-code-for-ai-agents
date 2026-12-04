@@ -91,14 +91,14 @@ REPORT_AMOUNT_WIDTH = 11
 def entry_row(day: date, kind: str, reference: str, amount: Decimal, balance: Decimal) -> str:
     """Return one account entry: day, kind, reference, amount and running balance."""
     return (
-        f"{day.isoformat():<{DAY_WIDTH}}{kind:<{KIND_WIDTH}}{shorten(reference, REFERENCE_WIDTH - 1):<{REFERENCE_WIDTH}}"
+        f"{day.isoformat():<{DAY_WIDTH}}{kind:<{KIND_WIDTH}}{truncate_middle(reference, REFERENCE_WIDTH - 1):<{REFERENCE_WIDTH}}"
         f"{format_amount(amount):>{AMOUNT_WIDTH}}{format_amount(balance):>{AMOUNT_WIDTH}}"
     )
 
 
 def open_item_row(invoice_number: str, due: date, amount: Decimal) -> str:
     """Return one open invoice: number, due date and the amount still to pay."""
-    return f"{shorten(invoice_number, DESCRIPTION_WIDTH - 1):<{DESCRIPTION_WIDTH}}{'due ' + due.isoformat():<16}{format_amount(amount):>{AMOUNT_WIDTH}}"
+    return f"{truncate_middle(invoice_number, DESCRIPTION_WIDTH - 1):<{DESCRIPTION_WIDTH}}{'due ' + due.isoformat():<16}{format_amount(amount):>{AMOUNT_WIDTH}}"
 
 
 def report_row(name: str, amounts: Iterable[Decimal]) -> str:
@@ -213,3 +213,35 @@ def bar_chart(items: list[tuple[str, Decimal]], width: int = 20) -> list[str]:
         fraction = value / largest if largest > 0 and value > 0 else Decimal("0")
         lines.append(f"{label:<{label_width}} {bar(fraction, width)} {format_amount(value):>12}")
     return lines
+
+
+def indent(lines: Iterable[str], prefix: str = "  ") -> list[str]:
+    """Return lines with a prefix in front of each. Empty lines stay empty."""
+    return [f"{prefix}{line}" if line else line for line in lines]
+
+
+def truncate_middle(text: str, width: int) -> str:
+    """Cut text to width characters by dropping the middle and putting an ellipsis there. Short text stays as it is.
+
+    It keeps both ends of long numbers and codes readable: "INV-2026-000123" at 11 becomes "INV-...0123".
+    A width too small for an ellipsis cuts the end instead.
+    """
+    if len(text) <= width:
+        return text
+    if width <= len(ELLIPSIS) + 1:
+        return text[:width]
+    keep = width - len(ELLIPSIS)
+    head = (keep + 1) // 2
+    return text[:head] + ELLIPSIS + text[len(text) - (keep - head):]
+
+
+def two_columns(left: list[str], right: list[str], gap: int = 4) -> list[str]:
+    """Put two blocks of lines side by side. The left block is padded to its widest line.
+
+    The shorter block gets empty lines at the end.
+    """
+    width = max((len(line) for line in left), default=0)
+    rows = max(len(left), len(right))
+    padded_left = left + [""] * (rows - len(left))
+    padded_right = right + [""] * (rows - len(right))
+    return [f"{a:<{width}}{' ' * gap}{b}".rstrip() for a, b in zip(padded_left, padded_right)]

@@ -92,7 +92,8 @@ def test_full_statement_and_statement_pages():
 
     text = render_full_statement(statement, summary)
 
-    assert text.splitlines()[-4:] == ["Account", "Balance:           100.00", "Open invoices:     100.00", "Overdue:           0.00"] or "Credit on account:" in text
+    assert text.splitlines()[-5] == "Account"
+    assert text.splitlines()[-4:] == ["  Balance:           100.00", "  Open invoices:     100.00", "  Overdue:           0.00", "  Credit on account: 0.00"]
     pages = render_statements(statement_run(ledger, date(2026, 3, 1), date(2026, 3, 31)))
     assert pages == render_statements([statement])
     assert render_statements([statement, statement], "\n=====\n").count("=====") == 1

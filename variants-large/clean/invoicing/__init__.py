@@ -60,7 +60,7 @@ Every error is a ValueError and an InvoicingError, with a code.
 
 from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.catalog import Catalog, CatalogImport, CatalogRowError, PriceChange, Stock
-from invoicing.catalog.sku import group_by_family, next_sku, normalize_sku, sku_prefix, sku_suffix
+from invoicing.catalog.sku import ean13_check_digit, group_by_family, is_valid_ean13, next_sku, normalize_sku, sku_prefix, sku_suffix
 from invoicing.catalog.price_list import PriceList
 from invoicing.catalog.product import Product
 from invoicing.core.dates import (
@@ -236,6 +236,7 @@ from invoicing.rendering.reminder_text import (
     render_reminder,
     render_reminder_email,
     render_reminder_letter,
+    render_renewal_notice,
 )
 from invoicing.rendering.statement_text import (
     render_account_history,
@@ -509,6 +510,7 @@ __all__ = [
     "describe_category",
     "describe_error",
     "dunning_summary",
+    "ean13_check_digit",
     "earned_revenue",
     "easter_sunday",
     "error_code",
@@ -529,6 +531,7 @@ __all__ = [
     "invoice_statistics",
     "is_leap_year",
     "is_overdue",
+    "is_valid_ean13",
     "is_valid_iban",
     "jurisdiction_name",
     "last_business_day_of_month",
@@ -612,6 +615,7 @@ __all__ = [
     "render_reminder_email",
     "render_reminder_letter",
     "render_renewal_forecast",
+    "render_renewal_notice",
     "render_revenue_chart",
     "render_revenue_report",
     "render_statement",

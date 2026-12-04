@@ -53,3 +53,24 @@ def group_by_family(skus: Iterable[str]) -> dict[str, list[str]]:
         normalized = normalize_sku(sku)
         families.setdefault(sku_prefix(normalized), []).append(normalized)
     return families
+
+
+def ean13_check_digit(first_twelve: str) -> int:
+    """Return the check digit for the first twelve digits of an EAN-13 barcode.
+
+    The digits are weighted 1 and 3 from the left. The check digit brings
+    their sum up to a multiple of ten.
+
+    Raises:
+        ValueError: If the text is not twelve digits.
+    """
+    if len(first_twelve) != 12 or not first_twelve.isascii() or not first_twelve.isdigit():
+        raise ValueError(f"expected twelve digits, got {first_twelve!r}")
+    total = sum(int(digit) * (3 if index % 2 else 1) for index, digit in enumerate(first_twelve))
+    return (10 - total % 10) % 10
+
+
+def is_valid_ean13(code: str) -> bool:
+    """Return True if the text is thirteen digits whose last digit is the right check digit. Spaces are ignored."""
+    digits = "".join(code.split())
+    return len(digits) == 13 and digits.isascii() and digits.isdigit() and ean13_check_digit(digits[:12]) == int(digits[12])
