@@ -1,5 +1,8 @@
 """Plain-text rendering of a credit note."""
 
+from collections.abc import Iterable
+from decimal import Decimal
+
 from invoicing.core.money import format_amount
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.credit_notes.crediting import credit_summary
@@ -66,3 +69,33 @@ def render_credit_review(review: CreditReview) -> str:
         ("Reason", review.reason),
     ]
     return layout.join_sections([["Credit limit review"], layout.key_value_rows(pairs)])
+
+
+def render_credit_note_list(notes: Iterable[CreditNote]) -> str:
+    """Return credit notes as a table in the order given, with the total at the end."""
+    notes = list(notes)
+    if not notes:
+        return "No credit notes"
+    rows = [
+        [note.number, note.issue_date.isoformat(), note.invoice_number, note.reason_code.value, format_amount(note.total)]
+        for note in notes
+    ]
+    rows.append(["Total", "", "", "", format_amount(sum((note.total for note in notes), Decimal("0.00")))])
+    return "\n".join(layout.table(["Credit note", "Issued", "Invoice", "Reason", "Total"], rows, right_aligned={4}))
+
+
+def render_credit_note_with_invoice(credit_note: CreditNote, invoice: Invoice) -> str:
+    """Return the credit note followed by where it leaves the invoice it credits.
+
+    The lines show the total of the invoice, everything credited so far and
+    what is left to credit.
+    """
+    summary = credit_summary(invoice)
+    position = layout.key_value_rows(
+        [
+            (f"Invoice {invoice.number}" if invoice.number else "Invoice", format_amount(invoice.total)),
+            ("Credited so far", format_amount(summary.credited)),
+            ("Left to credit", format_amount(summary.remaining)),
+        ]
+    )
+    return layout.join_sections([[render_credit_note(credit_note)], position])

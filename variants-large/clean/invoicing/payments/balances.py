@@ -5,6 +5,7 @@ reports and the reminders all call them.
 """
 
 from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
 
 from invoicing.core.money import ZERO
@@ -107,3 +108,22 @@ def credit_utilization(open_total: Decimal, limit: Decimal) -> Decimal | None:
     if limit <= 0:
         return None
     return (open_total / limit).quantize(Decimal("0.0001"))
+
+
+def is_overdue(due: date, on: date, amount: Decimal) -> bool:
+    """Return True if an invoice with this open amount is past its due date on a day.
+
+    An invoice that has no money to pay is never overdue, however late it
+    was paid. The due date itself is not overdue.
+    """
+    return is_open(amount) and on > due
+
+
+def payment_delay_days(due: date, paid_on: date) -> int:
+    """Return how many days after the due date money arrived. Zero when it arrived on the due date or before."""
+    return max((paid_on - due).days, 0)
+
+
+def days_early(due: date, paid_on: date) -> int:
+    """Return how many days before the due date money arrived. Zero when it arrived on the due date or later."""
+    return max((due - paid_on).days, 0)

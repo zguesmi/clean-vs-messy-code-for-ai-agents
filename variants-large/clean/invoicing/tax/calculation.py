@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
-from invoicing.core.money import ZERO, round_to_cents, sum_amounts
+from invoicing.core.money import ZERO, format_amount, round_to_cents, sum_amounts
 from invoicing.tax.category import TaxCategory
 from invoicing.tax.rates import TaxRates
 
@@ -21,6 +21,10 @@ class TaxLine:
     rate: Decimal
     taxable_amount: Decimal
     tax: Decimal
+
+    def label(self) -> str:
+        """Return what the line is for, as documents print it: "Tax standard 19% on 100.00"."""
+        return f"Tax {self.category.value} {(self.rate * 100).normalize():f}% on {format_amount(self.taxable_amount)}"
 
 
 def split_net(category_subtotals: Mapping[TaxCategory, Decimal], net: Decimal) -> dict[TaxCategory, Decimal]:

@@ -143,7 +143,17 @@ from invoicing.orders.order import DeliveryPerformance, Order, Quote
 from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, can_change, next_statuses
 from invoicing.orders.validation import OrderProblem
 from invoicing.payments.allocation import Allocation, AllocationStrategy, Match, PlannedPayment, Reconciliation
-from invoicing.payments.balances import collection_effectiveness, credit_utilization, days_sales_outstanding, paid_fraction, payment_status, weighted_average_age
+from invoicing.payments.balances import (
+    collection_effectiveness,
+    credit_utilization,
+    days_early,
+    days_sales_outstanding,
+    is_overdue,
+    paid_fraction,
+    payment_delay_days,
+    payment_status,
+    weighted_average_age,
+)
 from invoicing.payments.dunning import (
     LevelSummary,
     NextReminder,
@@ -174,7 +184,13 @@ from invoicing.payments.payment import (
     normalize_iban,
     parse_bank_statement,
 )
-from invoicing.rendering.credit_note_text import render_credit_note, render_credit_overview, render_credit_review
+from invoicing.rendering.credit_note_text import (
+    render_credit_note,
+    render_credit_note_list,
+    render_credit_note_with_invoice,
+    render_credit_overview,
+    render_credit_review,
+)
 from invoicing.rendering.report_text import (
     render_account_summary,
     render_aging_detail,
@@ -206,6 +222,7 @@ from invoicing.rendering.reminder_text import (
     render_dunning_summary,
     render_next_reminder,
     render_reminder,
+    render_reminder_email,
     render_reminder_letter,
 )
 from invoicing.rendering.statement_text import (
@@ -460,6 +477,7 @@ __all__ = [
     "customer_statement",
     "customers_at_risk",
     "dashboard",
+    "days_early",
     "days_of",
     "days_sales_outstanding",
     "days_until",
@@ -486,6 +504,7 @@ __all__ = [
     "invoice_number_gaps",
     "invoice_statistics",
     "is_leap_year",
+    "is_overdue",
     "is_valid_iban",
     "jurisdiction_name",
     "last_business_day_of_month",
@@ -515,6 +534,7 @@ __all__ = [
     "parse_bank_statement",
     "parse_category",
     "payment_behavior",
+    "payment_delay_days",
     "payment_status",
     "previous_business_day",
     "quantities_by_sku",
@@ -532,6 +552,8 @@ __all__ = [
     "render_aging_report",
     "render_cash_report",
     "render_credit_note",
+    "render_credit_note_list",
+    "render_credit_note_with_invoice",
     "render_credit_overview",
     "render_credit_review",
     "render_customer_revenue",
@@ -560,6 +582,7 @@ __all__ = [
     "render_quote",
     "render_reconciliation",
     "render_reminder",
+    "render_reminder_email",
     "render_reminder_letter",
     "render_renewal_forecast",
     "render_revenue_chart",

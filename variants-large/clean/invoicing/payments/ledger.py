@@ -23,7 +23,7 @@ from invoicing.payments.allocation import (
     plan_status,
     reconcile,
 )
-from invoicing.payments.balances import is_open, open_amount, payment_status
+from invoicing.payments.balances import is_open, open_amount, payment_delay_days, payment_status
 from invoicing.payments.payment import DirectDebitMandate, Payment, PaymentMethod, Refund
 
 
@@ -457,6 +457,13 @@ class Ledger:
         if settled is None:
             return None
         return max(days_between(self.invoice(invoice_number).issue_date, settled), 0)
+
+    def late_payment_days(self, invoice_number: str) -> int | None:
+        """Return how many days after the due date an invoice was settled, or None while it is open. Zero when paid in time."""
+        settled = self.paid_on(invoice_number)
+        if settled is None:
+            return None
+        return payment_delay_days(self.invoice(invoice_number).due_date, settled)
 
     def average_days_to_pay(self, customer_id: str) -> Decimal | None:
         """Return the average days a customer takes to settle invoices, rounded to one decimal.

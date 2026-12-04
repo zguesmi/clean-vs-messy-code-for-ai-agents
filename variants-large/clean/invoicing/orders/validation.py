@@ -131,3 +131,13 @@ def shipment_problem(order: "Order", sku: str, quantity: int) -> str | None:
     if quantity > waiting:
         return f"cannot ship {quantity} of {key}, only {waiting} on backorder"
     return None
+
+
+def nearest_allowed_quantity(minimum: int, multiple: int, wanted: int) -> int:
+    """Return the smallest quantity from wanted up that follows the order rules of a product.
+
+    The result is at least the minimum quantity and a multiple of the order multiple.
+    """
+    quantity = max(wanted, minimum)
+    remainder = quantity % multiple
+    return quantity if not remainder else quantity + multiple - remainder

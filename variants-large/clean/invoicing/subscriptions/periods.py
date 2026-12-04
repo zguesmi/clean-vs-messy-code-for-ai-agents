@@ -103,3 +103,20 @@ def periods_started(anchor: date, period: BillingPeriod, on: date) -> int:
     Zero before the anchor. The period that starts on the anchor counts as the first.
     """
     return 0 if on < anchor else period_index(anchor, period, on) + 1
+
+
+def next_period_starts(anchor: date, period: BillingPeriod, on: date, count: int) -> tuple[date, ...]:
+    """Return the first days of the next count billing periods after the one that contains a day.
+
+    Raise SubscriptionError if the day is before the anchor.
+    """
+    index = period_index(anchor, period, on)
+    return tuple(period_start(anchor, period, index + step) for step in range(1, count + 1))
+
+
+def periods_of_year(anchor: date, period: BillingPeriod, year: int) -> tuple[tuple[date, date], ...]:
+    """Return the billing periods that start in a calendar year, each as a first and a last day.
+
+    The periods before the anchor are not included.
+    """
+    return periods_between(anchor, period, max(date(year, 1, 1), anchor), date(year, 12, 31))

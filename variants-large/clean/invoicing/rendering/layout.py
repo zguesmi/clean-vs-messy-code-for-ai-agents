@@ -66,8 +66,7 @@ def summary_rows(
 
 
 def _tax_row(line: TaxLine) -> str:
-    label = f"Tax {line.category.value} {percent(line.rate)} on {format_amount(line.taxable_amount)}"
-    return summary_row(label, line.tax)
+    return summary_row(line.label(), line.tax)
 
 
 def percent(rate: Decimal) -> str:

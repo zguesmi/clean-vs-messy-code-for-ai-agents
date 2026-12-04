@@ -10,7 +10,7 @@ from invoicing.core.money import sum_amounts
 from invoicing.customers.credit_limit import CreditReview, credit_limit_for, review_credit_limit
 from invoicing.customers.customer import Customer
 from invoicing.invoices.payment_terms import payment_terms_days
-from invoicing.payments.balances import credit_utilization, is_open
+from invoicing.payments.balances import credit_utilization, is_open, is_overdue
 from invoicing.payments.dunning import Reminder, send_reminders
 from invoicing.payments.ledger import Ledger
 from invoicing.reporting.aging import LedgerFinding, ledger_findings
@@ -142,7 +142,7 @@ def account_summary(ledger: Ledger, customer_id: str, on: date) -> AccountSummar
         raise PaymentError(f"ledger has nothing of customer {customer_id}")
     open_invoices = ledger.open_invoices(customer_id, on)
     open_amounts = {invoice.number: ledger.open_amount(invoice.number, on) for invoice in open_invoices}
-    overdue = [invoice for invoice in open_invoices if on > invoice.due_date]
+    overdue = [invoice for invoice in open_invoices if is_overdue(invoice.due_date, on, open_amounts[invoice.number])]
     payments = [payment.received_on for payment in ledger.payments(customer_id) if payment.received_on <= on]
     return AccountSummary(
         customer_id,

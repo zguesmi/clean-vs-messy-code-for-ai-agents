@@ -5,11 +5,12 @@ itself applies the new state afterwards.
 """
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from invoicing.core.errors import SubscriptionError
+from invoicing.core.money import format_amount
 from invoicing.credit_notes.credit_note import CreditNote
 from invoicing.documents.line_item import LineItem
 from invoicing.subscriptions.plan import Plan
@@ -141,3 +142,36 @@ def _quote_credit(subscription: "Subscription", on: date, action: str) -> Change
 
 def _unused_days(start: date, end: date, on: date) -> int:
     return period_days(start, end) - days_used(start, on)
+
+
+def credit_curve(subscription: "Subscription", on: date) -> tuple[tuple[date, Decimal], ...]:
+    """Return what cancelling would credit on each day of the billing period of a day, before tax.
+
+    Customers see it as a table: the later they cancel, the less they get
+    back. The first day credits the whole period price. Every amount is the
+    one unused_amount gives for that day.
+    """
+    start, end = subscription.current_period(on)
+    price = subscription.billed_price_with(subscription.plan, on)
+    return tuple(
+        (start + timedelta(days=offset), unused_amount(price, start, end, start + timedelta(days=offset)))
+        for offset in range(period_days(start, end))
+    )
+
+
+def explain_plan_change(subscription: "Subscription", plan: Plan, on: date) -> tuple[str, ...]:
+    """Explain what a plan change on a day costs, in the order of the calculation, without making it.
+
+    Raise SubscriptionError for the cases plan_change refuses.
+    """
+    change = plan_change(subscription, plan, on)
+    start, end = subscription.current_period(on)
+    days = period_days(start, end)
+    unused = days - days_used(start, on)
+    return (
+        f"Billing period: {start.isoformat()} to {end.isoformat()} ({days} days)",
+        f"Unused days on {on.isoformat()}: {unused}",
+        f"Credit for the unused part of {subscription.plan.name}: {format_amount(change.credit)}",
+        f"Charge for the same days of {plan.name}: {format_amount(change.charge)}",
+        f"Net before tax: {format_amount(change.net)}",
+    )

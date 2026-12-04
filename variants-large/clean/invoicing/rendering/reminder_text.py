@@ -93,3 +93,24 @@ def render_dunning_summary(summaries: Iterable[LevelSummary], on: date) -> str:
     ]
     rows.append(["Total", str(sum(s.reminders for s in summaries)), format_amount(sum((s.open_amount for s in summaries), Decimal("0.00"))), format_amount(sum((s.fees for s in summaries), Decimal("0.00")))])
     return layout.join_sections([[f"Dunning on {on.isoformat()}"], layout.table(["Level", "Reminders", "Open", "Fees"], rows, right_aligned={1, 2, 3})])
+
+
+def render_reminder_email(reminder: Reminder, customer_name: str, sent_on: date) -> str:
+    """Return a reminder as an email: a subject line, a blank line and the body.
+
+    The body greets the customer by name, gives the amounts, the message of
+    the level and the day by which to pay.
+    """
+    deadline = sent_on + timedelta(days=GRACE_DAYS[reminder.level])
+    subject = f"Subject: {LEVEL_TITLES[reminder.level]}: invoice {reminder.invoice_number}"
+    due_now = reminder.open_amount + reminder.fee
+    body = [
+        f"Dear {customer_name},",
+        "",
+        f"Invoice {reminder.invoice_number} is {layout.plural(reminder.days_overdue, 'day')} overdue.",
+        f"Open amount: {format_amount(reminder.open_amount)}",
+    ]
+    if reminder.fee:
+        body.append(f"Reminder fee: {format_amount(reminder.fee)}")
+    body += ["", *layout.wrap(LEVEL_MESSAGES[reminder.level]), "", f"Please pay {format_amount(due_now)} by {deadline.isoformat()}."]
+    return "\n".join([subject, "", *body])

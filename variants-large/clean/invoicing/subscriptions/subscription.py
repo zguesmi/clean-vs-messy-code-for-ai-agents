@@ -203,6 +203,14 @@ class Subscription:
         """Return the days from first to last, both included, on which a billing period starts."""
         return periods.renewal_dates_in(self._anchor, self._plan.period, first, last)
 
+    def next_renewal_dates(self, on: date, count: int) -> tuple[date, ...]:
+        """Return the first days of the next count billing periods after the one that contains a day."""
+        return periods.next_period_starts(self._anchor, self._plan.period, on, count)
+
+    def periods_in_year(self, year: int) -> tuple[tuple[date, date], ...]:
+        """Return the billing periods that start in a calendar year, each as a first and a last day."""
+        return periods.periods_of_year(self._anchor, self._plan.period, year)
+
     def next_anniversary(self, on: date) -> date:
         """Return the next anniversary of the start date on or after a day."""
         return periods.anniversary(self._start_date, on)
@@ -311,6 +319,14 @@ class Subscription:
         """Return what one day of the current billing period costs, before tax, rounded to cents."""
         start, end = self.current_period(on)
         return proration.daily_rate(self.billed_price_with(self._plan, on), start, end)
+
+    def credit_curve(self, on: date) -> tuple[tuple[date, Decimal], ...]:
+        """Return what cancelling would credit on each day of the billing period of a day, before tax."""
+        return changes.credit_curve(self, on)
+
+    def explain_plan_change(self, plan: Plan, on: date) -> tuple[str, ...]:
+        """Explain in steps what moving to another plan on a day would cost. The subscription does not change."""
+        return changes.explain_plan_change(self, plan, on)
 
     def reactivate(self, on: date, *, within_days: int = 30) -> None:
         """Win back a customer who cancelled recently: the subscription is active again and a new billing period starts on the day.

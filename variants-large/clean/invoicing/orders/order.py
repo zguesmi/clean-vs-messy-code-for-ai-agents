@@ -30,7 +30,7 @@ from invoicing.orders.fulfillment import (
     split_into_parcels,
 )
 from invoicing.orders.status import OrderStatus, QuoteStatus, StatusChange, days_in_status, require_change, require_quote_change
-from invoicing.orders.validation import OrderProblem, order_problems, shipment_problem, validate_order
+from invoicing.orders.validation import OrderProblem, nearest_allowed_quantity, order_problems, shipment_problem, validate_order
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
@@ -135,6 +135,24 @@ class Order:
         line = self._lines.add_product(product, quantity, price_list, self._order_date)
         self._products[product.sku] = product
         return line
+
+    def fix_quantities(self) -> dict[str, tuple[int, int]]:
+        """Raise the quantities of lines to what the order rules of their products allow, and say what changed.
+
+        A SKU whose total quantity breaks a rule gets its first line raised
+        to the nearest allowed total. Returns the old and the new total
+        quantity of each SKU that changed. Raise OrderError unless the order is a draft.
+        """
+        self._require_draft()
+        changed = {}
+        for sku, product in self._products.items():
+            old = self.quantity_of(sku)
+            new = nearest_allowed_quantity(product.min_order_quantity, product.order_multiple, old)
+            if new != old:
+                first = self._lines.find(sku)[0]
+                self._lines.replace(first, first.with_quantity(first.quantity + new - old))
+                changed[sku] = (old, new)
+        return changed
 
     def update_quantity(self, sku: str, quantity: int) -> LineItem:
         """Change the quantity of the one line with this SKU and return the new line.
