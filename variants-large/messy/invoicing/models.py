@@ -1131,7 +1131,7 @@ class Product:
     barcode: str = ""
 
     def __post_init__(self) -> None:
-        sku = normalize_sku(self.sku)
+        sku = self.sku.strip().upper()
         name = self.name.strip()
         unit_price = to_non_negative(self.unit_price, "unit_price")
         if not sku:
@@ -1333,7 +1333,7 @@ class Catalog:
         With a day, the product has the list price that was in force that day.
         """
         try:
-            product = self._prods[normalize_sku(sku)]
+            product = self._prods[sku.strip().upper()]
         except KeyError:
             raise UnknownProductError(f"no product with SKU {sku.strip()}") from None
         if on is None:
@@ -1479,7 +1479,7 @@ class Catalog:
         return tuple(self._bundles.values())
 
     def __contains__(self, sku: object) -> bool:
-        return isinstance(sku, str) and normalize_sku(sku) in self._prods
+        return isinstance(sku, str) and sku.strip().upper() in self._prods
 
     def __len__(self) -> int:
         return len(self._prods)
@@ -1854,7 +1854,7 @@ class PriceList:
         self._prices: dict[str, Decimal] = {}
         for sku, price in (prices_by_sku or {}).items():
             price = to_non_negative(price, f"price of {sku}")
-            normalized_sku = normalize_sku(sku)
+            normalized_sku = sku.strip().upper()
             if normalized_sku in self._prices:
                 raise ValueError(f"price list has two prices for SKU {normalized_sku}")
             self._prices[normalized_sku] = price
@@ -1997,7 +1997,7 @@ class PriceList:
         return {sku: saving for sku, saving in table.items() if saving > 0}
 
     def __contains__(self, sku: object) -> bool:
-        return isinstance(sku, str) and normalize_sku(sku) in self._skus()
+        return isinstance(sku, str) and sku.strip().upper() in self._skus()
 
     def __len__(self) -> int:
         return len(self._skus())

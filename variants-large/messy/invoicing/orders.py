@@ -1017,7 +1017,7 @@ class Order:
     def remove_sku(self, sku: str) -> int:
         """Remove every line of a SKU and return how many lines went. Raise OrderError unless the order is a draft."""
         self._require_draft()
-        key = normalize_sku(sku)
+        key = sku.strip().upper()
         self._prods.pop(key, None)
         return self._ls.remove_sku(key)
 
@@ -1045,7 +1045,7 @@ class Order:
 
     def quantity_of(self, sku: str) -> int:
         """Return how many units of a SKU the order holds, over all its lines."""
-        return self._ls.quantity_of(normalize_sku(sku))
+        return self._ls.quantity_of(sku.strip().upper())
 
     @property
     def largest_line(self) -> LineItem | None:

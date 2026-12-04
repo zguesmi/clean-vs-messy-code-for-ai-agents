@@ -30,6 +30,7 @@ from invoicing.models import (
     bill_to,
     Bundle,
     Coupon,
+    CouponError,
     CreditNoteError,
     CreditReview,
     Customer,
@@ -362,7 +363,8 @@ class Invoice:
         purchase_order: str = "",
         notes: str = "",
     ) -> None:
-        tax_rates_for(customer, tax_table)  # fail now, not when totals are first read
+        if customer is not None and not customer.tax_exempt and not tax_table.is_reverse_charge(customer):
+            tax_table.rates_for(customer.address)  # fail now, not when totals are first read
         self._c = customer
         self._dt = issue_date or date.today()
         self._num = number.strip()
@@ -483,6 +485,10 @@ class Invoice:
     def apply_coupon(self, coupon: Coupon) -> None:
         """Attach a coupon. Raise CouponError if it is expired or a coupon is already applied."""
         self._require_draft()
+        if self._cp is not None:
+            raise CouponError(f"coupon {self._cp.code} is already applied")
+        if coupon.expires_on is not None and self._dt > coupon.expires_on:
+            raise CouponError(f"coupon {coupon.code} expired on {coupon.expires_on}")
         self._cp = attach_coupon(self._cp, coupon, self.issue_date, self._c)
 
     def remove_coupon(self) -> None:
@@ -518,11 +524,15 @@ class Invoice:
     def payment_terms_days(self) -> int:
         if self._terms is not None:
             return (self.due_date - self.issue_date).days
-        return payment_terms_days(self.customer)
+        t = self._c.tier if self._c else CustomerTier.STANDARD
+        return PAYMENT_TERMS_DAYS[t]
 
     @property
     def due_date(self) -> date:
-        return due_date(self.issue_date, self.customer, self._terms)
+        if self._terms is not None:
+            return self._terms.due_date(self._dt)
+        days = {CustomerTier.STANDARD: 30, CustomerTier.SILVER: 45, CustomerTier.GOLD: 60}
+        return self._dt + timedelta(days=days[self._c.tier if self._c else CustomerTier.STANDARD])
 
     def is_overdue_on(self, day: date) -> bool:
         return day > self.due_date
@@ -547,7 +557,15 @@ class Invoice:
 
     def amount_due_on(self, day: date) -> Decimal:
         """Total plus any late fee, less any early payment discount, if the invoice is paid on the given day."""
-        return self.total + self.late_fee_on(day) - self.early_payment_discount_on(day)
+        tot = self.total
+        pol = DEFAULT_LATE_FEE_POLICY
+        late = (day - (self._dt + timedelta(days=30))).days
+        fee = ZERO
+        if late > pol.grace_days:
+            fee = max(rnd(tot * pol.rate * math.ceil(late / pol.period_days)), pol.minimum_fee)
+            if pol.cap_percent is not None:
+                fee = min(fee, percent_of(tot, pol.cap_percent))
+        return tot + fee - self.early_payment_discount_on(day)
 
     def to_dict(self) -> dict[str, object]:
         """Return the invoice as a dict of plain values, for storage or for another system.
