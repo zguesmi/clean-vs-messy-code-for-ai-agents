@@ -64,9 +64,10 @@ from invoicing.documents.totals import InvoiceTotals, LineNet, TotalsDifference,
 from invoicing.invoices.invoice import Installment, Invoice, InvoiceStatus
 from invoicing.invoices.late_fees import LateFeePolicy
 from invoicing.invoices.payment_terms import PaymentTerms
-from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Shipment, ShippingRates
+from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Parcel, Shipment, ShippingRates, split_into_parcels
 from invoicing.orders.order import Order
-from invoicing.orders.status import OrderStatus
+from invoicing.orders.status import OrderStatus, StatusChange, can_change, next_statuses
+from invoicing.orders.validation import OrderProblem
 from invoicing.payments.allocation import Allocation, AllocationStrategy
 from invoicing.payments.dunning import Reminder, collections_candidates, reminder_schedule, reminders_due, total_fees
 from invoicing.payments.ledger import Ledger, LedgerEvent, WriteOff
@@ -198,7 +199,9 @@ __all__ = [
     "OpenItem",
     "Order",
     "OrderError",
+    "OrderProblem",
     "OrderStatus",
+    "Parcel",
     "Payment",
     "PaymentError",
     "PaymentMethod",
@@ -223,6 +226,7 @@ __all__ = [
     "SkuRevenue",
     "Statement",
     "StatementEntry",
+    "StatusChange",
     "Stock",
     "Subscription",
     "SubscriptionError",
@@ -248,6 +252,7 @@ __all__ = [
     "aging_report",
     "allocate_amount",
     "business_days_in",
+    "can_change",
     "cash_report",
     "churn_rate",
     "collections_candidates",
@@ -284,6 +289,7 @@ __all__ = [
     "net_from_gross",
     "net_lines",
     "next_sku",
+    "next_statuses",
     "normalize_sku",
     "order_backlog",
     "overdue_share",
@@ -326,6 +332,7 @@ __all__ = [
     "sku_suffix",
     "spend_to_next_tier",
     "split_amount",
+    "split_into_parcels",
     "subscription_summary",
     "tax_from_gross",
     "tax_payable",

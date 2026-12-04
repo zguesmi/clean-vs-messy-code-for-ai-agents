@@ -215,6 +215,50 @@ class ShippingRates:
         return charge
 
 
+@dataclass(frozen=True)
+class Parcel:
+    """Goods that ship in one box: units per SKU and the weight of all of them."""
+
+    items: tuple[tuple[str, int], ...]
+    weight_grams: int
+
+    @property
+    def units(self) -> int:
+        return sum(quantity for _, quantity in self.items)
+
+
+def split_into_parcels(units: Mapping[str, int], weights: Mapping[str, int], max_grams: int) -> tuple[Parcel, ...]:
+    """Pack units into as few parcels as a simple rule finds, none heavier than max_grams.
+
+    The heaviest units are packed first, each into the first parcel that
+    still has room. Units of unknown weight (zero grams) fit anywhere. SKUs
+    without a weight in weights have an unknown weight.
+
+    Args:
+        units: Units to pack per SKU.
+        weights: Weight of one unit per SKU, in grams.
+        max_grams: The most one parcel may weigh.
+
+    Raises:
+        OrderError: If one unit is heavier than a parcel may be.
+    """
+    packed: list[dict[str, int]] = []
+    loads: list[int] = []
+    for sku in sorted(units, key=lambda name: (-weights.get(name, 0), name)):
+        weight = weights.get(sku, 0)
+        if weight > max_grams:
+            raise OrderError(f"one unit of {sku} weighs {weight} g, above the parcel limit of {max_grams} g")
+        for _ in range(units[sku]):
+            index = next((i for i, load in enumerate(loads) if load + weight <= max_grams), None)
+            if index is None:
+                packed.append({})
+                loads.append(0)
+                index = len(loads) - 1
+            packed[index][sku] = packed[index].get(sku, 0) + 1
+            loads[index] += weight
+    return tuple(Parcel(tuple(sorted(items.items())), load) for items, load in zip(packed, loads))
+
+
 DEFAULT_SHIPPING_RATES = ShippingRates(
     bands=(
         (500, Decimal("4.90")),

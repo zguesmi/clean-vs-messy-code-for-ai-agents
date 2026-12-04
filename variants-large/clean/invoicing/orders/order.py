@@ -19,9 +19,9 @@ from invoicing.documents.lines import LineList
 from invoicing.documents.totals import InvoiceTotals, calculate_totals
 from invoicing.invoices.invoice import Invoice
 from invoicing.orders import conversion
-from invoicing.orders.fulfillment import Fulfillment, Shipment, ShippingRates
-from invoicing.orders.status import OrderStatus, require_change
-from invoicing.orders.validation import validate_order
+from invoicing.orders.fulfillment import DEFAULT_SHIPPING_RATES, Fulfillment, Parcel, Shipment, ShippingRates, split_into_parcels
+from invoicing.orders.status import OrderStatus, StatusChange, days_in_status, require_change
+from invoicing.orders.validation import OrderProblem, order_problems, validate_order
 from invoicing.tax.jurisdictions import DEFAULT_TAX_TABLE
 from invoicing.tax.table import TaxTable
 from invoicing.tax.taxable import tax_rates_for
@@ -65,6 +65,7 @@ class Order:
         self._products: dict[str, Product] = {}
         self._coupon: Coupon | None = None
         self._status = OrderStatus.DRAFT
+        self._history = [StatusChange(OrderStatus.DRAFT, self._order_date)]
         self._cancel_reason = ""
         self._fulfillment: Fulfillment | None = None
         self._invoices: list[Invoice] = []
@@ -209,7 +210,7 @@ class Order:
         """
         return credit_check(self._customer, self.total, outstanding)
 
-    def confirm(self, *, outstanding: Decimal = ZERO) -> None:
+    def confirm(self, *, outstanding: Decimal = ZERO, on: date | None = None) -> None:
         """Check the order and freeze it.
 
         outstanding is what the customer already owes. It counts against the credit limit.
@@ -218,13 +219,13 @@ class Order:
         """
         require_change(self._status, OrderStatus.CONFIRMED)
         validate_order(self, outstanding)
+        self._change_status(OrderStatus.CONFIRMED, on)
         self._fulfillment = Fulfillment({sku: self._lines.quantity_of(sku) for sku in self._ordered_skus()})
-        self._status = OrderStatus.CONFIRMED
 
-    def cancel(self, reason: str = "") -> None:
+    def cancel(self, reason: str = "", on: date | None = None) -> None:
         """Cancel a draft or confirmed order. Raise OrderError once goods have shipped."""
         require_change(self._status, OrderStatus.CANCELLED)
-        self._status = OrderStatus.CANCELLED
+        self._change_status(OrderStatus.CANCELLED, on)
         self._cancel_reason = reason.strip()
 
     def ship(self, sku: str, quantity: int, on: date, tracking: str = "") -> Shipment:
@@ -239,7 +240,7 @@ class Order:
         """
         fulfillment = self._require_fulfillment()
         shipment = fulfillment.ship(sku, quantity, on, tracking)
-        self._update_status_after_shipping()
+        self._update_status_after_shipping(on)
         return shipment
 
     def ship_available(self, stock: Mapping[str, int], on: date) -> tuple[Shipment, ...]:
@@ -251,7 +252,7 @@ class Order:
         normalized = {normalize_sku(sku): quantity for sku, quantity in stock.items()}
         shipments = fulfillment.ship_available(normalized, on)
         if shipments:
-            self._update_status_after_shipping()
+            self._update_status_after_shipping(on)
         return shipments
 
     def ship_from_stock(self, stock: Stock, on: date) -> tuple[Shipment, ...]:
@@ -271,7 +272,7 @@ class Order:
         """
         fulfillment = self._require_fulfillment()
         closed = fulfillment.close_backorder()
-        self._update_status_after_shipping()
+        self._update_status_after_shipping(fulfillment.last_shipped_on)
         return closed
 
     def picking_list(self, catalog: Catalog) -> dict[str, int]:
@@ -310,6 +311,73 @@ class Order:
         return conversion.invoice_shipped(self, self._require_fulfillment(), on)
 
     @property
+    def history(self) -> tuple[StatusChange, ...]:
+        """Every status the order has been in, with the day it entered it, in order. The first entry is the draft."""
+        return tuple(self._history)
+
+    def days_in_status(self, status: OrderStatus, today: date) -> int:
+        """Return how many days the order spent in a status, counting up to today for the status it is in now."""
+        return days_in_status(self.history, status, today)
+
+    def problems(self, outstanding: Decimal = ZERO) -> tuple[OrderProblem, ...]:
+        """Return everything that is wrong with the order, or worth a look, without raising.
+
+        Errors would stop confirm. Warnings would not. outstanding is what the customer already owes.
+        """
+        return order_problems(self, outstanding)
+
+    def parcels(self, max_grams: int = DEFAULT_SHIPPING_RATES.heaviest_parcel_grams) -> tuple[Parcel, ...]:
+        """Pack the goods on backorder into parcels of at most max_grams each.
+
+        The heaviest units go first. Raise OrderError if one unit is heavier than max_grams.
+        """
+        weights = {line.sku: line.weight_grams for line in self.line_items}
+        return split_into_parcels(self.backorder, weights, max_grams)
+
+    def proforma_invoice(self, on: date) -> Invoice:
+        """Return a draft invoice of the whole order, dated on, that does not change the order.
+
+        Customers use it to pay in advance. It carries the order coupon and
+        has the number PRO- plus the order number. Nothing counts as shipped
+        or invoiced because of it.
+
+        Raise CouponError if the order coupon is expired on the day.
+        """
+        invoice = Invoice(
+            self._customer,
+            issue_date=on,
+            number=f"PRO-{self._number}" if self._number else "PRO",
+            tax_table=self._tax_table,
+            purchase_order=self._purchase_order,
+        )
+        for line in self.line_items:
+            invoice.add(line)
+        if self._coupon is not None:
+            invoice.apply_coupon(self._coupon)
+        return invoice
+
+    def copy_as_draft(self, order_date: date, number: str = "") -> "Order":
+        """Return a new draft order with the same customer, lines, coupon and references, for a repeat order.
+
+        The coupon is kept only if it is valid on the new order date.
+        """
+        reorder = Order(
+            self._customer,
+            order_date=order_date,
+            number=number,
+            tax_table=self._tax_table,
+            purchase_order=self._purchase_order,
+            notes=self._notes,
+            shipping_rates=self._shipping_rates,
+        )
+        for line in self.line_items:
+            reorder._lines.add(line)
+        reorder._products.update(self._products)
+        if self._coupon is not None and self._coupon.is_valid_on(order_date):
+            reorder.apply_coupon(self._coupon)
+        return reorder
+
+    @property
     def invoices(self) -> tuple[Invoice, ...]:
         """The invoices this order has produced, in the order made."""
         return tuple(self._invoices)
@@ -335,8 +403,14 @@ class Order:
             raise OrderError(f"an order that is {self._status.value} cannot ship")
         return self._fulfillment
 
-    def _update_status_after_shipping(self) -> None:
-        self._status = OrderStatus.SHIPPED if self._fulfillment.is_complete else OrderStatus.PARTLY_SHIPPED
+    def _update_status_after_shipping(self, on: date) -> None:
+        new = OrderStatus.SHIPPED if self._fulfillment.is_complete else OrderStatus.PARTLY_SHIPPED
+        if new is not self._status:
+            self._change_status(new, on)
+
+    def _change_status(self, status: OrderStatus, on: date | None) -> None:
+        self._status = status
+        self._history.append(StatusChange(status, on or self._order_date))
 
 
 def _is_bundle(catalog: Catalog, sku: str) -> bool:
