@@ -144,6 +144,25 @@ class CustomerRegistry:
                 found.append(group)
         return tuple(found)
 
+    def set_tiers(self, tiers: Mapping[str, CustomerTier]) -> dict[str, tuple[CustomerTier, CustomerTier]]:
+        """Move customers to new tiers and return the changes as the old and the new tier per customer ID.
+
+        tiers maps a customer ID to a tier. Customers already in their tier
+        are left alone and not reported.
+
+        Raises:
+            InvoicingError: If a customer ID is not in the registry. Nothing is changed then.
+        """
+        for customer_id in tiers:
+            self.get(customer_id)
+        changed = {}
+        for customer_id, tier in tiers.items():
+            customer = self.get(customer_id)
+            if customer.tier is not tier:
+                changed[customer.customer_id] = (customer.tier, tier)
+                self.replace(customer.with_tier(tier))
+        return changed
+
     def anonymize(self, customer_id: str) -> Customer:
         """Replace a customer with its anonymized copy and return the copy. Raise InvoicingError if there is none."""
         customer = self.get(customer_id).anonymized()

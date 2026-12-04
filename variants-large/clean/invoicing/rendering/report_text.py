@@ -9,6 +9,8 @@ from invoicing.payments.allocation import PlannedPayment, Reconciliation, plan_s
 from invoicing.payments.ledger import LedgerEvent
 from invoicing.payments.payment import Payment
 from invoicing.rendering import layout
+from invoicing.tax.jurisdictions import jurisdiction_name
+from invoicing.tax.table import TaxTable
 from invoicing.reporting.aging import AgingDetail, Debtor, AgingReport, AgingRow, LedgerFinding, PaymentBehavior
 from invoicing.reporting.deferred import ForecastMonth, MrrMovement, SubscriptionSummary
 from invoicing.reporting.revenue import (
@@ -389,3 +391,20 @@ def render_recognition_schedule(schedule: Iterable[tuple[str, Decimal]]) -> str:
     rows = [[month, format_amount(amount)] for month, amount in schedule]
     rows.append(["Total", format_amount(sum((amount for _, amount in schedule), Decimal("0.00")))])
     return "\n".join(layout.table(["Month", "Revenue"], rows, right_aligned={1}))
+
+
+def render_tax_table(table: TaxTable, jurisdictions: Iterable[str] | None = None) -> str:
+    """Return the rates of a tax table as a table, sorted by jurisdiction.
+
+    jurisdictions limits the table to some keys. Unknown keys are left out.
+    """
+    wanted = {key.strip().upper() for key in jurisdictions} if jurisdictions is not None else None
+    rows = []
+    for key in table.jurisdictions():
+        if wanted is not None and key not in wanted:
+            continue
+        rates = table.history(key)[0][1]
+        rows.append([key, jurisdiction_name(key), layout.percent(rates.standard), layout.percent(rates.reduced)])
+    if not rows:
+        return "No jurisdictions"
+    return "\n".join(layout.table(["Key", "Name", "Standard", "Reduced"], rows, right_aligned={2, 3}))

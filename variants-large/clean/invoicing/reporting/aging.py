@@ -318,3 +318,14 @@ def top_debtors(ledger: Ledger, on: date, count: int = 10) -> tuple[Debtor, ...]
         entry[3] = min(entry[3], invoice.due_date)
     debtors = [Debtor(customer_id, name, total, overdue, oldest) for customer_id, (name, total, overdue, oldest) in owed.items()]
     return tuple(sorted(debtors, key=lambda debtor: (-debtor.open_amount, debtor.customer_id))[: max(count, 0)])
+
+
+def customer_aging(ledger: Ledger, customer_id: str, on: date) -> AgingRow:
+    """Return the aging row of one customer on a day. A customer with nothing open gets a row of zeros.
+
+    The row has an empty name when the customer has no open invoice.
+    """
+    for row in aging_report(ledger, on).rows:
+        if row.customer_id == customer_id:
+            return row
+    return AgingRow(customer_id, "")

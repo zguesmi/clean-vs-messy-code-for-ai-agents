@@ -61,7 +61,7 @@ Every error is a ValueError and an InvoicingError, with a code.
 from invoicing.catalog.bundles import Bundle
 from invoicing.catalog.catalog import Catalog, CatalogImport, CatalogRowError, PriceChange, Stock
 from invoicing.catalog.sku import ean13_check_digit, group_by_family, is_valid_ean13, next_sku, normalize_sku, sku_prefix, sku_suffix
-from invoicing.catalog.price_list import PriceList
+from invoicing.catalog.price_list import PriceList, PriceQuote
 from invoicing.catalog.product import Product
 from invoicing.core.dates import (
     HolidayCalendar,
@@ -227,6 +227,7 @@ from invoicing.rendering.report_text import (
     render_subscription,
     render_subscription_summary,
     render_tax_report,
+    render_tax_table,
     render_tier_recommendations,
     render_top_debtors,
     render_vat_return,
@@ -249,7 +250,7 @@ from invoicing.rendering.statement_text import (
     render_statement_summary,
     render_statements,
 )
-from invoicing.reporting.aging import Debtor, LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, top_debtors, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
+from invoicing.reporting.aging import Debtor, LedgerFinding, PaymentBehavior, invoice_number_gaps, ledger_findings, average_open_age, collection_effectiveness_index, customer_aging, top_debtors, payment_behavior, AgingDetail, AgingReport, AgingRow, aging_detail, aging_report, customers_at_risk, overdue_share, overdue_total
 from invoicing.reporting.csv_export import report_to_csv
 from invoicing.reporting.deferred import (
     ForecastMonth,
@@ -434,6 +435,7 @@ __all__ = [
     "PointsEntry",
     "PriceChange",
     "PriceList",
+    "PriceQuote",
     "Product",
     "Quote",
     "QuoteStatus",
@@ -502,6 +504,7 @@ __all__ = [
     "credit_shipping",
     "credit_summary",
     "credit_utilization",
+    "customer_aging",
     "customer_concentration",
     "customer_statement",
     "customers_at_risk",
@@ -631,6 +634,7 @@ __all__ = [
     "render_subscription",
     "render_subscription_summary",
     "render_tax_report",
+    "render_tax_table",
     "render_tier_recommendations",
     "render_top_debtors",
     "render_vat_return",

@@ -1,12 +1,34 @@
 """Customer price lists: contract prices that replace catalog list prices."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 from invoicing.catalog.product import Product
 from invoicing.catalog.sku import normalize_sku
-from invoicing.core.money import ZERO, parse_amount, percent_of, to_non_negative
+from invoicing.core.money import ZERO, parse_amount, percent_of, round_to_cents, to_non_negative
+
+
+@dataclass(frozen=True)
+class PriceQuote:
+    """What a customer pays for a quantity of a product, and why."""
+
+    sku: str
+    quantity: int
+    list_price: Decimal
+    unit_price: Decimal
+    reason: str
+
+    @property
+    def total(self) -> Decimal:
+        """The price of all units, rounded to cents."""
+        return round_to_cents(self.unit_price * self.quantity)
+
+    @property
+    def saving(self) -> Decimal:
+        """What all units cost less than at list price."""
+        return round_to_cents(self.list_price * self.quantity) - self.total
 
 
 class PriceList:
@@ -83,6 +105,26 @@ class PriceList:
         if contract_price is None:
             return product.unit_price
         return min(contract_price, product.unit_price)
+
+    def quote(self, product: Product, quantity: int = 1, on: date | None = None) -> "PriceQuote":
+        """Return the price of a product for a quantity on a day, with where it comes from.
+
+        The reason is "list price" when this list has no price for the SKU,
+        "list price (outside validity)" when the list is not valid on the day,
+        "list price (contract price is higher)" when the contract price is
+        not lower, "quantity break" when a break set the price, and
+        "contract price" otherwise.
+        """
+        list_price = product.unit_price
+        if on is not None and not self.is_valid_on(on):
+            return PriceQuote(product.sku, quantity, list_price, list_price, "list price (outside validity)")
+        contract = self._contract_price(product.sku, quantity)
+        if contract is None:
+            return PriceQuote(product.sku, quantity, list_price, list_price, "list price")
+        if contract >= list_price:
+            return PriceQuote(product.sku, quantity, list_price, list_price, "list price (contract price is higher)")
+        broken = any(quantity >= minimum for minimum, _ in self._breaks.get(product.sku, ()))
+        return PriceQuote(product.sku, quantity, list_price, contract, "quantity break" if broken else "contract price")
 
     def saving_for(self, product: Product, quantity: int = 1, on: date | None = None) -> Decimal:
         """Return how much less than the list price one unit costs on this price list."""
