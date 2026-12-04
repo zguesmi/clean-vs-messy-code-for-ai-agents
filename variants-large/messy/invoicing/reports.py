@@ -820,9 +820,9 @@ class InvoiceStatistics:
     smallest: Decimal
 
 
-def invoice_total(invoice: Invoice) -> Decimal:
+def invoice_total(inv: Invoice) -> Decimal:
     """Return the revenue of one invoice: its net, without tax."""
-    return invoice.totals.net
+    return inv.totals.net
 
 
 def revenue_report(ledger: Ledger, start: date, end: date) -> RevenueReport:

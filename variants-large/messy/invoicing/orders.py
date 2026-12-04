@@ -20,6 +20,7 @@ from invoicing.models import (
     Catalog,
     check_new_order,
     Coupon,
+    CouponError,
     credit_check,
     CreditCheck,
     Customer,
@@ -39,7 +40,6 @@ from invoicing.models import (
     SHIPPING_SKU,
     Stock,
     summary_rows,
-    tax_rates_for,
     TaxCategory,
     TaxLine,
     TaxTable,
@@ -871,7 +871,8 @@ class Order:
         notes: str = "",
         shipping_rates: ShippingRates | None = None,
     ) -> None:
-        tax_rates_for(customer, tax_table)  # fail now, not when totals are first read
+        if customer is not None and not customer.tax_exempt and not tax_table.is_reverse_charge(customer):
+            tax_table.rates_for(customer.address)  # fail now, not when totals are first read
         self._c = customer
         self._order_date = order_date or date.today()
         self._num = number.strip()
@@ -1044,6 +1045,10 @@ class Order:
     def apply_coupon(self, coupon: Coupon) -> None:
         """Attach a coupon. Raise CouponError if it is expired or a coupon is already applied."""
         self._require_draft()
+        if self._cp is not None:
+            raise CouponError(f"coupon {self._cp.code} is already applied")
+        if coupon.expires_on is not None and self._order_date > coupon.expires_on:
+            raise CouponError(f"coupon {coupon.code} expired on {coupon.expires_on}")
         self._cp = attach_coupon(self._cp, coupon, self._order_date, self._c)
 
     def remove_coupon(self) -> None:

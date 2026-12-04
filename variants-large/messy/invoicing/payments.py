@@ -1204,16 +1204,16 @@ def days_overdue(invoice: Invoice, on: date) -> int:
     return max(days_between(invoice.due_date, on), 0)
 
 
-def calc_reminder(invoice: Invoice, on: date) -> int:
+def calc_reminder(inv: Invoice, on: date) -> int:
     """Return the dunning level of an invoice on a day.
 
     The level is 0 while the invoice is not overdue, 1 from the first day
     overdue, 2 from 15 days and 3 from 30 days.
     """
-    overdue = days_overdue(invoice, on)
-    for threshold, level in LEVEL_THRESHOLDS:
-        if overdue >= threshold:
-            return level
+    late = days_overdue(inv, on)
+    for t, lv in LEVEL_THRESHOLDS:
+        if late >= t:
+            return lv
     return 0
 
 

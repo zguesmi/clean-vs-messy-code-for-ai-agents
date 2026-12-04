@@ -28,7 +28,6 @@ from invoicing.models import (
     InvoiceTotals,
     LineItem,
     SubscriptionError,
-    tax_rates_for,
     TaxCategory,
     TaxLine,
     TaxTable,
@@ -786,7 +785,8 @@ class Subscription:
         seats: int = 1,
         term_periods: int | None = None,
     ) -> None:
-        tax_rates_for(customer, tax_table)  # fail now, not when the first renewal is billed
+        if customer is not None and not customer.tax_exempt and not tax_table.is_reverse_charge(customer):
+            tax_table.rates_for(customer.address)  # fail now, not when the first renewal is billed
         plan.price_for(seats)  # checks the number of seats
         if term_periods is not None and term_periods < 1:
             raise SubscriptionError("term_periods must be at least 1")
