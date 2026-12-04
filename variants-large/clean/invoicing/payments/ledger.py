@@ -24,7 +24,7 @@ from invoicing.payments.allocation import (
     reconcile,
 )
 from invoicing.payments.balances import is_open, open_amount, payment_status
-from invoicing.payments.payment import Payment, Refund
+from invoicing.payments.payment import DirectDebitMandate, Payment, PaymentMethod, Refund
 
 
 @dataclass(frozen=True)
@@ -171,6 +171,48 @@ class Ledger:
             for invoice in self.open_invoices(on=on)
         ]
         return reconcile(payments, open_invoices)
+
+    def direct_debit_run(self, mandates: Sequence[DirectDebitMandate], on: date) -> tuple[Payment, ...]:
+        """Collect the invoices that are due on a day from customers who gave a direct debit mandate.
+
+        Each open invoice of a customer with a valid mandate that is due on
+        or before the day is collected with one payment of its open amount,
+        earliest due date first. The payments of one customer stop at the
+        maximum of the mandate. Disputed invoices are left out. The payments
+        are recorded and returned.
+        """
+        collected = []
+        for mandate in mandates:
+            if not mandate.is_valid_on(on):
+                continue
+            room = mandate.max_amount
+            due = sorted(
+                (
+                    invoice
+                    for invoice in self.open_invoices(mandate.customer_id, on)
+                    if invoice.due_date <= on and not self.is_disputed(invoice.number)
+                ),
+                key=lambda invoice: invoice.due_date,
+            )
+            for invoice in due:
+                amount = self.open_amount(invoice.number, on)
+                if room is not None:
+                    amount = min(amount, room)
+                if amount <= 0:
+                    break
+                payment = Payment(
+                    mandate.customer_id,
+                    amount,
+                    on,
+                    reference=f"Direct debit {mandate.iban[-4:]}",
+                    method=PaymentMethod.DIRECT_DEBIT,
+                    invoice_number=invoice.number,
+                )
+                self.record_payment(payment)
+                collected.append(payment)
+                if room is not None:
+                    room -= amount
+        return tuple(collected)
 
     def record_refund(self, refund: Refund) -> None:
         """Pay unapplied credit back to a customer.

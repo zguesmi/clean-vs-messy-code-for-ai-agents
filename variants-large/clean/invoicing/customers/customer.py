@@ -11,6 +11,26 @@ from invoicing.customers.address import Address
 
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s.]+")
 _VAT_ID = re.compile(r"[A-Z]{2}[A-Z0-9]{2,12}")
+
+# The part of a VAT ID after the country prefix, by country. Countries that are not listed accept any 2 to 12 letters and digits.
+VAT_ID_FORMATS = {
+    "AT": re.compile(r"U\d{8}"),
+    "BE": re.compile(r"[01]\d{9}"),
+    "BG": re.compile(r"\d{9,10}"),
+    "CZ": re.compile(r"\d{8,10}"),
+    "DE": re.compile(r"\d{9}"),
+    "DK": re.compile(r"\d{8}"),
+    "ES": re.compile(r"[A-Z0-9]\d{7}[A-Z0-9]"),
+    "FI": re.compile(r"\d{8}"),
+    "FR": re.compile(r"[A-Z0-9]{2}\d{9}"),
+    "GB": re.compile(r"\d{9}|\d{12}|GD\d{3}|HA\d{3}"),
+    "IE": re.compile(r"\d[A-Z0-9+*]\d{5}[A-Z]{1,2}"),
+    "IT": re.compile(r"\d{11}"),
+    "NL": re.compile(r"\d{9}B\d{2}"),
+    "PL": re.compile(r"\d{10}"),
+    "PT": re.compile(r"\d{9}"),
+    "SE": re.compile(r"\d{12}"),
+}
 _VAT_SEPARATORS = re.compile(r"[ .\-]")
 
 
@@ -161,4 +181,7 @@ def _clean_vat_id(text: str) -> str:
     vat_id = _VAT_SEPARATORS.sub("", text).upper()
     if vat_id and not _VAT_ID.fullmatch(vat_id):
         raise ValueError(f"not a VAT ID: {text!r}")
+    format_ = VAT_ID_FORMATS.get(vat_id[:2])
+    if vat_id and format_ is not None and not format_.fullmatch(vat_id[2:]):
+        raise ValueError(f"not a VAT ID of {vat_id[:2]}: {text!r}")
     return vat_id

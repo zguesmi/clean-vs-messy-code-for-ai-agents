@@ -158,7 +158,18 @@ from invoicing.payments.dunning import (
     total_fees,
 )
 from invoicing.payments.ledger import Ledger, LedgerEvent, WriteOff
-from invoicing.payments.payment import BankImport, BankLineError, Payment, PaymentMethod, Refund, parse_bank_statement
+from invoicing.payments.payment import (
+    BankImport,
+    BankLineError,
+    DirectDebitMandate,
+    Payment,
+    PaymentMethod,
+    Refund,
+    format_iban,
+    is_valid_iban,
+    normalize_iban,
+    parse_bank_statement,
+)
 from invoicing.rendering.credit_note_text import render_credit_note, render_credit_overview, render_credit_review
 from invoicing.rendering.report_text import (
     render_account_summary,
@@ -305,6 +316,7 @@ __all__ = [
     "DEFAULT_SHIPPING_RATES",
     "DEFAULT_TAX_TABLE",
     "DeliveryPerformance",
+    "DirectDebitMandate",
     "DuplicateProductError",
     "EU_COUNTRIES",
     "ForecastMonth",
@@ -428,12 +440,14 @@ __all__ = [
     "fiscal_year_period",
     "format_amount",
     "format_amount_for",
+    "format_iban",
     "format_number",
     "group_by_family",
     "growth_percent",
     "holidays_of",
     "invoice_statistics",
     "is_leap_year",
+    "is_valid_iban",
     "jurisdiction_name",
     "last_business_day_of_month",
     "late_fee_schedule",
@@ -450,6 +464,7 @@ __all__ = [
     "next_reminder",
     "next_sku",
     "next_statuses",
+    "normalize_iban",
     "normalize_sku",
     "order_backlog",
     "overdue_renewals",

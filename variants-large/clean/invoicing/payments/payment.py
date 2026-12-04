@@ -167,3 +167,77 @@ def _payment_from_fields(fields: list[str]) -> Payment:
         except ValueError:
             raise ValueError(f"unknown payment method {fields[5]!r}") from None
     return Payment(fields[1], amount, day, reference=reference, method=method, invoice_number=invoice_number)
+
+
+# Length of an IBAN by country: the countries the library knows.
+IBAN_LENGTHS = {
+    "AT": 20, "BE": 16, "CH": 21, "DE": 22, "DK": 18, "ES": 24, "FI": 18, "FR": 27,
+    "GB": 22, "IE": 22, "IT": 27, "LU": 20, "NL": 18, "NO": 15, "PL": 28, "PT": 25, "SE": 24,
+}
+
+
+def normalize_iban(text: str) -> str:
+    """Return an IBAN without spaces, in upper case. The text is not checked."""
+    return "".join(text.split()).upper()
+
+
+def is_valid_iban(text: str) -> bool:
+    """Return True if the text is an IBAN with the right length for its country and a correct check number.
+
+    Spaces and case do not matter. The check moves the first four characters
+    to the end, writes letters as numbers (A is 10) and needs the remainder
+    of division by 97 to be 1.
+    """
+    iban = normalize_iban(text)
+    if len(iban) < 5 or not iban.isalnum() or not iban[:2].isalpha() or not iban[2:4].isdigit():
+        return False
+    expected = IBAN_LENGTHS.get(iban[:2])
+    if expected is not None and len(iban) != expected:
+        return False
+    moved = iban[4:] + iban[:4]
+    digits = "".join(str(int(character, 36)) for character in moved)
+    return int(digits) % 97 == 1
+
+
+def format_iban(text: str) -> str:
+    """Return an IBAN in groups of four characters, as it is printed. Raise ValueError if it is not valid."""
+    if not is_valid_iban(text):
+        raise ValueError(f"not a valid IBAN: {text!r}")
+    iban = normalize_iban(text)
+    return " ".join(iban[index : index + 4] for index in range(0, len(iban), 4))
+
+
+@dataclass(frozen=True)
+class DirectDebitMandate:
+    """A customer's permission to collect invoices from a bank account.
+
+    The mandate is valid from signed_on on. It stops on revoked_on, if set.
+    max_amount limits what one collection may take. None means no limit.
+    """
+
+    customer_id: str
+    iban: str
+    signed_on: date
+    revoked_on: date | None = None
+    max_amount: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        customer_id = self.customer_id.strip()
+        if not customer_id:
+            raise ValueError("customer_id must not be empty")
+        if not is_valid_iban(self.iban):
+            raise ValueError(f"not a valid IBAN: {self.iban!r}")
+        if self.revoked_on is not None and self.revoked_on < self.signed_on:
+            raise ValueError("a mandate cannot be revoked before it is signed")
+        object.__setattr__(self, "customer_id", customer_id)
+        object.__setattr__(self, "iban", normalize_iban(self.iban))
+        if self.max_amount is not None:
+            object.__setattr__(self, "max_amount", to_positive(self.max_amount, "max_amount"))
+
+    def is_valid_on(self, day: date) -> bool:
+        """Return True if collections may be made on a day: the mandate is signed and not revoked."""
+        return day >= self.signed_on and (self.revoked_on is None or day < self.revoked_on)
+
+    def revoke(self, on: date) -> "DirectDebitMandate":
+        """Return a copy of the mandate that stops on a day."""
+        return DirectDebitMandate(self.customer_id, self.iban, self.signed_on, on, self.max_amount)
