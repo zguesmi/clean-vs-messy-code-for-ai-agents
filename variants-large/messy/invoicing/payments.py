@@ -11,11 +11,11 @@ from invoicing.utils import (
     add_months,
     allocate_amount,
     days_between,
-    format_amount,
+    fmt,
     is_open,
     next_number_after,
     parse_amount,
-    round_to_cents,
+    rnd,
     split_amount,
     sum_amounts,
     to_positive,
@@ -104,7 +104,7 @@ class Payment:
     def processing_fee(self) -> Decimal:
         """What the payment costs the business to receive, rounded to cents."""
         percent, fixed = PROCESSING_FEES[self.method]
-        return round_to_cents(self.amount * percent / HUNDRED) + fixed
+        return rnd(self.amount * percent / HUNDRED) + fixed
 
     @property
     def net_amount(self) -> Decimal:
@@ -648,9 +648,9 @@ class Ledger:
     """
 
     def __init__(self) -> None:
-        self._invoices: dict[str, Invoice] = {}
+        self._invs: dict[str, Invoice] = {}
         self._credit_notes: dict[str, CreditNote] = {}
-        self._payments: list[Payment] = []
+        self._pays: list[Payment] = []
         self._refunds: list[Refund] = []
         self._write_offs: list[WriteOff] = []
         self._applied: list[_Applied] = []
@@ -691,9 +691,9 @@ class Ledger:
             raise PaymentError("an invoice needs a number to enter the ledger")
         if invoice.status is InvoiceStatus.VOID:
             raise PaymentError(f"invoice {invoice.number} is void")
-        if invoice.number in self._invoices:
+        if invoice.number in self._invs:
             raise PaymentError(f"ledger has invoice {invoice.number} already")
-        self._invoices[invoice.number] = invoice
+        self._invs[invoice.number] = invoice
         self._log(invoice.issue_date, "invoice", invoice.number, invoice.customer.customer_id, invoice.total)
 
     def record_credit_note(self, credit_note: CreditNote) -> None:
@@ -731,7 +731,7 @@ class Ledger:
         allocations = allocate_with_target(
             payment.amount, self._candidates(payment.customer_id, payment.received_on), strategy, payment.invoice_number
         )
-        self._payments.append(payment)
+        self._pays.append(payment)
         for allocation in allocations:
             self._applied.append(_Applied(allocation.invoice_number, allocation.amount, payment.received_on))
         self._log(payment.received_on, "payment", payment.reference, payment.customer_id, payment.amount)
@@ -799,9 +799,9 @@ class Ledger:
         reminders are not copied. Use it to run reports as the books stood.
         """
         copy = Ledger()
-        events = [(invoice.issue_date, 0, invoice) for invoice in self._invoices.values() if invoice.issue_date <= day]
+        events = [(invoice.issue_date, 0, invoice) for invoice in self._invs.values() if invoice.issue_date <= day]
         events += [(note.issue_date, 1, note) for note in self._credit_notes.values() if note.issue_date <= day]
-        events += [(payment.received_on, 2, payment) for payment in self._payments if payment.received_on <= day]
+        events += [(payment.received_on, 2, payment) for payment in self._pays if payment.received_on <= day]
         for _, kind, item in sorted(events, key=lambda event: (event[0], event[1])):
             if kind == 0:
                 copy.record_invoice(item)
@@ -817,13 +817,13 @@ class Ledger:
         Raise PaymentError if both ledgers have an invoice or credit note
         with the same number. Payments of both are kept, in date order.
         """
-        clash = sorted((set(self._invoices) & set(other._invoices)) | (set(self._credit_notes) & set(other._credit_notes)))
+        clash = sorted((set(self._invs) & set(other._invs)) | (set(self._credit_notes) & set(other._credit_notes)))
         if clash:
             raise PaymentError(f"both ledgers have the number {clash[0]}")
         combined = Ledger()
-        invoices = [*self._invoices.values(), *other._invoices.values()]
+        invoices = [*self._invs.values(), *other._invs.values()]
         notes = [*self._credit_notes.values(), *other._credit_notes.values()]
-        payments = [*self._payments, *other._payments]
+        payments = [*self._pays, *other._pays]
         events = [(i.issue_date, 0, i) for i in invoices] + [(n.issue_date, 1, n) for n in notes] + [(p.received_on, 2, p) for p in payments]
         for _, kind, item in sorted(events, key=lambda event: (event[0], event[1])):
             (combined.record_invoice if kind == 0 else combined.record_credit_note if kind == 1 else combined.record_payment)(item)
@@ -956,7 +956,7 @@ class Ledger:
     def invoice(self, invoice_number: str) -> Invoice:
         """Return the invoice with this number. Raise PaymentError if the ledger has none."""
         try:
-            return self._invoices[invoice_number]
+            return self._invs[invoice_number]
         except KeyError:
             raise PaymentError(f"ledger has no invoice {invoice_number}") from None
 
@@ -969,7 +969,7 @@ class Ledger:
         """
         found = [
             invoice
-            for invoice in self._invoices.values()
+            for invoice in self._invs.values()
             if (customer_id is None or invoice.customer.customer_id == customer_id)
             and (on is None or invoice.issue_date <= on)
         ]
@@ -985,7 +985,7 @@ class Ledger:
 
     def payments_between(self, period: ReportPeriod) -> tuple[Payment, ...]:
         """Return the payments received in a period, ends included, in the order recorded."""
-        return tuple(payment for payment in self._payments if period.contains(payment.received_on))
+        return tuple(payment for payment in self._pays if period.contains(payment.received_on))
 
     def knows_customer(self, customer_id: str) -> bool:
         """Return True if the ledger holds an invoice, credit note or payment of the customer."""
@@ -1005,7 +1005,7 @@ class Ledger:
 
     def payments(self, customer_id: str | None = None) -> tuple[Payment, ...]:
         """Return recorded payments in the order recorded. None means all customers."""
-        return tuple(payment for payment in self._payments if customer_id is None or payment.customer_id == customer_id)
+        return tuple(payment for payment in self._pays if customer_id is None or payment.customer_id == customer_id)
 
     def refunds(self, customer_id: str | None = None) -> tuple[Refund, ...]:
         """Return recorded refunds in the order recorded. None means all customers."""
@@ -1021,11 +1021,11 @@ class Ledger:
 
     def next_invoice_number(self, prefix: str = "INV-") -> str:
         """Return the next free invoice number of a prefix, such as INV-0008 after INV-0007."""
-        return next_number_after(prefix, self._invoices)
+        return next_number_after(prefix, self._invs)
 
     def customer_ids(self) -> tuple[str, ...]:
         """Return the IDs of all customers that have an invoice, sorted."""
-        return tuple(sorted({invoice.customer.customer_id for invoice in self._invoices.values()}))
+        return tuple(sorted({invoice.customer.customer_id for invoice in self._invs.values()}))
 
     def open_amount(self, invoice_number: str, on: date | None = None) -> Decimal:
         """Return what is still to pay on an invoice.
@@ -1464,7 +1464,7 @@ def render_reminder_letter(reminder: Reminder, sent_on: date) -> str:
             [f"Date: {sent_on.isoformat()}"],
             [render_reminder(reminder)],
             wrap(LEVEL_MESSAGES[reminder.level]),
-            [f"Please pay {format_amount(reminder.open_amount + reminder.fee)} by {deadline.isoformat()}."],
+            [f"Please pay {fmt(reminder.open_amount + reminder.fee)} by {deadline.isoformat()}."],
         ]
     )
 
@@ -1475,11 +1475,11 @@ def render_dunning_run(reminders: Iterable[Reminder], on: date) -> str:
     if not reminders:
         return join_sections([[f"Dunning run on {on.isoformat()}"], ["No reminders due"]])
     rows = [
-        [r.invoice_number, r.customer_id, str(r.level), str(r.days_overdue), format_amount(r.open_amount), format_amount(r.fee)]
+        [r.invoice_number, r.customer_id, str(r.level), str(r.days_overdue), fmt(r.open_amount), fmt(r.fee)]
         for r in reminders
     ]
     table = text_table(["Invoice", "Customer", "Level", "Days", "Open", "Fee"], rows, right_aligned={2, 3, 4, 5})
-    summary = [f"{plural(len(reminders), 'reminder')}, fees {format_amount(total_fees(reminders))}"]
+    summary = [f"{plural(len(reminders), 'reminder')}, fees {fmt(total_fees(reminders))}"]
     return join_sections([[f"Dunning run on {on.isoformat()}"], table, summary])
 
 
@@ -1497,10 +1497,10 @@ def render_dunning_summary(summaries: Iterable[LevelSummary], on: date) -> str:
     """Return the reminders of a day by level as a table: how many, what is open on them and the fees."""
     summaries = list(summaries)
     rows = [
-        [f"{s.level} {LEVEL_TITLES[s.level]}", str(s.reminders), format_amount(s.open_amount), format_amount(s.fees)]
+        [f"{s.level} {LEVEL_TITLES[s.level]}", str(s.reminders), fmt(s.open_amount), fmt(s.fees)]
         for s in summaries
     ]
-    rows.append(["Total", str(sum(s.reminders for s in summaries)), format_amount(sum((s.open_amount for s in summaries), Decimal("0.00"))), format_amount(sum((s.fees for s in summaries), Decimal("0.00")))])
+    rows.append(["Total", str(sum(s.reminders for s in summaries)), fmt(sum((s.open_amount for s in summaries), Decimal("0.00"))), fmt(sum((s.fees for s in summaries), Decimal("0.00")))])
     return join_sections([[f"Dunning on {on.isoformat()}"], text_table(["Level", "Reminders", "Open", "Fees"], rows, right_aligned={1, 2, 3})])
 
 
@@ -1517,11 +1517,11 @@ def render_reminder_email(reminder: Reminder, customer_name: str, sent_on: date)
         f"Dear {customer_name},",
         "",
         f"Invoice {reminder.invoice_number} is {plural(reminder.days_overdue, 'day')} overdue.",
-        f"Open amount: {format_amount(reminder.open_amount)}",
+        f"Open amount: {fmt(reminder.open_amount)}",
     ]
     if reminder.fee:
-        body.append(f"Reminder fee: {format_amount(reminder.fee)}")
-    body += ["", *wrap(LEVEL_MESSAGES[reminder.level]), "", f"Please pay {format_amount(due_now)} by {deadline.isoformat()}."]
+        body.append(f"Reminder fee: {fmt(reminder.fee)}")
+    body += ["", *wrap(LEVEL_MESSAGES[reminder.level]), "", f"Please pay {fmt(due_now)} by {deadline.isoformat()}."]
     return "\n".join([subject, "", *body])
 
 

@@ -16,7 +16,7 @@ ZERO = Decimal("0.00")
 HUNDRED = Decimal("100")
 
 
-def round_to_cents(amount: Decimal) -> Decimal:
+def rnd(amount: Decimal) -> Decimal:
     """Round to whole cents. Halves round away from zero, as on paper invoices.
 
     Args:
@@ -28,7 +28,7 @@ def round_to_cents(amount: Decimal) -> Decimal:
     return amount.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def to_decimal(value: object, field: str) -> Decimal:
+def dec(value: object, field: str) -> Decimal:
     """Return value as a Decimal. Accept Decimal or int, reject anything else.
 
     Floats are rejected because Decimal(0.1) is not 0.1.
@@ -52,7 +52,7 @@ def to_non_negative(value: object, field: str) -> Decimal:
         TypeError: If value is not a Decimal or int.
         ValueError: If value is below zero.
     """
-    amount = to_decimal(value, field)
+    amount = dec(value, field)
     if amount < 0:
         raise ValueError(f"{field} must not be negative")
     return amount
@@ -65,7 +65,7 @@ def to_positive(value: object, field: str) -> Decimal:
         TypeError: If value is not a Decimal or int.
         ValueError: If value is zero or below.
     """
-    amount = to_decimal(value, field)
+    amount = dec(value, field)
     if amount <= 0:
         raise ValueError(f"{field} must be positive")
     return amount
@@ -76,14 +76,14 @@ def sum_amounts(amounts: Iterable[Decimal]) -> Decimal:
     return sum(amounts, ZERO)
 
 
-def format_amount(amount: Decimal) -> str:
+def fmt(amount: Decimal) -> str:
     """Format an amount with two decimals and thousands separators, for example 1,234.50."""
-    return f"{round_to_cents(amount):,.2f}"
+    return f"{rnd(amount):,.2f}"
 
 
 def percent_of(amount: Decimal, percent: Decimal) -> Decimal:
     """Return a percentage of an amount, rounded to cents: 5 percent of 19.99 is 1.00."""
-    return round_to_cents(amount * percent / HUNDRED)
+    return rnd(amount * percent / HUNDRED)
 
 
 def percent_rate(part: Decimal, whole: Decimal) -> Decimal:
@@ -93,7 +93,7 @@ def percent_rate(part: Decimal, whole: Decimal) -> Decimal:
     """
     if whole <= 0:
         raise ValueError("whole must be positive")
-    return round_to_cents(part * HUNDRED / whole)
+    return rnd(part * HUNDRED / whole)
 
 
 def split_amount(amount: Decimal, parts: int) -> tuple[Decimal, ...]:
@@ -127,7 +127,7 @@ def allocate_amount(amount: Decimal, weights: Sequence[Decimal | int]) -> tuple[
     total_weight = sum(Decimal(weight) for weight in weights)
     if total_weight <= 0:
         raise ValueError("weights must add up to more than zero")
-    cents = int(round_to_cents(amount) / CENT)
+    cents = int(rnd(amount) / CENT)
     exact = [Decimal(cents) * Decimal(weight) / total_weight for weight in weights]
     shares = [int(value) for value in exact]
     by_lost_fraction = sorted(range(len(shares)), key=lambda index: (shares[index] - exact[index], index))
@@ -163,7 +163,7 @@ def average_amount(amounts: Sequence[Decimal]) -> Decimal:
     """Return the average of amounts, rounded to cents. An empty sequence gives 0.00."""
     if not amounts:
         return ZERO
-    return round_to_cents(sum(amounts, ZERO) / len(amounts))
+    return rnd(sum(amounts, ZERO) / len(amounts))
 
 
 def median_amount(amounts: Sequence[Decimal]) -> Decimal:
@@ -176,8 +176,8 @@ def median_amount(amounts: Sequence[Decimal]) -> Decimal:
     ordered = sorted(amounts)
     middle = len(ordered) // 2
     if len(ordered) % 2:
-        return round_to_cents(ordered[middle])
-    return round_to_cents((ordered[middle - 1] + ordered[middle]) / 2)
+        return rnd(ordered[middle])
+    return rnd((ordered[middle - 1] + ordered[middle]) / 2)
 
 
 # How each language writes 1234.50: the group separator and the decimal mark.
@@ -202,7 +202,7 @@ def format_amount_for(amount: Decimal, language: str) -> str:
         group, mark = NUMBER_FORMATS[language.strip().lower()]
     except KeyError:
         raise ValueError(f"unknown language {language!r}, expected one of {', '.join(NUMBER_FORMATS)}") from None
-    return format_amount(amount).replace(",", "\0").replace(".", mark).replace("\0", group)
+    return fmt(amount).replace(",", "\0").replace(".", mark).replace("\0", group)
 
 
 def round_to_step(amount: Decimal, step: Decimal) -> Decimal:
@@ -246,7 +246,7 @@ def format_money(amount: Decimal, currency: str = "EUR", language: str = "en") -
     return f"{number} {symbol}"
 
 
-def format_percent(rate: Decimal) -> str:
+def pct(rate: Decimal) -> str:
     """Format a fraction as a percentage without trailing zeros: 0.19 is "19%" and 0.0725 is "7.25%"."""
     return f"{(rate * HUNDRED).normalize():f}%"
 

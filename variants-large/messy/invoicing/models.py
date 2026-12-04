@@ -13,14 +13,14 @@ from invoicing.utils import (
     ZERO,
     allocate_amount,
     average_amount,
-    format_amount,
-    format_percent,
+    fmt,
+    pct,
     parse_amount,
     percent_of,
     percent_rate,
-    round_to_cents,
+    rnd,
     sum_amounts,
-    to_decimal,
+    dec,
     to_non_negative,
     to_positive,
 )
@@ -204,7 +204,7 @@ class TaxRates:
 
     def __post_init__(self) -> None:
         for field in ("standard", "reduced"):
-            rate = to_decimal(getattr(self, field), field)
+            rate = dec(getattr(self, field), field)
             if not ZERO <= rate <= Decimal("1"):
                 raise ValueError(f"{field} rate must be between 0 and 1, got {rate}")
             object.__setattr__(self, field, rate)
@@ -212,7 +212,7 @@ class TaxRates:
     @classmethod
     def from_percent(cls, standard: Decimal | int, reduced: Decimal | int) -> "TaxRates":
         """Make rates from percentages: from_percent(19, 7) is a standard rate of 0.19 and a reduced rate of 0.07."""
-        return cls(to_decimal(standard, "standard") / HUNDRED, to_decimal(reduced, "reduced") / HUNDRED)
+        return cls(dec(standard, "standard") / HUNDRED, dec(reduced, "reduced") / HUNDRED)
 
     @property
     def is_zero(self) -> bool:
@@ -242,7 +242,7 @@ class TaxRates:
 
     def describe(self) -> str:
         """Return the rates as text: "standard 19%, reduced 7%"."""
-        return f"standard {format_percent(self.standard)}, reduced {format_percent(self.reduced)}"
+        return f"standard {pct(self.standard)}, reduced {pct(self.reduced)}"
 
     def difference(self, other: "TaxRates") -> "TaxRates | None":
         """Return how the rates of other differ from these, as rates of the changes, or None when equal.
@@ -959,8 +959,8 @@ def check_new_order(customer: Customer, order_total: Decimal, outstanding: Decim
     check = credit_check(customer, order_total, outstanding)
     if check.status == "over":
         raise CreditLimitError(
-            f"order total {format_amount(order_total)} with {format_amount(check.outstanding)} outstanding "
-            f"is above the credit limit {format_amount(check.limit)} of customer {customer.customer_id}"
+            f"order total {fmt(order_total)} with {fmt(check.outstanding)} outstanding "
+            f"is above the credit limit {fmt(check.limit)} of customer {customer.customer_id}"
         )
 
 
@@ -989,13 +989,13 @@ def review_credit_limit(
     """
     limit = credit_limit_for(customer)
     if overdue_total > 0:
-        cut = round_to_cents(limit * CUT_FACTOR)
-        return CreditReview(customer.customer_id, limit, cut, "cut", f"{format_amount(overdue_total)} is overdue")
+        cut = rnd(limit * CUT_FACTOR)
+        return CreditReview(customer.customer_id, limit, cut, "cut", f"{fmt(overdue_total)} is overdue")
     if settled_invoices < MIN_SETTLED_INVOICES_FOR_RAISE or average_days_to_pay is None:
         return CreditReview(customer.customer_id, limit, limit, "keep", "too little payment history")
     if average_days_to_pay > payment_terms_days + SLOW_PAYER_MARGIN_DAYS:
         return CreditReview(customer.customer_id, limit, limit, "keep", f"pays in {average_days_to_pay} days on average")
-    raised = round_to_cents(limit * RAISE_FACTOR)
+    raised = rnd(limit * RAISE_FACTOR)
     return CreditReview(customer.customer_id, limit, raised, "raise", f"{settled_invoices} invoices paid in {average_days_to_pay} days on average")
 
 
@@ -1013,7 +1013,7 @@ def suggest_limit_from_spend(customer: Customer, trailing_spend: Decimal) -> Dec
     if customer.credit_limit is not None:
         return customer.credit_limit
     floor = TIER_CREDIT_LIMITS[customer.tier]
-    return max(round_to_cents(trailing_spend * SPEND_SHARE_FOR_LIMIT), floor)
+    return max(rnd(trailing_spend * SPEND_SHARE_FOR_LIMIT), floor)
 
 
 def normalize_sku(sku: str) -> str:
@@ -1200,7 +1200,7 @@ class Product:
             raise ValueError(f"product {self.sku} has no cost price")
         if margin_percent >= 100:
             raise ValueError("the margin must be below 100 percent")
-        return round_to_cents(self.cost_price / (1 - margin_percent / HUNDRED))
+        return rnd(self.cost_price / (1 - margin_percent / HUNDRED))
 
     @property
     def weight_kilograms(self) -> Decimal:
@@ -1267,7 +1267,7 @@ class Catalog:
     """
 
     def __init__(self, products: Iterable[Product] = ()) -> None:
-        self._products: dict[str, Product] = {}
+        self._prods: dict[str, Product] = {}
         self._bundles: dict[str, Bundle] = {}
         self._price_changes: dict[str, list[PriceChange]] = {}
         for product in products:
@@ -1294,7 +1294,7 @@ class Catalog:
     def export_rows(self) -> list[dict[str, str]]:
         """Return the products as rows of text fields, the form from_rows reads. Empty and default fields are left out."""
         rows = []
-        for product in self._products.values():
+        for product in self._prods.values():
             fields = {
                 "sku": product.sku,
                 "name": product.name,
@@ -1312,9 +1312,9 @@ class Catalog:
 
     def add(self, product: Product) -> None:
         """Add a product. Raise DuplicateProductError if the SKU is taken."""
-        if product.sku in self._products:
+        if product.sku in self._prods:
             raise DuplicateProductError(f"catalog already has a product with SKU {product.sku}")
-        self._products[product.sku] = product
+        self._prods[product.sku] = product
 
     def add_bundle(self, bundle: Bundle) -> None:
         """Add a bundle as a product.
@@ -1333,7 +1333,7 @@ class Catalog:
         With a day, the product has the list price that was in force that day.
         """
         try:
-            product = self._products[normalize_sku(sku)]
+            product = self._prods[normalize_sku(sku)]
         except KeyError:
             raise UnknownProductError(f"no product with SKU {sku.strip()}") from None
         if on is None:
@@ -1357,14 +1357,14 @@ class Catalog:
         using = [bundle.sku for bundle in self._bundles.values() if product.sku in bundle.component_skus]
         if using:
             raise DuplicateProductError(f"{product.sku} is a component of bundle {using[0]}")
-        del self._products[product.sku]
+        del self._prods[product.sku]
         self._bundles.pop(product.sku, None)
         self._price_changes.pop(product.sku, None)
 
     def discontinue(self, sku: str) -> None:
         """Mark a product as no longer sold. It stays in the catalog."""
         product = self.get(sku)
-        self._products[product.sku] = product.discontinued()
+        self._prods[product.sku] = product.discontinued()
 
     def schedule_price(self, sku: str, unit_price: Decimal, effective_from: date) -> PriceChange:
         """Set the list price of a product from a day on and return the change.
@@ -1387,14 +1387,14 @@ class Catalog:
         needle = text.strip().casefold()
         return tuple(
             product
-            for product in self._products.values()
+            for product in self._prods.values()
             if needle in product.sku.casefold() or needle in product.name.casefold()
         )
 
     def by_barcode(self, barcode: str) -> Product:
         """Return the product with this EAN-13 barcode, spaces ignored, or raise UnknownProductError."""
         wanted = "".join(barcode.split())
-        for product in self._products.values():
+        for product in self._prods.values():
             if wanted and product.barcode == wanted:
                 return product
         raise UnknownProductError(f"no product with barcode {wanted}")
@@ -1423,12 +1423,12 @@ class Catalog:
 
     def in_category(self, category: TaxCategory) -> tuple[Product, ...]:
         """Return the products of one tax category, in catalog order."""
-        return tuple(product for product in self._products.values() if product.tax_category is category)
+        return tuple(product for product in self._prods.values() if product.tax_category is category)
 
     def family(self, prefix: str) -> tuple[Product, ...]:
         """Return the products whose SKU starts with the prefix and a hyphen, such as NB for NB-01."""
         wanted = sku_prefix(prefix)
-        return tuple(product for product in self._products.values() if sku_prefix(product.sku) == wanted)
+        return tuple(product for product in self._prods.values() if sku_prefix(product.sku) == wanted)
 
     def price_range(self) -> tuple[Decimal, Decimal] | None:
         """Return the lowest and the highest list price of the products that are still sold, or None without any."""
@@ -1451,7 +1451,7 @@ class Catalog:
 
     def missing_costs(self) -> tuple[Product, ...]:
         """Return the products that have no cost price, in catalog order. Margin reports skip them."""
-        return tuple(product for product in self._products.values() if product.cost_price is None)
+        return tuple(product for product in self._prods.values() if product.cost_price is None)
 
     def low_margin(self, below_percent: Decimal) -> tuple[Product, ...]:
         """Return the products whose margin is below a percentage of the price, the lowest margin first.
@@ -1460,29 +1460,29 @@ class Catalog:
         """
         found = [
             product
-            for product in self._products.values()
+            for product in self._prods.values()
             if product.margin_percent is not None and product.margin_percent < below_percent
         ]
         return tuple(sorted(found, key=lambda product: (product.margin_percent, product.sku)))
 
     @property
     def products(self) -> tuple[Product, ...]:
-        return tuple(self._products.values())
+        return tuple(self._prods.values())
 
     @property
     def active_products(self) -> tuple[Product, ...]:
         """The products that are still sold."""
-        return tuple(product for product in self._products.values() if product.active)
+        return tuple(product for product in self._prods.values() if product.active)
 
     @property
     def bundles(self) -> tuple[Bundle, ...]:
         return tuple(self._bundles.values())
 
     def __contains__(self, sku: object) -> bool:
-        return isinstance(sku, str) and normalize_sku(sku) in self._products
+        return isinstance(sku, str) and normalize_sku(sku) in self._prods
 
     def __len__(self) -> int:
-        return len(self._products)
+        return len(self._prods)
 
     def _price_on(self, product: Product, on: date) -> Decimal:
         price = product.unit_price
@@ -1664,7 +1664,7 @@ class Bundle:
     @property
     def components_price(self) -> Decimal:
         """What the components cost when bought one by one at list price."""
-        return sum_amounts(round_to_cents(product.unit_price * quantity) for product, quantity in self.components)
+        return sum_amounts(rnd(product.unit_price * quantity) for product, quantity in self.components)
 
     @property
     def savings(self) -> Decimal:
@@ -1698,7 +1698,7 @@ class Bundle:
         component line, in whole cents. Credit notes use it to credit a single
         component. The shares add up to the bundle price.
         """
-        weights = [round_to_cents(product.unit_price * quantity) for product, quantity in self.components]
+        weights = [rnd(product.unit_price * quantity) for product, quantity in self.components]
         if not any(weights):
             weights = [quantity for _, quantity in self.components]
         shares = allocate_amount(self.unit_price, weights)
@@ -1725,7 +1725,7 @@ class Bundle:
         costs = [product.cost_price for product, _ in self.components]
         if any(cost is None for cost in costs):
             return None
-        return sum_amounts(round_to_cents(cost * quantity) for cost, (_, quantity) in zip(costs, self.components))
+        return sum_amounts(rnd(cost * quantity) for cost, (_, quantity) in zip(costs, self.components))
 
     @classmethod
     def with_discount(cls, sku: str, name: str, components: Sequence[tuple[Product, int]], discount_percent: Decimal) -> "Bundle":
@@ -1736,7 +1736,7 @@ class Bundle:
         """
         if not ZERO <= discount_percent <= 100:
             raise ValueError("discount_percent must be between 0 and 100")
-        list_price = sum_amounts(round_to_cents(product.unit_price * quantity) for product, quantity in components)
+        list_price = sum_amounts(rnd(product.unit_price * quantity) for product, quantity in components)
         return cls(sku, name, components, list_price - percent_of(list_price, discount_percent))
 
     def contains(self, sku: str) -> bool:
@@ -1815,12 +1815,12 @@ class PriceQuote:
     @property
     def total(self) -> Decimal:
         """The price of all units, rounded to cents."""
-        return round_to_cents(self.unit_price * self.quantity)
+        return rnd(self.unit_price * self.quantity)
 
     @property
     def saving(self) -> Decimal:
         """What all units cost less than at list price."""
-        return round_to_cents(self.list_price * self.quantity) - self.total
+        return rnd(self.list_price * self.quantity) - self.total
 
 
 class PriceList:
@@ -2045,7 +2045,7 @@ class TaxTable:
         home_country: str = "",
         changes: Mapping[str, tuple[tuple[date, TaxRates], ...]] | None = None,
     ) -> None:
-        self._rates = {key.strip().upper(): rates for key, rates in rates_by_jurisdiction.items()}
+        self._rt = {key.strip().upper(): rates for key, rates in rates_by_jurisdiction.items()}
         self._changes = dict(changes or {})
         self._home_country = home_country.strip().upper()
 
@@ -2059,13 +2059,13 @@ class TaxTable:
         Raise UnknownJurisdictionError if the table has no rates for it.
         """
         for key in jurisdiction_keys(address):
-            if key in self._rates:
+            if key in self._rt:
                 return key
         raise UnknownJurisdictionError(f"no tax rates for {address.country} {address.region}".strip())
 
     def jurisdictions(self) -> tuple[str, ...]:
         """Return the keys of all jurisdictions, sorted."""
-        return tuple(sorted(self._rates))
+        return tuple(sorted(self._rt))
 
     def rates_for(self, address: Address, on: date | None = None) -> TaxRates:
         """Return the rates for an address, or raise UnknownJurisdictionError.
@@ -2075,12 +2075,12 @@ class TaxTable:
         """
         key = self.jurisdiction_for(address)
         if on is None:
-            return self._rates[key]
+            return self._rt[key]
         return self._rates_on(key, on)
 
     def covers(self, address: Address) -> bool:
         """Return True if the table has rates for the address."""
-        return any(key in self._rates for key in jurisdiction_keys(address))
+        return any(key in self._rt for key in jurisdiction_keys(address))
 
     def with_change(self, jurisdiction: str, rates: TaxRates, effective_from: date) -> "TaxTable":
         """Return a copy of the table where a jurisdiction has other rates from a day on.
@@ -2089,15 +2089,15 @@ class TaxTable:
         the jurisdiction is not in the table.
         """
         key = jurisdiction.strip().upper()
-        if key not in self._rates:
+        if key not in self._rt:
             raise UnknownJurisdictionError(f"no tax rates for {jurisdiction}")
         history = sorted([*self._changes.get(key, ()), (effective_from, rates)], key=lambda change: change[0])
-        return TaxTable(self._rates, home_country=self._home_country, changes={**self._changes, key: tuple(history)})
+        return TaxTable(self._rt, home_country=self._home_country, changes={**self._changes, key: tuple(history)})
 
     def with_rates(self, jurisdiction: str, rates: TaxRates) -> "TaxTable":
         """Return a copy of the table that has rates for one more jurisdiction, or other rates for one it has."""
         return TaxTable(
-            {**self._rates, jurisdiction.strip().upper(): rates},
+            {**self._rt, jurisdiction.strip().upper(): rates},
             home_country=self._home_country,
             changes=self._changes,
         )
@@ -2108,9 +2108,9 @@ class TaxTable:
         Raise UnknownJurisdictionError if the table does not have it.
         """
         key = jurisdiction.strip().upper()
-        if key not in self._rates:
+        if key not in self._rt:
             raise UnknownJurisdictionError(f"no tax rates for {jurisdiction}")
-        rates = {name: value for name, value in self._rates.items() if name != key}
+        rates = {name: value for name, value in self._rt.items() if name != key}
         changes = {name: value for name, value in self._changes.items() if name != key}
         return TaxTable(rates, home_country=self._home_country, changes=changes)
 
@@ -2123,9 +2123,9 @@ class TaxTable:
         Raise UnknownJurisdictionError if the table does not have the jurisdiction.
         """
         key = jurisdiction.strip().upper()
-        if key not in self._rates:
+        if key not in self._rt:
             raise UnknownJurisdictionError(f"no tax rates for {jurisdiction}")
-        return ((None, self._rates[key]), *self._changes.get(key, ()))
+        return ((None, self._rt[key]), *self._changes.get(key, ()))
 
     def changes_on(self, day: date) -> dict[str, TaxRates]:
         """Return the jurisdictions whose rates change on a day, with their new rates."""
@@ -2138,7 +2138,7 @@ class TaxTable:
 
     def countries(self) -> tuple[str, ...]:
         """Return the countries the table has rates for, sorted. A region such as US-CA counts as its country."""
-        return tuple(sorted({key.split("-", 1)[0] for key in self._rates}))
+        return tuple(sorted({key.split("-", 1)[0] for key in self._rt}))
 
     def to_rows(self) -> list[dict[str, str]]:
         """Return the rates the table was built with as rows of text fields: jurisdiction, standard and reduced, as percentages.
@@ -2148,10 +2148,10 @@ class TaxTable:
         return [
             {
                 "jurisdiction": key,
-                "standard": f"{(self._rates[key].standard * 100).normalize():f}",
-                "reduced": f"{(self._rates[key].reduced * 100).normalize():f}",
+                "standard": f"{(self._rt[key].standard * 100).normalize():f}",
+                "reduced": f"{(self._rt[key].reduced * 100).normalize():f}",
             }
-            for key in sorted(self._rates)
+            for key in sorted(self._rt)
         ]
 
     @classmethod
@@ -2181,12 +2181,12 @@ class TaxTable:
         Jurisdictions that are equal in both are left out. Rate changes over time are not compared.
         """
         differences = {}
-        for key in sorted(set(self._rates) | set(other._rates)):
-            if key not in self._rates:
+        for key in sorted(set(self._rt) | set(other._rt)):
+            if key not in self._rt:
                 differences[key] = "added"
-            elif key not in other._rates:
+            elif key not in other._rt:
                 differences[key] = "removed"
-            elif self._rates[key] != other._rates[key]:
+            elif self._rt[key] != other._rt[key]:
                 differences[key] = "changed"
         return differences
 
@@ -2195,14 +2195,14 @@ class TaxTable:
 
         On a tie the jurisdiction that sorts first wins.
         """
-        if not self._rates:
+        if not self._rt:
             return None
-        key = min(self._rates, key=lambda name: (-self._rates[name].standard, name))
-        return key, self._rates[key].standard
+        key = min(self._rt, key=lambda name: (-self._rt[name].standard, name))
+        return key, self._rt[key].standard
 
     def zero_tax_jurisdictions(self) -> tuple[str, ...]:
         """Return the jurisdictions where neither rate charges tax, sorted."""
-        return tuple(key for key in sorted(self._rates) if self._rates[key].is_zero)
+        return tuple(key for key in sorted(self._rt) if self._rt[key].is_zero)
 
     def is_reverse_charge(self, customer: Customer) -> bool:
         """Return True if sales to the customer are reverse charged.
@@ -2221,7 +2221,7 @@ class TaxTable:
     def _rates_on(self, key: str, on: date) -> TaxRates:
         history = self._changes.get(key, ())
         position = bisect_right([day for day, _ in history], on)
-        return history[position - 1][1] if position else self._rates[key]
+        return history[position - 1][1] if position else self._rt[key]
 
 
 def jurisdiction_keys(address: Address) -> list[str]:
@@ -2529,7 +2529,7 @@ class TaxLine:
 
     def label(self) -> str:
         """Return what the line is for, as documents print it: "Tax standard 19% on 100.00"."""
-        return f"Tax {self.category.value} {format_percent(self.rate)} on {format_amount(self.taxable_amount)}"
+        return f"Tax {self.category.value} {pct(self.rate)} on {fmt(self.taxable_amount)}"
 
 
 def split_net(category_subtotals: Mapping[TaxCategory, Decimal], net: Decimal) -> dict[TaxCategory, Decimal]:
@@ -2560,7 +2560,7 @@ def split_net(category_subtotals: Mapping[TaxCategory, Decimal], net: Decimal) -
         if category is last_category:
             amounts[category] = remaining
         else:
-            share = round_to_cents(shared_net * category_subtotal / shared_subtotal)
+            share = rnd(shared_net * category_subtotal / shared_subtotal)
             amounts[category] = share
             remaining -= share
     return amounts
@@ -2578,7 +2578,7 @@ def tax_lines(
     for category, taxable_amount in split_net(category_subtotals, net).items():
         rate = rates.rate_for(category)
         if rate > 0:
-            lines.append(TaxLine(category, rate, taxable_amount, round_to_cents(taxable_amount * rate)))
+            lines.append(TaxLine(category, rate, taxable_amount, rnd(taxable_amount * rate)))
     return tuple(lines)
 
 
@@ -2634,7 +2634,7 @@ def net_from_gross(gross: Decimal, rate: Decimal) -> Decimal:
 
     The result is rounded to cents. A gross price of 119.00 at 19% has a net of 100.00.
     """
-    return round_to_cents(gross / (1 + rate))
+    return rnd(gross / (1 + rate))
 
 
 def tax_from_gross(gross: Decimal, rate: Decimal) -> Decimal:
@@ -2658,7 +2658,7 @@ def tier_discount_rate(customer: Customer | None) -> Decimal:
 
 def tier_discount(subtotal: Decimal, customer: Customer | None) -> Decimal:
     """Return the loyalty discount on a subtotal, rounded to cents."""
-    return round_to_cents(subtotal * tier_discount_rate(customer))
+    return rnd(subtotal * tier_discount_rate(customer))
 
 
 # Spend over the last twelve months that earns each tier, highest tier first.
@@ -2774,7 +2774,7 @@ class LoyaltyBook:
 
     def __init__(self, policy: LoyaltyPolicy | None = None) -> None:
         self._policy = policy or LoyaltyPolicy()
-        self._entries: list[PointsEntry] = []
+        self._ents: list[PointsEntry] = []
 
     @property
     def policy(self) -> LoyaltyPolicy:
@@ -2784,7 +2784,7 @@ class LoyaltyBook:
         """Give a customer the points a net revenue earns, and return the points. Revenue of zero or less earns none."""
         points = self._policy.points_for(max(net_revenue, ZERO))
         if points:
-            self._entries.append(PointsEntry(customer_id, points, on, reason))
+            self._ents.append(PointsEntry(customer_id, points, on, reason))
         return points
 
     def balance(self, customer_id: str, on: date) -> int:
@@ -2811,20 +2811,20 @@ class LoyaltyBook:
         available = self.balance(customer_id, on)
         if points > available:
             raise ValueError(f"customer {customer_id} has {available} points, cannot spend {points}")
-        self._entries.append(PointsEntry(customer_id, -points, on, "spent"))
-        return round_to_cents(points * self._policy.point_value)
+        self._ents.append(PointsEntry(customer_id, -points, on, "spent"))
+        return rnd(points * self._policy.point_value)
 
     def history(self, customer_id: str) -> tuple[PointsEntry, ...]:
         """Return the entries of a customer in the order they were made."""
-        return tuple(entry for entry in self._entries if entry.customer_id == customer_id)
+        return tuple(entry for entry in self._ents if entry.customer_id == customer_id)
 
     def _open_lots(self, customer_id: str, on: date) -> list[tuple[int, date]]:
         """Return the earned lots that can still be spent on a day as pairs of points left and earning day, oldest first."""
         earned = sorted(
-            ((entry.points, entry.on) for entry in self._entries if entry.customer_id == customer_id and entry.points > 0 and entry.on <= on),
+            ((entry.points, entry.on) for entry in self._ents if entry.customer_id == customer_id and entry.points > 0 and entry.on <= on),
             key=lambda lot: lot[1],
         )
-        spent = sum(-entry.points for entry in self._entries if entry.customer_id == customer_id and entry.points < 0 and entry.on <= on)
+        spent = sum(-entry.points for entry in self._ents if entry.customer_id == customer_id and entry.points < 0 and entry.on <= on)
         lots = []
         for points, earned_on in earned:
             used = min(points, spent)
@@ -2958,7 +2958,7 @@ class Coupon:
         if self.percent_off is not None:
             discount = percent_of(amount, self.percent_off)
         else:
-            discount = round_to_cents(min(self.amount_off, amount))
+            discount = rnd(min(self.amount_off, amount))
         if self.max_discount is not None:
             discount = min(discount, self.max_discount)
         return discount
@@ -3220,7 +3220,7 @@ class LineItem:
     @property
     def total(self) -> Decimal:
         """Price of the line before document-level discounts and tax, rounded to cents."""
-        return round_to_cents(self.unit_price * self.quantity)
+        return rnd(self.unit_price * self.quantity)
 
 
 def _whole_number(value: object, field: str) -> int:
@@ -3490,19 +3490,19 @@ def calculation_steps(totals: InvoiceTotals, customer: Customer | None = None, c
     are the subtotal, the tier discount, the coupon, the tax lines and the
     total. Steps that changed nothing are left out.
     """
-    steps = [f"Subtotal of the lines: {format_amount(totals.subtotal)}"]
+    steps = [f"Subtotal of the lines: {fmt(totals.subtotal)}"]
     if totals.tier_discount:
         who = f"{customer.tier.value} tier" if customer is not None else "tier"
-        steps.append(f"Less {who} discount: {format_amount(totals.tier_discount)}")
+        steps.append(f"Less {who} discount: {fmt(totals.tier_discount)}")
     if totals.coupon_discount:
         name = f"coupon {coupon.code}" if coupon is not None else "coupon"
-        steps.append(f"Less {name}: {format_amount(totals.coupon_discount)}")
-    steps.append(f"Net after discounts: {format_amount(totals.net)}")
+        steps.append(f"Less {name}: {fmt(totals.coupon_discount)}")
+    steps.append(f"Net after discounts: {fmt(totals.net)}")
     for line in totals.tax_lines:
         steps.append(
-            f"Plus {line.category.value} tax {format_percent(line.rate)} on {format_amount(line.taxable_amount)}: {format_amount(line.tax)}"
+            f"Plus {line.category.value} tax {pct(line.rate)} on {fmt(line.taxable_amount)}: {fmt(line.tax)}"
         )
-    steps.append(f"Total: {format_amount(totals.total)}")
+    steps.append(f"Total: {fmt(totals.total)}")
     return tuple(steps)
 
 
@@ -3586,13 +3586,13 @@ def bill_to(customer: Customer) -> str:
 def item_row(item: LineItem) -> str:
     """Return one line item as a row: description, quantity times unit price, line total."""
     description = shorten(item.description, DESCRIPTION_WIDTH - 1)
-    quantity = f"{item.quantity} x {format_amount(item.unit_price)}"
-    return f"{description:<{DESCRIPTION_WIDTH}}{quantity:>{QUANTITY_WIDTH}}{format_amount(item.total):>{AMOUNT_WIDTH}}"
+    quantity = f"{item.quantity} x {fmt(item.unit_price)}"
+    return f"{description:<{DESCRIPTION_WIDTH}}{quantity:>{QUANTITY_WIDTH}}{fmt(item.total):>{AMOUNT_WIDTH}}"
 
 
 def summary_row(label: str, amount: Decimal) -> str:
     """Return a label on the left and an amount on the right."""
-    return f"{label:<{LABEL_WIDTH}}{format_amount(amount):>{AMOUNT_WIDTH}}"
+    return f"{label:<{LABEL_WIDTH}}{fmt(amount):>{AMOUNT_WIDTH}}"
 
 
 def summary_rows(
@@ -3601,7 +3601,7 @@ def summary_rows(
     """Return the totals block: subtotal, discounts, tax and total."""
     rows = [summary_row("Subtotal", totals.subtotal)]
     if totals.tier_discount:
-        rate = format_percent(tier_discount_rate(customer))
+        rate = pct(tier_discount_rate(customer))
         rows.append(summary_row(f"{customer.tier.value.capitalize()} tier discount ({rate})", -totals.tier_discount))
     if totals.coupon_discount:
         rows.append(summary_row(f"Coupon {coupon.code}", -totals.coupon_discount))
@@ -3644,18 +3644,18 @@ def entry_row(day: date, kind: str, reference: str, amount: Decimal, balance: De
     """Return one account entry: day, kind, reference, amount and running balance."""
     return (
         f"{day.isoformat():<{DAY_WIDTH}}{kind:<{KIND_WIDTH}}{truncate_middle(reference, REFERENCE_WIDTH - 1):<{REFERENCE_WIDTH}}"
-        f"{format_amount(amount):>{AMOUNT_WIDTH}}{format_amount(balance):>{AMOUNT_WIDTH}}"
+        f"{fmt(amount):>{AMOUNT_WIDTH}}{fmt(balance):>{AMOUNT_WIDTH}}"
     )
 
 
 def open_item_row(invoice_number: str, due: date, amount: Decimal) -> str:
     """Return one open invoice: number, due date and the amount still to pay."""
-    return f"{truncate_middle(invoice_number, DESCRIPTION_WIDTH - 1):<{DESCRIPTION_WIDTH}}{'due ' + due.isoformat():<16}{format_amount(amount):>{AMOUNT_WIDTH}}"
+    return f"{truncate_middle(invoice_number, DESCRIPTION_WIDTH - 1):<{DESCRIPTION_WIDTH}}{'due ' + due.isoformat():<16}{fmt(amount):>{AMOUNT_WIDTH}}"
 
 
 def report_row(name: str, amounts: Iterable[Decimal]) -> str:
     """Return a report row: a name on the left and amounts in narrow columns."""
-    cells = "".join(f"{format_amount(amount):>{REPORT_AMOUNT_WIDTH}}" for amount in amounts)
+    cells = "".join(f"{fmt(amount):>{REPORT_AMOUNT_WIDTH}}" for amount in amounts)
     return f"{shorten(name, REPORT_NAME_WIDTH - 1):<{REPORT_NAME_WIDTH}}{cells}"
 
 
@@ -3731,7 +3731,7 @@ def key_value_rows(pairs: list[tuple[str, str]]) -> list[str]:
 
 def signed(amount: Decimal) -> str:
     """Format an amount with a plus sign for gains, a minus sign for losses, and none for zero."""
-    text = format_amount(amount)
+    text = fmt(amount)
     return f"+{text}" if amount > 0 else text
 
 
@@ -3767,7 +3767,7 @@ def bar_chart(items: list[tuple[str, Decimal]], width: int = 20) -> list[str]:
     lines = []
     for label, value in items:
         fraction = value / largest if largest > 0 and value > 0 else Decimal("0")
-        lines.append(f"{label:<{label_width}} {bar(fraction, width)} {format_amount(value):>12}")
+        lines.append(f"{label:<{label_width}} {bar(fraction, width)} {fmt(value):>12}")
     return lines
 
 

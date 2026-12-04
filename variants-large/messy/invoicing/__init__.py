@@ -73,7 +73,7 @@ from invoicing.utils import (
     easter_sunday,
     fiscal_year_of,
     fiscal_year_period,
-    format_amount,
+    fmt as format_amount,
     format_amount_for,
     format_money,
     format_number,

@@ -10,12 +10,12 @@ from invoicing.utils import (
     ZERO,
     add_months,
     days_between,
-    format_amount,
+    fmt,
     format_number,
     is_open,
     months_between,
     previous_day,
-    round_to_cents,
+    rnd,
     sum_amounts,
     to_non_negative,
 )
@@ -122,7 +122,7 @@ class Plan:
     @property
     def monthly_price(self) -> Decimal:
         """The price of one month: the period price divided by the months of the period, rounded to cents."""
-        return round_to_cents(self.price / self.period.months)
+        return rnd(self.price / self.period.months)
 
     def saving_against(self, monthly_plan: "Plan") -> Decimal:
         """Return how much a year costs less on this plan than on a monthly plan.
@@ -366,7 +366,7 @@ def unused_amount(price: Decimal, period_start: date, period_end: date, on: date
         on: The day of the change, inside the period.
     """
     total_days = period_days(period_start, period_end)
-    return round_to_cents(price * unused_days(period_start, period_end, on) / total_days)
+    return rnd(price * unused_days(period_start, period_end, on) / total_days)
 
 
 def used_amount(price: Decimal, period_start: date, period_end: date, on: date) -> Decimal:
@@ -384,7 +384,7 @@ def daily_rate(price: Decimal, period_start: date, period_end: date) -> Decimal:
     day". Money that changes hands for part of a period uses unused_amount,
     which does not round every day.
     """
-    return round_to_cents(price / period_days(period_start, period_end))
+    return rnd(price / period_days(period_start, period_end))
 
 
 @dataclass(frozen=True)
@@ -534,9 +534,9 @@ def explain_plan_change(subscription: "Subscription", plan: Plan, on: date) -> t
     return (
         f"Billing period: {start.isoformat()} to {end.isoformat()} ({days} days)",
         f"Unused days on {on.isoformat()}: {unused}",
-        f"Credit for the unused part of {subscription.plan.name}: {format_amount(change.credit)}",
-        f"Charge for the same days of {plan.name}: {format_amount(change.charge)}",
-        f"Net before tax: {format_amount(change.net)}",
+        f"Credit for the unused part of {subscription.plan.name}: {fmt(change.credit)}",
+        f"Charge for the same days of {plan.name}: {fmt(change.charge)}",
+        f"Net before tax: {fmt(change.net)}",
     )
 
 
@@ -776,17 +776,17 @@ class Subscription:
         plan.price_for(seats)  # checks the number of seats
         if term_periods is not None and term_periods < 1:
             raise SubscriptionError("term_periods must be at least 1")
-        self._customer = customer
+        self._c = customer
         self._plan = plan
         self._start_date = start_date
-        self._tax_table = tax_table
+        self._tt = tax_table
         self._status = SubscriptionStatus.ACTIVE
         self._anchor = start_date
         self._renewal_count = 0
         self._seats = seats
         self._term_periods = term_periods
         self._add_ons: dict[str, AddOn] = {}
-        self._coupon: Coupon | None = None
+        self._cp: Coupon | None = None
         self._coupon_periods_left = 0
         self._scheduled_end: date | None = None
         self._setup_fee_billed = False
@@ -799,7 +799,7 @@ class Subscription:
 
     @property
     def customer(self) -> Customer:
-        return self._customer
+        return self._c
 
     @property
     def plan(self) -> Plan:
@@ -811,7 +811,7 @@ class Subscription:
 
     @property
     def tax_table(self) -> TaxTable:
-        return self._tax_table
+        return self._tt
 
     @property
     def status(self) -> SubscriptionStatus:
@@ -887,7 +887,7 @@ class Subscription:
     @property
     def reference(self) -> str:
         """A code for this subscription. Numbers of its invoices and credit notes start with it."""
-        return f"SUB-{self._customer.customer_id}-{self._start_date:%Y%m%d}"
+        return f"SUB-{self._c.customer_id}-{self._start_date:%Y%m%d}"
 
     def current_period(self, on: date) -> tuple[date, date]:
         """Return the first and the last day of the billing period that contains a day.
@@ -988,7 +988,7 @@ class Subscription:
 
     def coupon_for_next_renewal(self) -> Coupon | None:
         """The coupon the next renewal carries, or None when the coupon is used up or there is none."""
-        return self._coupon if self._coupon_periods_left else None
+        return self._cp if self._coupon_periods_left else None
 
     def apply_coupon(self, coupon: Coupon, on: date, periods: int = 1) -> None:
         """Give the next renewals a coupon.
@@ -1004,7 +1004,7 @@ class Subscription:
         """
         if periods < 1:
             raise SubscriptionError("a coupon needs at least one period")
-        self._coupon = attach_coupon(self.coupon_for_next_renewal(), coupon, on, self._customer)
+        self._cp = attach_coupon(self.coupon_for_next_renewal(), coupon, on, self._c)
         self._coupon_periods_left = periods
 
     def add_add_on(self, add_on: AddOn) -> None:

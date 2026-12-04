@@ -14,9 +14,9 @@ from invoicing.utils import (
     allocate_amount,
     average_amount,
     counter_of,
-    format_amount,
+    fmt,
     format_number,
-    format_percent,
+    pct,
     is_open,
     median_amount,
     month_period,
@@ -25,7 +25,7 @@ from invoicing.utils import (
     percent_rate,
     quarter_label,
     quarters_of_year,
-    round_to_cents,
+    rnd,
     sum_amounts,
 )
 from invoicing.models import (
@@ -582,7 +582,7 @@ def _is_recurring(subscription: Subscription, on: date) -> bool:
 
 
 def _monthly_amount(subscription: Subscription) -> Decimal:
-    return round_to_cents(subscription.period_price * subscription.periods_per_year / 12)
+    return rnd(subscription.period_price * subscription.periods_per_year / 12)
 
 
 def _deferred_amount(subscription: Subscription, on: date) -> Decimal:
@@ -1743,7 +1743,7 @@ def render_statement_letter(statement: Statement, customer: Customer, summary: A
     greeting = [f"Dear {customer.name},", "please find the statement of your account below."]
     closing = []
     if summary is not None and summary.overdue_total > 0:
-        closing.append(f"Of the open invoices, {format_amount(summary.overdue_total)} is past its due date. Please pay it soon.")
+        closing.append(f"Of the open invoices, {fmt(summary.overdue_total)} is past its due date. Please pay it soon.")
     closing.append("Thank you for your business.")
     return join_sections([address, greeting, [render_statement(statement)], wrap(" ".join(closing))])
 
@@ -1756,10 +1756,10 @@ def render_statement_summary(statement: Statement) -> str:
     invoiced = sum((entry.amount for entry in statement.entries if entry.kind == INVOICE), Decimal("0.00"))
     received = -sum((entry.amount for entry in statement.entries if entry.kind != INVOICE), Decimal("0.00"))
     pairs = [
-        ("Opening balance", format_amount(statement.opening_balance)),
-        ("Invoiced", format_amount(invoiced)),
-        ("Paid and credited", format_amount(received)),
-        ("Closing balance", format_amount(statement.closing_balance)),
+        ("Opening balance", fmt(statement.opening_balance)),
+        ("Invoiced", fmt(invoiced)),
+        ("Paid and credited", fmt(received)),
+        ("Closing balance", fmt(statement.closing_balance)),
         ("Open invoices", str(len(statement.open_items))),
     ]
     heading = [f"Statement {statement.customer_id} from {statement.start.isoformat()} to {statement.end.isoformat()}"]
@@ -1773,7 +1773,7 @@ def render_payment_receipt(payment: Payment, allocations: Iterable[Allocation]) 
     """
     allocations = list(allocations)
     header = [
-        f"Receipt for payment of {format_amount(payment.amount)}",
+        f"Receipt for payment of {fmt(payment.amount)}",
         f"Received: {payment.received_on.isoformat()}",
         f"Customer: {payment.customer_id}",
         f"Method: {payment.method.value}",
@@ -1781,15 +1781,15 @@ def render_payment_receipt(payment: Payment, allocations: Iterable[Allocation]) 
     if payment.reference:
         header.append(f"Reference: {payment.reference}")
     applied = sum((allocation.amount for allocation in allocations), Decimal("0.00"))
-    rows = [[allocation.invoice_number, format_amount(allocation.amount)] for allocation in allocations]
+    rows = [[allocation.invoice_number, fmt(allocation.amount)] for allocation in allocations]
     body = text_table(["Invoice", "Paid"], rows, right_aligned={1}) if rows else ["No invoice was open"]
-    footer = [f"On account: {format_amount(payment.amount - applied)}"] if payment.amount > applied else []
+    footer = [f"On account: {fmt(payment.amount - applied)}"] if payment.amount > applied else []
     return join_sections([header, body, footer])
 
 
 def render_account_history(events: Iterable[LedgerEvent], customer_id: str) -> str:
     """Return the audit trail of a customer as a table in the order given, with a heading."""
-    rows = [[event.day.isoformat(), event.kind, event.reference, format_amount(event.amount)] for event in events]
+    rows = [[event.day.isoformat(), event.kind, event.reference, fmt(event.amount)] for event in events]
     if not rows:
         return join_sections([[f"Account history of {customer_id}"], ["Nothing recorded"]])
     return join_sections(
@@ -1804,10 +1804,10 @@ def render_full_statement(statement: Statement, summary: AccountSummary) -> str:
     the credit the customer has on account.
     """
     pairs = [
-        ("Balance", format_amount(summary.balance)),
-        ("Open invoices", format_amount(summary.open_total)),
-        ("Overdue", format_amount(summary.overdue_total)),
-        ("Credit on account", format_amount(summary.unapplied_credit)),
+        ("Balance", fmt(summary.balance)),
+        ("Open invoices", fmt(summary.open_total)),
+        ("Overdue", fmt(summary.overdue_total)),
+        ("Credit on account", fmt(summary.unapplied_credit)),
     ]
     return join_sections([[render_statement(statement)], ["Account", *indent(key_value_rows(pairs))]])
 
@@ -1836,7 +1836,7 @@ def render_customer_card(customer: Customer) -> str:
         contact.append("Tax exempt")
     terms = [
         f"Tier: {customer.tier.value} ({tier_benefits(customer.tier)})",
-        f"Credit limit: {format_amount(credit_limit_for(customer))}" + (" (own limit)" if customer.credit_limit is not None else ""),
+        f"Credit limit: {fmt(credit_limit_for(customer))}" + (" (own limit)" if customer.credit_limit is not None else ""),
     ]
     return join_sections([heading, customer.address.format_lines(), contact, terms])
 
@@ -1858,8 +1858,8 @@ def render_aging_report(report: AgingReport) -> str:
 
 def render_revenue_report(report: RevenueReport) -> str:
     """Return the revenue report as a table by tax category, with a total row."""
-    rows = [[row.category.value, format_amount(row.invoiced), format_amount(row.credited), format_amount(row.net)] for row in report.rows]
-    rows.append(["Total", format_amount(report.invoiced), format_amount(report.credited), format_amount(report.net)])
+    rows = [[row.category.value, fmt(row.invoiced), fmt(row.credited), fmt(row.net)] for row in report.rows]
+    rows.append(["Total", fmt(report.invoiced), fmt(report.credited), fmt(report.net)])
     return join_sections(
         [
             [f"Revenue from {report.start.isoformat()} to {report.end.isoformat()}"],
@@ -1871,10 +1871,10 @@ def render_revenue_report(report: RevenueReport) -> str:
 def render_period_revenue(periods: Iterable[PeriodRevenue], title: str) -> str:
     """Return the revenue of months or quarters as a table under a title, with a total row."""
     periods = list(periods)
-    rows = [[p.label, format_amount(p.invoiced), format_amount(p.credited), format_amount(p.net)] for p in periods]
+    rows = [[p.label, fmt(p.invoiced), fmt(p.credited), fmt(p.net)] for p in periods]
     invoiced = sum(p.invoiced for p in periods)
     credited = sum(p.credited for p in periods)
-    rows.append(["Total", format_amount(invoiced), format_amount(credited), format_amount(invoiced - credited)])
+    rows.append(["Total", fmt(invoiced), fmt(credited), fmt(invoiced - credited)])
     return join_sections([[title], text_table(["Period", "Invoiced", "Credited", "Net"], rows, right_aligned={1, 2, 3})])
 
 
@@ -1883,7 +1883,7 @@ def render_customer_revenue(rows: Iterable[CustomerRevenue], title: str = "Reven
     rows = list(rows)
     total = sum(row.net for row in rows)
     cells = [
-        [row.customer_id, row.customer_name, format_amount(row.net), _share(row.net, total)]
+        [row.customer_id, row.customer_name, fmt(row.net), _share(row.net, total)]
         for row in rows
     ]
     return join_sections([[title], text_table(["ID", "Customer", "Net", "Share"], cells, right_aligned={2, 3})])
@@ -1892,12 +1892,12 @@ def render_customer_revenue(rows: Iterable[CustomerRevenue], title: str = "Reven
 def render_tax_report(report: TaxReport) -> str:
     """Return the tax report as a table by jurisdiction and category, then the totals and the untaxed sales."""
     rows = [
-        [row.jurisdiction, row.category.value, format_percent(row.rate), format_amount(row.taxable_amount), format_amount(row.tax)]
+        [row.jurisdiction, row.category.value, pct(row.rate), fmt(row.taxable_amount), fmt(row.tax)]
         for row in report.rows
     ]
-    rows.append(["Total", "", "", format_amount(report.total_taxable), format_amount(report.total_tax)])
+    rows.append(["Total", "", "", fmt(report.total_taxable), fmt(report.total_tax)])
     untaxed = key_value_rows(
-        [("Zero-rated sales", format_amount(report.zero_rated_net)), ("Tax exempt sales", format_amount(report.exempt_net))]
+        [("Zero-rated sales", fmt(report.zero_rated_net)), ("Tax exempt sales", fmt(report.exempt_net))]
     )
     return join_sections(
         [
@@ -1911,10 +1911,10 @@ def render_tax_report(report: TaxReport) -> str:
 def render_cash_report(report: CashReport) -> str:
     """Return the payments of a period as a table by method, with the fees and what the business keeps."""
     rows = [
-        [row.method.value, str(row.payments), format_amount(row.amount), format_amount(row.fees), format_amount(row.net)]
+        [row.method.value, str(row.payments), fmt(row.amount), fmt(row.fees), fmt(row.net)]
         for row in report.rows
     ]
-    rows.append(["Total", str(sum(row.payments for row in report.rows)), format_amount(report.amount), format_amount(report.fees), format_amount(report.net)])
+    rows.append(["Total", str(sum(row.payments for row in report.rows)), fmt(report.amount), fmt(report.fees), fmt(report.net)])
     return join_sections(
         [
             [f"Payments from {report.start.isoformat()} to {report.end.isoformat()}"],
@@ -1930,11 +1930,11 @@ def render_subscription_summary(summary: SubscriptionSummary) -> str:
             ("Active", str(summary.active)),
             ("Paused", str(summary.paused)),
             ("Cancelled", str(summary.cancelled)),
-            ("Monthly recurring revenue", format_amount(summary.monthly_recurring_revenue)),
-            ("Annual recurring revenue", format_amount(summary.annual_recurring_revenue)),
+            ("Monthly recurring revenue", fmt(summary.monthly_recurring_revenue)),
+            ("Annual recurring revenue", fmt(summary.annual_recurring_revenue)),
         ]
     )
-    plans = [[plan.plan_code, str(plan.subscriptions), format_amount(plan.monthly)] for plan in summary.plans]
+    plans = [[plan.plan_code, str(plan.subscriptions), fmt(plan.monthly)] for plan in summary.plans]
     return join_sections(
         [
             [f"Subscriptions on {summary.on.isoformat()}"],
@@ -1947,10 +1947,10 @@ def render_subscription_summary(summary: SubscriptionSummary) -> str:
 def render_account_summary(summary: AccountSummary) -> str:
     """Return the account of a customer as label and value lines."""
     pairs = [
-        ("Balance", format_amount(summary.balance)),
-        ("Open invoices", format_amount(summary.open_total)),
-        ("Overdue", format_amount(summary.overdue_total)),
-        ("Unapplied credit", format_amount(summary.unapplied_credit)),
+        ("Balance", fmt(summary.balance)),
+        ("Open invoices", fmt(summary.open_total)),
+        ("Overdue", fmt(summary.overdue_total)),
+        ("Unapplied credit", fmt(summary.unapplied_credit)),
         ("Oldest open invoice", plural(summary.oldest_open_days, "day") if summary.oldest_open_days is not None else "none"),
         ("Last payment", summary.last_payment_on.isoformat() if summary.last_payment_on else "none"),
         ("Average days to pay", str(summary.average_days_to_pay) if summary.average_days_to_pay is not None else "unknown"),
@@ -1960,7 +1960,7 @@ def render_account_summary(summary: AccountSummary) -> str:
 
 def render_ledger_events(events: Iterable[LedgerEvent]) -> str:
     """Return the audit trail as a table in the order given. An empty trail says so."""
-    rows = [[event.day.isoformat(), event.kind, event.reference, event.customer_id, format_amount(event.amount)] for event in events]
+    rows = [[event.day.isoformat(), event.kind, event.reference, event.customer_id, fmt(event.amount)] for event in events]
     if not rows:
         return "No ledger events"
     return "\n".join(text_table(["Day", "Kind", "Reference", "Customer", "Amount"], rows, right_aligned={4}))
@@ -1979,8 +1979,8 @@ def _share(amount, total) -> str:
 def render_order_backlog(rows: Iterable[BacklogRow]) -> str:
     """Return what is left to ship per order status as a table, with a total row."""
     rows = list(rows)
-    cells = [[row.status.value, str(row.orders), str(row.unshipped_units), format_amount(row.unshipped_value)] for row in rows]
-    cells.append(["Total", str(sum(r.orders for r in rows)), str(sum(r.unshipped_units for r in rows)), format_amount(sum((r.unshipped_value for r in rows), Decimal("0.00")))])
+    cells = [[row.status.value, str(row.orders), str(row.unshipped_units), fmt(row.unshipped_value)] for row in rows]
+    cells.append(["Total", str(sum(r.orders for r in rows)), str(sum(r.unshipped_units for r in rows)), fmt(sum((r.unshipped_value for r in rows), Decimal("0.00")))])
     return join_sections([["Order backlog"], text_table(["Status", "Orders", "Units", "Value"], cells, right_aligned={1, 2, 3})])
 
 
@@ -1993,7 +1993,7 @@ def render_payment_behavior(rows: Iterable[PaymentBehavior]) -> str:
 def render_aging_detail(details: Iterable[AgingDetail], on: date) -> str:
     """Return the open invoices behind the aging report as a table, the most overdue first as given."""
     cells = [
-        [d.invoice_number, d.customer_id, d.due_date.isoformat(), str(d.days_overdue), format_amount(d.open_amount), d.bucket.value]
+        [d.invoice_number, d.customer_id, d.due_date.isoformat(), str(d.days_overdue), fmt(d.open_amount), d.bucket.value]
         for d in details
     ]
     return join_sections([[f"Open invoices on {on.isoformat()}"], text_table(["Invoice", "Customer", "Due", "Days", "Open", "Bucket"], cells, right_aligned={3, 4})])
@@ -2003,11 +2003,11 @@ def render_invoice_statistics(stats: InvoiceStatistics) -> str:
     """Return the invoice statistics of a period as label and value lines."""
     pairs = [
         ("Invoices", str(stats.count)),
-        ("Total net", format_amount(stats.total)),
-        ("Average", format_amount(stats.average)),
-        ("Median", format_amount(stats.median)),
-        ("Largest", format_amount(stats.largest)),
-        ("Smallest", format_amount(stats.smallest)),
+        ("Total net", fmt(stats.total)),
+        ("Average", fmt(stats.average)),
+        ("Median", fmt(stats.median)),
+        ("Largest", fmt(stats.largest)),
+        ("Smallest", fmt(stats.smallest)),
     ]
     return join_sections([["Invoice statistics"], key_value_rows(pairs)])
 
@@ -2015,12 +2015,12 @@ def render_invoice_statistics(stats: InvoiceStatistics) -> str:
 def render_vat_return(figures: VatReturn) -> str:
     """Return the figures of a tax return as label and value lines."""
     pairs = [
-        ("Standard-rated sales", format_amount(figures.standard_net)),
-        ("Reduced-rated sales", format_amount(figures.reduced_net)),
-        ("Zero-rated sales", format_amount(figures.zero_rated_net)),
-        ("Tax exempt sales", format_amount(figures.exempt_net)),
-        ("Reverse charge sales", format_amount(figures.reverse_charge_net)),
-        ("Output tax", format_amount(figures.output_tax)),
+        ("Standard-rated sales", fmt(figures.standard_net)),
+        ("Reduced-rated sales", fmt(figures.reduced_net)),
+        ("Zero-rated sales", fmt(figures.zero_rated_net)),
+        ("Tax exempt sales", fmt(figures.exempt_net)),
+        ("Reverse charge sales", fmt(figures.reverse_charge_net)),
+        ("Output tax", fmt(figures.output_tax)),
     ]
     heading = f"Tax return {figures.jurisdiction} from {figures.start.isoformat()} to {figures.end.isoformat()}"
     return join_sections([[heading], key_value_rows(pairs)])
@@ -2029,8 +2029,8 @@ def render_vat_return(figures: VatReturn) -> str:
 def render_renewal_forecast(months: Iterable[ForecastMonth]) -> str:
     """Return the expected billing per month as a table, with a total row."""
     months = list(months)
-    cells = [[m.label, str(m.renewals), format_amount(m.expected)] for m in months]
-    cells.append(["Total", str(sum(m.renewals for m in months)), format_amount(sum((m.expected for m in months), Decimal("0.00")))])
+    cells = [[m.label, str(m.renewals), fmt(m.expected)] for m in months]
+    cells.append(["Total", str(sum(m.renewals for m in months)), fmt(sum((m.expected for m in months), Decimal("0.00")))])
     return join_sections([["Renewal forecast"], text_table(["Month", "Renewals", "Expected"], cells, right_aligned={1, 2})])
 
 
@@ -2043,7 +2043,7 @@ def render_mrr_movement(movement: MrrMovement) -> str:
 def render_tier_recommendations(rows: Iterable[TierRecommendation]) -> str:
     """Return the tier each customer has earned as a table, with the change that would follow."""
     cells = [
-        [r.customer_id, r.customer_name, r.current_tier.value, format_amount(r.spend), r.recommended_tier.value, r.change]
+        [r.customer_id, r.customer_name, r.current_tier.value, fmt(r.spend), r.recommended_tier.value, r.change]
         for r in rows
     ]
     return join_sections([["Tier recommendations"], text_table(["ID", "Customer", "Tier", "Spend", "Earned", "Change"], cells, right_aligned={3})])
@@ -2059,14 +2059,14 @@ def render_dashboard(figures: Dashboard) -> str:
     """Return the key figures of a business as label and value lines."""
     share = "none open" if figures.overdue_share is None else f"{figures.overdue_share * 100:.1f}%"
     pairs = [
-        ("Revenue this month", format_amount(figures.revenue_to_date)),
-        ("Credited this month", format_amount(figures.credited_to_date)),
-        ("Net revenue", format_amount(figures.net_revenue_to_date)),
-        ("Cash received", format_amount(figures.cash_received_to_date)),
-        ("Open invoices", format_amount(figures.open_total)),
+        ("Revenue this month", fmt(figures.revenue_to_date)),
+        ("Credited this month", fmt(figures.credited_to_date)),
+        ("Net revenue", fmt(figures.net_revenue_to_date)),
+        ("Cash received", fmt(figures.cash_received_to_date)),
+        ("Open invoices", fmt(figures.open_total)),
         ("Overdue share", share),
         ("Reminders due", str(figures.reminders_due)),
-        ("Monthly recurring revenue", format_amount(figures.monthly_recurring_revenue)),
+        ("Monthly recurring revenue", fmt(figures.monthly_recurring_revenue)),
         ("Units to ship", str(figures.backlog_units)),
     ]
     return join_sections([[f"Dashboard on {figures.on.isoformat()}"], key_value_rows(pairs)])
@@ -2085,8 +2085,8 @@ def render_month_end(summary: MonthEnd) -> str:
     pairs = [
         ("Statements", str(len(summary.statements))),
         ("Reminders sent", str(len(summary.reminders))),
-        ("Reminder fees", format_amount(sum((r.fee for r in summary.reminders), Decimal("0.00")))),
-        ("Net revenue", format_amount(summary.revenue.net)),
+        ("Reminder fees", fmt(sum((r.fee for r in summary.reminders), Decimal("0.00")))),
+        ("Net revenue", fmt(summary.revenue.net)),
         ("Findings", str(len(summary.findings))),
     ]
     heading = f"Month end {summary.period.start:%Y-%m}"
@@ -2099,7 +2099,7 @@ def render_payment_plan(plan: Iterable[PlannedPayment], invoice_number: str, on:
     if not plan:
         return f"Invoice {invoice_number} has no payment plan"
     rows = [
-        [str(item.number), item.due_date.isoformat(), format_amount(item.amount), format_amount(item.paid), "paid" if item.is_settled else "open"]
+        [str(item.number), item.due_date.isoformat(), fmt(item.amount), fmt(item.paid), "paid" if item.is_settled else "open"]
         for item in plan
     ]
     return join_sections(
@@ -2114,13 +2114,13 @@ def render_payment_plan(plan: Iterable[PlannedPayment], invoice_number: str, on:
 def render_reconciliation(result: Reconciliation) -> str:
     """Return the result of matching payments: the matches as a table, then the payments a person has to decide on."""
     matches = [
-        [match.payment.customer_id, format_amount(match.payment.amount), match.invoice_number, match.reason] for match in result.matched
+        [match.payment.customer_id, fmt(match.payment.amount), match.invoice_number, match.reason] for match in result.matched
     ]
     sections = [["Payment matching"]]
     sections.append(text_table(["Customer", "Amount", "Invoice", "Matched by"], matches, right_aligned={1}) if matches else ["No matches"])
     for title, payments in (("Ambiguous", result.ambiguous), ("Unmatched", result.unmatched)):
         if payments:
-            sections.append([f"{title}: " + ", ".join(f"{p.customer_id} {format_amount(p.amount)}" for p in payments)])
+            sections.append([f"{title}: " + ", ".join(f"{p.customer_id} {fmt(p.amount)}" for p in payments)])
     return join_sections(sections)
 
 
@@ -2129,13 +2129,13 @@ def render_direct_debit_run(payments: Iterable[Payment], on: date) -> str:
     payments = list(payments)
     if not payments:
         return join_sections([[f"Direct debit run on {on.isoformat()}"], ["Nothing collected"]])
-    rows = [[p.customer_id, p.invoice_number, format_amount(p.amount), p.reference] for p in payments]
+    rows = [[p.customer_id, p.invoice_number, fmt(p.amount), p.reference] for p in payments]
     total = sum((p.amount for p in payments), Decimal("0.00"))
     return join_sections(
         [
             [f"Direct debit run on {on.isoformat()}"],
             text_table(["Customer", "Invoice", "Amount", "Reference"], rows, right_aligned={2}),
-            [f"{plural(len(payments), 'collection')}, total {format_amount(total)}"],
+            [f"{plural(len(payments), 'collection')}, total {fmt(total)}"],
         ]
     )
 
@@ -2143,14 +2143,14 @@ def render_direct_debit_run(payments: Iterable[Payment], on: date) -> str:
 def render_group_revenue(rows: Iterable[GroupRevenue], title: str, key_label: str = "Group") -> str:
     """Return the revenue of groups, such as countries or tiers, as a table in the order given, with a total row."""
     rows = list(rows)
-    cells = [[row.key, str(row.customers), format_amount(row.invoiced), format_amount(row.credited), format_amount(row.net)] for row in rows]
+    cells = [[row.key, str(row.customers), fmt(row.invoiced), fmt(row.credited), fmt(row.net)] for row in rows]
     cells.append(
         [
             "Total",
             str(sum(row.customers for row in rows)),
-            format_amount(sum((row.invoiced for row in rows), Decimal("0.00"))),
-            format_amount(sum((row.credited for row in rows), Decimal("0.00"))),
-            format_amount(sum((row.net for row in rows), Decimal("0.00"))),
+            fmt(sum((row.invoiced for row in rows), Decimal("0.00"))),
+            fmt(sum((row.credited for row in rows), Decimal("0.00"))),
+            fmt(sum((row.net for row in rows), Decimal("0.00"))),
         ]
     )
     return join_sections([[title], text_table([key_label, "Customers", "Invoiced", "Credited", "Net"], cells, right_aligned={1, 2, 3, 4})])
@@ -2159,7 +2159,7 @@ def render_group_revenue(rows: Iterable[GroupRevenue], title: str, key_label: st
 def render_top_debtors(debtors: Iterable[Debtor], on: date) -> str:
     """Return the customers who owe the most as a table in the order given."""
     cells = [
-        [d.customer_id, d.customer_name, format_amount(d.open_amount), format_amount(d.overdue_amount), d.oldest_due.isoformat()]
+        [d.customer_id, d.customer_name, fmt(d.open_amount), fmt(d.overdue_amount), d.oldest_due.isoformat()]
         for d in debtors
     ]
     if not cells:
@@ -2187,7 +2187,7 @@ def render_subscription(overview: SubscriptionOverview) -> str:
         ("Billing period", f"{overview.period_start.isoformat()} to {overview.period_end.isoformat()}"),
         ("Next renewal", overview.next_renewal.isoformat()),
         ("Renewals billed", str(overview.renewals)),
-        ("Period price", format_amount(overview.period_price)),
+        ("Period price", fmt(overview.period_price)),
     ]
     if overview.in_trial:
         pairs.append(("Trial", "running"))
@@ -2201,8 +2201,8 @@ def render_recognition_schedule(schedule: Iterable[tuple[str, Decimal]]) -> str:
     schedule = list(schedule)
     if not schedule:
         return "Nothing to recognize"
-    rows = [[month, format_amount(amount)] for month, amount in schedule]
-    rows.append(["Total", format_amount(sum((amount for _, amount in schedule), Decimal("0.00")))])
+    rows = [[month, fmt(amount)] for month, amount in schedule]
+    rows.append(["Total", fmt(sum((amount for _, amount in schedule), Decimal("0.00")))])
     return "\n".join(text_table(["Month", "Revenue"], rows, right_aligned={1}))
 
 
@@ -2217,7 +2217,7 @@ def render_tax_table(table: TaxTable, jurisdictions: Iterable[str] | None = None
         if wanted is not None and key not in wanted:
             continue
         rates = table.history(key)[0][1]
-        rows.append([key, jurisdiction_name(key), format_percent(rates.standard), format_percent(rates.reduced)])
+        rows.append([key, jurisdiction_name(key), pct(rates.standard), pct(rates.reduced)])
     if not rows:
         return "No jurisdictions"
     return "\n".join(text_table(["Key", "Name", "Standard", "Reduced"], rows, right_aligned={2, 3}))

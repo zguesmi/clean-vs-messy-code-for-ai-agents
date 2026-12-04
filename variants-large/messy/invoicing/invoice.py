@@ -13,12 +13,12 @@ from invoicing.utils import (
     ZERO,
     add_months,
     days_between,
-    format_amount,
+    fmt,
     format_number,
-    format_percent,
+    pct,
     month_end,
     percent_of,
-    round_to_cents,
+    rnd,
     round_to_step,
     split_amount,
     sum_amounts,
@@ -92,7 +92,7 @@ class LateFeePolicy:
 
     def describe(self) -> str:
         """Return the policy in words: "1.5% of the total for every started period of 30 days, after 5 days of grace, at least 2.00, at most 8%"."""
-        text = f"{format_percent(self.rate)} of the total for every started period of {self.period_days} days"
+        text = f"{pct(self.rate)} of the total for every started period of {self.period_days} days"
         if self.grace_days:
             text += f", after {self.grace_days} days of grace"
         if self.minimum_fee:
@@ -115,7 +115,7 @@ def late_fee(total: Decimal, due: date, paid_on: date, policy: LateFeePolicy = D
     if days_late <= policy.grace_days:
         return ZERO
     started_periods = math.ceil(days_late / policy.period_days)
-    fee = max(round_to_cents(total * policy.rate * started_periods), policy.minimum_fee)
+    fee = max(rnd(total * policy.rate * started_periods), policy.minimum_fee)
     if policy.cap_percent is not None:
         fee = min(fee, percent_of(total, policy.cap_percent))
     return fee
@@ -154,7 +154,7 @@ def late_interest(total: Decimal, due: date, paid_on: date, annual_rate: Decimal
     days_late = days_between(due, paid_on)
     if days_late <= 0:
         return ZERO
-    return round_to_cents(total * to_non_negative(annual_rate, "annual_rate") * days_late / DAYS_PER_YEAR)
+    return rnd(total * to_non_negative(annual_rate, "annual_rate") * days_late / DAYS_PER_YEAR)
 
 
 DAYS_PER_YEAR = 365
@@ -171,7 +171,7 @@ def days_until_cap(total: Decimal, policy: LateFeePolicy) -> int | None:
         return None
     limit = percent_of(total, policy.cap_percent)
     periods = 1
-    while round_to_cents(total * policy.rate * periods) < limit and periods < 10000:
+    while rnd(total * policy.rate * periods) < limit and periods < 10000:
         periods += 1
     return policy.grace_days + (periods - 1) * policy.period_days + 1
 
@@ -356,34 +356,34 @@ class Invoice:
         notes: str = "",
     ) -> None:
         tax_rates_for(customer, tax_table)  # fail now, not when totals are first read
-        self._customer = customer
-        self._issue_date = issue_date or date.today()
-        self._number = number.strip()
-        self._tax_table = tax_table
+        self._c = customer
+        self._dt = issue_date or date.today()
+        self._num = number.strip()
+        self._tt = tax_table
         self._terms = terms
         self._purchase_order = purchase_order.strip()
         self._notes = notes.strip()
         self._status = InvoiceStatus.DRAFT
         self._void_reason = ""
-        self._lines = LineList("invoice")
-        self._coupon: Coupon | None = None
+        self._ls = LineList("invoice")
+        self._cp: Coupon | None = None
         self._credit_notes: list["CreditNote"] = []
 
     @property
     def customer(self) -> Customer | None:
-        return self._customer
+        return self._c
 
     @property
     def issue_date(self) -> date:
-        return self._issue_date
+        return self._dt
 
     @property
     def number(self) -> str:
-        return self._number
+        return self._num
 
     @property
     def tax_table(self) -> TaxTable:
-        return self._tax_table
+        return self._tt
 
     @property
     def terms(self) -> PaymentTerms | None:
@@ -412,9 +412,9 @@ class Invoice:
         Raise InvoiceError if the invoice is not a draft, has no number or has no lines.
         """
         self._require_draft()
-        if not self._number:
+        if not self._num:
             raise InvoiceError("an invoice needs a number before it is issued")
-        if not len(self._lines):
+        if not len(self._ls):
             raise InvoiceError("an invoice needs at least one line before it is issued")
         self._status = InvoiceStatus.ISSUED
 
@@ -435,7 +435,7 @@ class Invoice:
 
     def add(self, line_item: LineItem) -> None:
         self._require_draft()
-        self._lines.add(line_item)
+        self._ls.add(line_item)
 
     def add_product(self, product: Product, quantity: int, price_list: PriceList | None = None) -> LineItem:
         """Add a line for a catalog product and return it.
@@ -443,17 +443,17 @@ class Invoice:
         The line uses the price from price_list if given, else the list price.
         """
         self._require_draft()
-        return self._lines.add_product(product, quantity, price_list, self._issue_date)
+        return self._ls.add_product(product, quantity, price_list, self._dt)
 
     def remove(self, line_item: LineItem) -> None:
         """Remove the first line equal to line_item. Raise InvoicingError if there is none."""
         self._require_draft()
-        self._lines.remove(line_item)
+        self._ls.remove(line_item)
 
     def merge_duplicate_lines(self) -> None:
         """Join lines that differ only in quantity into one line with the summed quantity."""
         self._require_draft()
-        self._lines.merge_duplicates()
+        self._ls.merge_duplicates()
 
     def subtotals_by_category(self) -> dict[TaxCategory, Decimal]:
         """Return the line total of each tax category that has lines, in TaxCategory order, before discounts."""
@@ -462,33 +462,33 @@ class Invoice:
     @property
     def largest_line(self) -> LineItem | None:
         """The line with the highest total, the first one on a tie, or None for an invoice without lines."""
-        return self._lines.largest()
+        return self._ls.largest()
 
     @property
     def total_weight_grams(self) -> int:
         """Weight of all units on the invoice. Lines without a known weight count as zero."""
-        return self._lines.total_weight_grams
+        return self._ls.total_weight_grams
 
     @property
     def line_items(self) -> tuple[LineItem, ...]:
-        return self._lines.items
+        return self._ls.items
 
     def apply_coupon(self, coupon: Coupon) -> None:
         """Attach a coupon. Raise CouponError if it is expired or a coupon is already applied."""
         self._require_draft()
-        self._coupon = attach_coupon(self._coupon, coupon, self.issue_date, self._customer)
+        self._cp = attach_coupon(self._cp, coupon, self.issue_date, self._c)
 
     def remove_coupon(self) -> None:
         self._require_draft()
-        self._coupon = None
+        self._cp = None
 
     @property
     def coupon(self) -> Coupon | None:
-        return self._coupon
+        return self._cp
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self.line_items, self._customer, self._coupon, self._tax_table, self._issue_date)
+        return calculate_totals(self.line_items, self._c, self._cp, self._tt, self._dt)
 
     @property
     def subtotal(self) -> Decimal:
@@ -550,11 +550,11 @@ class Invoice:
         is not part of it: from_dict takes one.
         """
         return {
-            "number": self._number,
-            "issue_date": self._issue_date.isoformat(),
-            "customer": self._customer.to_dict() if self._customer else None,
+            "number": self._num,
+            "issue_date": self._dt.isoformat(),
+            "customer": self._c.to_dict() if self._c else None,
             "lines": [line.to_dict() for line in self.line_items],
-            "coupon": self._coupon.describe() if self._coupon else None,
+            "coupon": self._cp.describe() if self._cp else None,
             "terms": self._terms.describe() if self._terms else None,
             "purchase_order": self._purchase_order,
             "notes": self._notes,
@@ -588,7 +588,7 @@ class Invoice:
         for line in data.get("lines", []):
             invoice.add(LineItem.from_dict(line))
         if data.get("coupon"):
-            invoice._coupon = Coupon.parse(str(data["coupon"]))
+            invoice._cp = Coupon.parse(str(data["coupon"]))
         status = InvoiceStatus(str(data.get("status", InvoiceStatus.DRAFT.value)))
         if status is not InvoiceStatus.DRAFT:
             invoice.finalize()
@@ -633,15 +633,15 @@ class Invoice:
             customer,
             issue_date=issue_date,
             number=number,
-            tax_table=self._tax_table,
+            tax_table=self._tt,
             terms=self._terms,
             purchase_order=self._purchase_order,
             notes=self._notes,
         )
         for line in self.line_items:
             copy.add(line)
-        if self._coupon is not None and self._coupon.is_valid_on(issue_date):
-            copy.apply_coupon(self._coupon)
+        if self._cp is not None and self._cp.is_valid_on(issue_date):
+            copy.apply_coupon(self._cp)
         return copy
 
     def cash_total(self, step: Decimal = Decimal("0.05")) -> Decimal:
@@ -798,19 +798,19 @@ class CreditNote:
         if not lines:
             raise CreditNoteError("a credit note needs at least one line")
         tax_rates_for(customer, tax_table)  # fail now, not when totals are first read
-        self._customer = customer
-        self._number = number.strip()
-        self._line_items = lines
+        self._c = customer
+        self._num = number.strip()
+        self._li = lines
         self._invoice_number = invoice_number.strip()
-        self._issue_date = issue_date or date.today()
+        self._dt = issue_date or date.today()
         self._reason = reason.strip()
-        self._coupon = coupon
-        self._tax_table = tax_table
+        self._cp = coupon
+        self._tt = tax_table
         self._reason_code = reason_code
 
     @property
     def number(self) -> str:
-        return self._number
+        return self._num
 
     @property
     def invoice_number(self) -> str:
@@ -818,11 +818,11 @@ class CreditNote:
 
     @property
     def customer(self) -> Customer | None:
-        return self._customer
+        return self._c
 
     @property
     def issue_date(self) -> date:
-        return self._issue_date
+        return self._dt
 
     @property
     def reason(self) -> str:
@@ -834,18 +834,18 @@ class CreditNote:
 
     def credited_quantity(self, sku: str) -> int:
         """Return how many units of a SKU the note credits. The SKU must be normalized."""
-        return sum(item.quantity for item in self._line_items if item.sku == sku)
+        return sum(item.quantity for item in self._li if item.sku == sku)
 
     @property
     def unit_count(self) -> int:
         """How many units the note credits, over all its lines."""
-        return sum(item.quantity for item in self._line_items)
+        return sum(item.quantity for item in self._li)
 
     def summary(self) -> "CreditNoteSummary":
         """Return the amounts of the note in one record: lines, units, subtotal, discounts, tax and total."""
         totals = self.totals
         return CreditNoteSummary(
-            self._number, len(self._line_items), self.unit_count, totals.subtotal, totals.discount_total, totals.tax, totals.total
+            self._num, len(self._li), self.unit_count, totals.subtotal, totals.discount_total, totals.tax, totals.total
         )
 
     def share_of(self, invoice_total: Decimal) -> Decimal | None:
@@ -857,14 +857,14 @@ class CreditNote:
     def with_number(self, number: str) -> "CreditNote":
         """Return a copy of the note with another number. Use it when numbers are given out after the note is made."""
         return CreditNote(
-            self._customer,
+            self._c,
             number,
-            self._line_items,
+            self._li,
             invoice_number=self._invoice_number,
-            issue_date=self._issue_date,
+            issue_date=self._dt,
             reason=self._reason,
-            coupon=self._coupon,
-            tax_table=self._tax_table,
+            coupon=self._cp,
+            tax_table=self._tt,
             reason_code=self._reason_code,
         )
 
@@ -900,14 +900,14 @@ class CreditNote:
     def to_dict(self) -> dict[str, object]:
         """Return the credit note as a dict of plain values. from_dict reads it back."""
         return {
-            "number": self._number,
-            "issue_date": self._issue_date.isoformat(),
-            "customer": self._customer.to_dict() if self._customer else None,
-            "lines": [line.to_dict() for line in self._line_items],
+            "number": self._num,
+            "issue_date": self._dt.isoformat(),
+            "customer": self._c.to_dict() if self._c else None,
+            "lines": [line.to_dict() for line in self._li],
             "invoice_number": self._invoice_number,
             "reason": self._reason,
             "reason_code": self._reason_code.value,
-            "coupon": self._coupon.describe() if self._coupon else None,
+            "coupon": self._cp.describe() if self._cp else None,
         }
 
     @classmethod
@@ -935,24 +935,24 @@ class CreditNote:
 
     def describe(self) -> str:
         """Return the note in one line: number, reason and the amount the customer gets back."""
-        label = self._number or "(no number)"
+        label = self._num or "(no number)"
         return f"Credit note {label}, {self._reason_code.value}, {self.total}"
 
     @property
     def line_items(self) -> tuple[LineItem, ...]:
-        return self._line_items
+        return self._li
 
     @property
     def coupon(self) -> Coupon | None:
-        return self._coupon
+        return self._cp
 
     @property
     def tax_table(self) -> TaxTable:
-        return self._tax_table
+        return self._tt
 
     @property
     def totals(self) -> InvoiceTotals:
-        return calculate_totals(self._line_items, self._customer, self._coupon, self._tax_table, self._issue_date)
+        return calculate_totals(self._li, self._c, self._cp, self._tt, self._dt)
 
     @property
     def total(self) -> Decimal:
@@ -1054,7 +1054,7 @@ def credit_price_difference(
         if key.sku != wanted:
             continue
         if new_price >= key.unit_price:
-            raise CreditNoteError(f"new price {format_amount(new_price)} is not below the invoiced price {format_amount(key.unit_price)}")
+            raise CreditNoteError(f"new price {fmt(new_price)} is not below the invoiced price {fmt(key.unit_price)}")
         if quantity > 0:
             lines.append(LineItem(f"{key.description} (price adjustment)", key.unit_price - new_price, quantity, key.tax_category, key.sku))
     if not lines:
@@ -1179,8 +1179,8 @@ def _check_amount_limit(invoice: Invoice, credit_note: CreditNote) -> None:
     credited = sum_amounts(note.total for note in invoice.credit_notes) + credit_note.total
     if credited > invoice.total:
         raise CreditNoteError(
-            f"credit notes of invoice {invoice.number} would add up to {format_amount(credited)}, "
-            f"more than its total {format_amount(invoice.total)}"
+            f"credit notes of invoice {invoice.number} would add up to {fmt(credited)}, "
+            f"more than its total {fmt(invoice.total)}"
         )
 
 
@@ -1204,8 +1204,8 @@ def render_invoice(invoice: Invoice) -> str:
 def render_installments(invoice: Invoice, count: int) -> str:
     """Return the payment plan of an invoice as a table of due dates and amounts, with a total row."""
     plan = invoice.installments(count)
-    rows = [[str(item.number), item.due_date.isoformat(), format_amount(item.amount)] for item in plan]
-    rows.append(["", "Total", format_amount(sum(item.amount for item in plan))])
+    rows = [[str(item.number), item.due_date.isoformat(), fmt(item.amount)] for item in plan]
+    rows.append(["", "Total", fmt(sum(item.amount for item in plan))])
     title = [f"Payment plan for invoice {invoice.number}" if invoice.number else "Payment plan"]
     return join_sections([title, text_table(["No.", "Due", "Amount"], rows, right_aligned={2})])
 
@@ -1238,7 +1238,7 @@ def _conditions(invoice: Invoice) -> list[str]:
             deadline = terms.discount_deadline(invoice.issue_date)
             lines.append(
                 f"{terms.discount_percent.normalize():f}% discount if paid by {deadline.isoformat()}: "
-                f"{format_amount(invoice.total - invoice.early_payment_discount_on(invoice.issue_date))}"
+                f"{fmt(invoice.total - invoice.early_payment_discount_on(invoice.issue_date))}"
             )
     return lines
 
@@ -1254,15 +1254,15 @@ def render_invoice_markdown(invoice: Invoice) -> str:
         meta.append(f"Bill to: {_escape_markdown(invoice.customer.name)} ({_escape_markdown(invoice.customer.customer_id)})")
     rows = ["| Description | Quantity | Unit price | Total |", "|---|---:|---:|---:|"]
     rows += [
-        f"| {_escape_markdown(item.description)} | {item.quantity} | {format_amount(item.unit_price)} | {format_amount(item.total)} |"
+        f"| {_escape_markdown(item.description)} | {item.quantity} | {fmt(item.unit_price)} | {fmt(item.total)} |"
         for item in invoice.line_items
     ]
     totals = invoice.totals
-    lines = [f"- Subtotal: {format_amount(totals.subtotal)}"]
+    lines = [f"- Subtotal: {fmt(totals.subtotal)}"]
     if totals.discount_total:
-        lines.append(f"- Discounts: -{format_amount(totals.discount_total)}")
-    lines.extend(f"- Tax {line.category.value} {format_percent(line.rate)}: {format_amount(line.tax)}" for line in totals.tax_lines)
-    lines.append(f"- **Total: {format_amount(totals.total)}**")
+        lines.append(f"- Discounts: -{fmt(totals.discount_total)}")
+    lines.extend(f"- Tax {line.category.value} {pct(line.rate)}: {fmt(line.tax)}" for line in totals.tax_lines)
+    lines.append(f"- **Total: {fmt(totals.total)}**")
     return "\n\n".join(["\n".join([title]), "\n".join(meta), "\n".join(rows), "\n".join(lines)])
 
 
@@ -1274,11 +1274,11 @@ def render_invoice_html(invoice: Invoice) -> str:
     heading = escape(f"Invoice {invoice.number}" if invoice.number else "Invoice")
     rows = "".join(
         f"<tr><td>{escape(item.description)}</td><td class=\"num\">{item.quantity}</td>"
-        f"<td class=\"num\">{format_amount(item.unit_price)}</td><td class=\"num\">{format_amount(item.total)}</td></tr>"
+        f"<td class=\"num\">{fmt(item.unit_price)}</td><td class=\"num\">{fmt(item.total)}</td></tr>"
         for item in invoice.line_items
     )
     totals = invoice.totals
-    footer = f"<tr><th colspan=\"3\">Total</th><td class=\"num\">{format_amount(totals.total)}</td></tr>"
+    footer = f"<tr><th colspan=\"3\">Total</th><td class=\"num\">{fmt(totals.total)}</td></tr>"
     bill_to = f"<p>Bill to: {escape(invoice.customer.name)} ({escape(invoice.customer.customer_id)})</p>" if invoice.customer else ""
     return (
         f"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{heading}</title></head><body>\n"
@@ -1329,15 +1329,15 @@ def render_credit_overview(invoice: Invoice) -> str:
         notes = ["No credit notes"]
     else:
         rows = [
-            [note.number, note.issue_date.isoformat(), note.reason_code.value, format_amount(note.total)]
+            [note.number, note.issue_date.isoformat(), note.reason_code.value, fmt(note.total)]
             for note in invoice.credit_notes
         ]
         notes = text_table(["Credit note", "Issued", "Reason", "Total"], rows, right_aligned={3})
     totals = key_value_rows(
         [
-            ("Invoice total", format_amount(invoice.total)),
-            ("Credited", format_amount(summary.credited)),
-            ("Left to credit", format_amount(summary.remaining)),
+            ("Invoice total", fmt(invoice.total)),
+            ("Credited", fmt(summary.credited)),
+            ("Left to credit", fmt(summary.remaining)),
         ]
     )
     return join_sections([title, notes, totals])
@@ -1347,8 +1347,8 @@ def render_credit_review(review: CreditReview) -> str:
     """Return a credit limit review as text: the customer, the old and new limit, the action and the reason."""
     pairs = [
         ("Customer", review.customer_id),
-        ("Current limit", format_amount(review.current_limit)),
-        ("Suggested limit", format_amount(review.suggested_limit)),
+        ("Current limit", fmt(review.current_limit)),
+        ("Suggested limit", fmt(review.suggested_limit)),
         ("Action", review.action),
         ("Reason", review.reason),
     ]
@@ -1361,10 +1361,10 @@ def render_credit_note_list(notes: Iterable[CreditNote]) -> str:
     if not notes:
         return "No credit notes"
     rows = [
-        [note.number, note.issue_date.isoformat(), note.invoice_number, note.reason_code.value, format_amount(note.total)]
+        [note.number, note.issue_date.isoformat(), note.invoice_number, note.reason_code.value, fmt(note.total)]
         for note in notes
     ]
-    rows.append(["Total", "", "", "", format_amount(sum((note.total for note in notes), Decimal("0.00")))])
+    rows.append(["Total", "", "", "", fmt(sum((note.total for note in notes), Decimal("0.00")))])
     return "\n".join(text_table(["Credit note", "Issued", "Invoice", "Reason", "Total"], rows, right_aligned={4}))
 
 
@@ -1377,9 +1377,9 @@ def render_credit_note_with_invoice(credit_note: CreditNote, invoice: Invoice) -
     summary = credit_summary(invoice)
     position = key_value_rows(
         [
-            (f"Invoice {invoice.number}" if invoice.number else "Invoice", format_amount(invoice.total)),
-            ("Credited so far", format_amount(summary.credited)),
-            ("Left to credit", format_amount(summary.remaining)),
+            (f"Invoice {invoice.number}" if invoice.number else "Invoice", fmt(invoice.total)),
+            ("Credited so far", fmt(summary.credited)),
+            ("Left to credit", fmt(summary.remaining)),
         ]
     )
     return join_sections([[render_credit_note(credit_note)], position])
