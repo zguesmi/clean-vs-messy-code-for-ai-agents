@@ -112,16 +112,6 @@ TEXT_WIDTH = 62
 RULE_CHARACTER = "-"
 
 
-def rule(width: int = TEXT_WIDTH) -> str:
-    """Return a horizontal line of the given width."""
-    return RULE_CHARACTER * width
-
-
-def centered(text: str, width: int = TEXT_WIDTH) -> str:
-    """Return the text centered in a line of the given width, without trailing spaces."""
-    return text.center(width).rstrip()
-
-
 def wrap(text: str, width: int = TEXT_WIDTH, indent: str = "") -> list[str]:
     """Break text into lines of at most width characters, at spaces.
 
