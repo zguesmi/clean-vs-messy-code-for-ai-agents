@@ -5,8 +5,9 @@ from datetime import date
 from decimal import Decimal
 from enum import Enum
 
+from invoicing.core.dates import ReportPeriod
 from invoicing.core.money import ZERO, sum_amounts
-from invoicing.payments.balances import is_open
+from invoicing.payments.balances import collection_effectiveness, is_open, weighted_average_age
 from invoicing.payments.dunning import days_overdue
 from invoicing.payments.ledger import Ledger
 
@@ -195,3 +196,38 @@ def payment_behavior(ledger: Ledger) -> tuple[PaymentBehavior, ...]:
             )
         )
     return tuple(sorted(rows, key=lambda row: (-row.average_days, row.customer_id)))
+
+
+def average_open_age(ledger: Ledger, on: date) -> Decimal | None:
+    """Return how many days the open invoices of a day have been open on average, weighted by amount, to one decimal.
+
+    The age counts from the issue date. None when nothing is open.
+    """
+    items = [
+        (ledger.open_amount(invoice.number, on), (on - invoice.issue_date).days)
+        for invoice in ledger.invoices(on=on)
+        if is_open(ledger.open_amount(invoice.number, on))
+    ]
+    return weighted_average_age(items)
+
+
+def collection_effectiveness_index(ledger: Ledger, start: date, end: date) -> Decimal | None:
+    """Return the collection effectiveness index of a period, in percent to one decimal.
+
+    It tells how much of what could have been collected was collected: what
+    was open at the start plus what was billed, less what is open at the end,
+    over the same less what is open at the end but not yet due. None when
+    nothing was collectible.
+
+    Raises:
+        ValueError: If end is before start.
+    """
+    period = ReportPeriod(start, end)
+    opening = sum_amounts(
+        ledger.open_amount(invoice.number, period.day_before)
+        for invoice in ledger.invoices(on=period.day_before)
+        if is_open(ledger.open_amount(invoice.number, period.day_before))
+    )
+    billed = sum_amounts(invoice.total for invoice in ledger.invoices_between(period))
+    closing_report = aging_report(ledger, period.end)
+    return collection_effectiveness(opening, billed, closing_report.totals.total, closing_report.totals.current)

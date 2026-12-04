@@ -7,10 +7,10 @@ from decimal import Decimal
 from invoicing.core.dates import ReportPeriod
 from invoicing.core.errors import PaymentError
 from invoicing.core.money import sum_amounts
-from invoicing.customers.credit_limit import CreditReview, review_credit_limit
+from invoicing.customers.credit_limit import CreditReview, credit_limit_for, review_credit_limit
 from invoicing.customers.customer import Customer
 from invoicing.invoices.payment_terms import payment_terms_days
-from invoicing.payments.balances import is_open
+from invoicing.payments.balances import credit_utilization, is_open
 from invoicing.payments.ledger import Ledger
 
 INVOICE = "invoice"
@@ -112,6 +112,9 @@ class AccountSummary:
     due date. oldest_open_days is how many days the oldest open invoice has been
     open, counted from its issue date, or None without open invoices.
     average_days_to_pay is None until the customer settled an invoice.
+    credit_utilization is the open total as a fraction of the credit limit of
+    the customer, or None when the customer is unknown to the ledger as an invoice
+    holder or the limit is zero.
     """
 
     customer_id: str
@@ -123,6 +126,7 @@ class AccountSummary:
     oldest_open_days: int | None
     last_payment_on: date | None
     average_days_to_pay: Decimal | None
+    credit_utilization: Decimal | None
 
 
 def account_summary(ledger: Ledger, customer_id: str, on: date) -> AccountSummary:
@@ -147,7 +151,15 @@ def account_summary(ledger: Ledger, customer_id: str, on: date) -> AccountSummar
         max((on - invoice.issue_date).days for invoice in open_invoices) if open_invoices else None,
         max(payments) if payments else None,
         ledger.average_days_to_pay(customer_id),
+        _utilization(ledger, customer_id, sum_amounts(open_amounts.values())),
     )
+
+
+def _utilization(ledger: Ledger, customer_id: str, open_total: Decimal) -> Decimal | None:
+    invoices = ledger.invoices(customer_id)
+    if not invoices:
+        return None
+    return credit_utilization(open_total, credit_limit_for(invoices[0].customer))
 
 
 def credit_review(ledger: Ledger, customer: Customer, on: date) -> CreditReview:

@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from enum import Enum
 
-from invoicing.core.money import HUNDRED, ZERO, round_to_cents, to_positive
+from invoicing.core.money import HUNDRED, ZERO, parse_amount, round_to_cents, to_positive
 
 
 class PaymentMethod(Enum):
@@ -81,3 +81,59 @@ class Refund:
         object.__setattr__(self, "customer_id", customer_id)
         object.__setattr__(self, "amount", to_positive(self.amount, "amount"))
         object.__setattr__(self, "reference", self.reference.strip())
+
+
+@dataclass(frozen=True)
+class BankLineError:
+    """A line of a bank statement that could not be read. line counts from 1."""
+
+    line: int
+    text: str
+    message: str
+
+
+@dataclass(frozen=True)
+class BankImport:
+    """The payments read from a bank statement and the lines that were left out."""
+
+    payments: tuple[Payment, ...]
+    errors: tuple[BankLineError, ...]
+
+
+def parse_bank_statement(text: str, separator: str = ";") -> BankImport:
+    """Read payments from the lines of a bank statement.
+
+    Each line has the fields date, customer ID, amount, reference, invoice
+    number and method, separated by the separator. The last three are
+    optional. The date is ISO, such as 2026-03-20. The amount has a dot as
+    decimal mark. The method is the name of a payment method in any case,
+    such as "card". Blank lines and lines that start with # are skipped. A
+    bad line does not stop the import.
+    """
+    payments = []
+    errors = []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            payments.append(_payment_from_fields([field.strip() for field in line.split(separator)]))
+        except (ValueError, TypeError) as error:
+            errors.append(BankLineError(number, line, str(error)))
+    return BankImport(tuple(payments), tuple(errors))
+
+
+def _payment_from_fields(fields: list[str]) -> Payment:
+    if len(fields) < 3:
+        raise ValueError("a line needs at least a date, a customer ID and an amount")
+    day = date.fromisoformat(fields[0])
+    amount = parse_amount(fields[2])
+    reference = fields[3] if len(fields) > 3 else ""
+    invoice_number = fields[4] if len(fields) > 4 else ""
+    method = PaymentMethod.BANK_TRANSFER
+    if len(fields) > 5 and fields[5]:
+        try:
+            method = PaymentMethod(fields[5].lower())
+        except ValueError:
+            raise ValueError(f"unknown payment method {fields[5]!r}") from None
+    return Payment(fields[1], amount, day, reference=reference, method=method, invoice_number=invoice_number)

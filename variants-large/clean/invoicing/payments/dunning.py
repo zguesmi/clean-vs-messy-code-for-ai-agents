@@ -123,3 +123,86 @@ def collections_candidates(
         and days_overdue(invoice, on) >= minimum_days
         and ledger.open_amount(invoice.number, on) >= minimum_amount
     )
+
+
+# How each dunning level is sent. The last level goes by registered letter, so there is proof.
+REMINDER_CHANNELS = {
+    1: "email",
+    2: "letter",
+    3: "registered letter",
+}
+
+
+@dataclass(frozen=True)
+class LevelSummary:
+    """The reminders of one dunning level on a day: how many, how much is open on them and their fees."""
+
+    level: int
+    reminders: int
+    open_amount: Decimal
+    fees: Decimal
+
+
+@dataclass(frozen=True)
+class NextReminder:
+    """The next level an invoice reaches and the day it reaches it."""
+
+    invoice_number: str
+    level: int
+    starts_on: date
+    days_to_go: int
+
+
+def reminder_channel(level: int) -> str:
+    """Return how a reminder of a level is sent. Raise ValueError for a level that does not exist."""
+    try:
+        return REMINDER_CHANNELS[level]
+    except KeyError:
+        raise ValueError(f"dunning level must be 1, 2 or 3, got {level}") from None
+
+
+def dunning_summary(ledger: Ledger, on: date) -> tuple[LevelSummary, ...]:
+    """Return one summary per dunning level, from level 1 to level 3, for the reminders due on a day.
+
+    Levels without reminders are shown with zeros, so the result always has three entries.
+    """
+    reminders = reminders_due(ledger, on)
+    summaries = []
+    for level in sorted(REMINDER_FEES):
+        selected = [reminder for reminder in reminders if reminder.level == level]
+        summaries.append(
+            LevelSummary(level, len(selected), sum_amounts(r.open_amount for r in selected), total_fees(selected))
+        )
+    return tuple(summaries)
+
+
+def next_reminder(invoice: Invoice, on: date) -> NextReminder | None:
+    """Return the next dunning level an invoice reaches after a day, or None when it is at the last level.
+
+    An invoice that is not overdue yet reaches level 1 the day after its due date.
+    """
+    current = dunning_level(invoice, on)
+    for level, starts_on in reminder_schedule(invoice):
+        if level > current:
+            return NextReminder(invoice.number, level, starts_on, (starts_on - on).days)
+    return None
+
+
+def reminders_to_send(ledger: Ledger, on: date) -> tuple[Reminder, ...]:
+    """Return the reminders that should go out on a day: those not sent yet at their level.
+
+    It is reminders_due with skip_sent, in one name. A scheduled job calls
+    it every morning and then records each reminder with record_reminder_sent.
+    """
+    return reminders_due(ledger, on, skip_sent=True)
+
+
+def send_reminders(ledger: Ledger, on: date) -> tuple[Reminder, ...]:
+    """Take the reminders that should go out on a day and record each of them as sent.
+
+    Running it twice on one day returns the reminders only once.
+    """
+    reminders = reminders_to_send(ledger, on)
+    for reminder in reminders:
+        ledger.record_reminder_sent(reminder.invoice_number, reminder.level, on)
+    return reminders

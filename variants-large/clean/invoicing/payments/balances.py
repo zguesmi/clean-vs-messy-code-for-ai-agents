@@ -4,6 +4,7 @@ open_amount and is_open are the one rule for "still to pay". The ledger, the
 reports and the reminders all call them.
 """
 
+from collections.abc import Sequence
 from decimal import Decimal
 
 from invoicing.core.money import ZERO
@@ -60,3 +61,49 @@ def days_sales_outstanding(open_total: Decimal, revenue: Decimal, days: int) -> 
     if revenue <= 0:
         return None
     return (open_total / revenue * days).quantize(Decimal("0.1"))
+
+
+def weighted_average_age(open_items: Sequence[tuple[Decimal, int]]) -> Decimal | None:
+    """Return the average age in days of what is open, weighted by the open amounts, to one decimal.
+
+    Args:
+        open_items: Pairs of the open amount and the age in days of each open invoice.
+
+    Returns:
+        None when nothing is open.
+    """
+    total = sum((amount for amount, _ in open_items), ZERO)
+    if total <= 0:
+        return None
+    return (sum((amount * age for amount, age in open_items), ZERO) / total).quantize(Decimal("0.1"))
+
+
+def collection_effectiveness(
+    opening_open: Decimal, billed: Decimal, closing_open: Decimal, closing_current: Decimal
+) -> Decimal | None:
+    """Return the collection effectiveness index of a period, in percent to one decimal.
+
+    The index compares what was collected with what could have been
+    collected. 100 means that everything collectible was collected.
+
+    Args:
+        opening_open: What was open when the period started.
+        billed: What was invoiced during the period.
+        closing_open: What is open when the period ends.
+        closing_current: The part of closing_open that is not yet due.
+
+    Returns:
+        None when nothing was collectible.
+    """
+    collectible = opening_open + billed - closing_current
+    if collectible <= 0:
+        return None
+    collected = opening_open + billed - closing_open
+    return (collected / collectible * 100).quantize(Decimal("0.1"))
+
+
+def credit_utilization(open_total: Decimal, limit: Decimal) -> Decimal | None:
+    """Return how much of a credit limit is used by what is open, as a fraction to four decimals. None for a limit of zero."""
+    if limit <= 0:
+        return None
+    return (open_total / limit).quantize(Decimal("0.0001"))
