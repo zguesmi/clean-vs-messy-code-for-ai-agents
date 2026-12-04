@@ -217,3 +217,27 @@ def round_to_step(amount: Decimal, step: Decimal) -> Decimal:
         raise ValueError("step must be positive")
     multiples = (amount / step).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     return (multiples * step).quantize(step, rounding=ROUND_HALF_UP) if step.as_tuple().exponent < 0 else multiples * step
+
+
+# The symbol of each currency the library formats, and whether languages put it before or after the amount.
+CURRENCY_SYMBOLS = {"EUR": "\u20ac", "USD": "$", "GBP": "\u00a3", "CHF": "CHF"}
+_SYMBOL_BEFORE = {"en"}
+
+
+def format_money(amount: Decimal, currency: str = "EUR", language: str = "en") -> str:
+    """Format an amount with its currency the way a language writes it: "\u20ac1,234.50" in English and "1.234,50 \u20ac" in German.
+
+    English puts the symbol in front. The other languages put it after the
+    amount, with a space.
+
+    Raises:
+        ValueError: If the currency or the language is not known.
+    """
+    try:
+        symbol = CURRENCY_SYMBOLS[currency.strip().upper()]
+    except KeyError:
+        raise ValueError(f"unknown currency {currency!r}, expected one of {', '.join(CURRENCY_SYMBOLS)}") from None
+    number = format_amount_for(amount, language)
+    if language.strip().lower() in _SYMBOL_BEFORE:
+        return f"{symbol}{number}"
+    return f"{number} {symbol}"

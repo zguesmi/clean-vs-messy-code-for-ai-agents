@@ -4,7 +4,9 @@ from collections.abc import Iterable
 from decimal import Decimal
 
 from invoicing.core.money import format_amount
+from invoicing.customers.credit_limit import credit_limit_for
 from invoicing.customers.customer import Customer
+from invoicing.discounts.tiers import tier_benefits
 from invoicing.payments.allocation import Allocation
 from invoicing.payments.ledger import LedgerEvent
 from invoicing.payments.payment import Payment
@@ -129,3 +131,23 @@ def render_statements(statements: Iterable[Statement], separator: str = "\f") ->
     printer starts a new sheet for each customer. An empty run gives an empty text.
     """
     return separator.join(render_statement(statement) for statement in statements)
+
+
+def render_customer_card(customer: Customer) -> str:
+    """Return a customer as a card: name and ID, postal address, contact data and what the tier gives.
+
+    Lines for data the customer does not have, such as the email or the VAT ID, are left out.
+    """
+    heading = [f"{customer.name} ({customer.customer_id})"]
+    contact = []
+    if customer.email:
+        contact.append(f"Email: {customer.email}")
+    if customer.vat_id:
+        contact.append(f"VAT ID: {customer.vat_id}")
+    if customer.tax_exempt:
+        contact.append("Tax exempt")
+    terms = [
+        f"Tier: {customer.tier.value} ({tier_benefits(customer.tier)})",
+        f"Credit limit: {format_amount(credit_limit_for(customer))}" + (" (own limit)" if customer.credit_limit is not None else ""),
+    ]
+    return layout.join_sections([heading, customer.address.format_lines(), contact, terms])

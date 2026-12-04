@@ -89,3 +89,31 @@ def next_number_after(prefix: str, existing: Iterable[str], width: int = 4) -> s
             highest = counter
             highest_width = max(width, len(number) - len(prefix))
     return format_number(prefix, highest + 1, highest_width)
+
+
+class YearlySequence:
+    """Document numbers that start again at one every year, such as INV-2026-0001.
+
+    Some countries ask for numbers that restart each year. The counter of a
+    year never goes back. Asking for a number in an earlier year than a year
+    already used is allowed, so late documents can still be numbered, and
+    each year has its own counter.
+    """
+
+    def __init__(self, prefix: str, *, width: int = 4) -> None:
+        self._prefix = prefix
+        self._width = width
+        self._years: dict[int, NumberSequence] = {}
+
+    def next_number(self, year: int) -> str:
+        """Return the next number of a year, such as INV-2026-0003."""
+        sequence = self._years.setdefault(year, NumberSequence(f"{self._prefix}{year}-", width=self._width))
+        return sequence.next_number()
+
+    def issued(self, year: int) -> int:
+        """Return how many numbers a year has handed out."""
+        return self._years[year].issued if year in self._years else 0
+
+    def years(self) -> tuple[int, ...]:
+        """Return the years that have handed out numbers, earliest first."""
+        return tuple(sorted(self._years))

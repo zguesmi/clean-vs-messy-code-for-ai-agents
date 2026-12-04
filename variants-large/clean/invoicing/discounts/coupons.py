@@ -257,3 +257,17 @@ class CouponBook:
 
     def __len__(self) -> int:
         return len(self._coupons)
+
+
+def generate_coupons(prefix: str, count: int, *, start: int = 1, width: int = 4, **terms) -> tuple[Coupon, ...]:
+    """Make a batch of coupons that share their terms and have numbered codes: SPRING-0001, SPRING-0002 and so on.
+
+    Give each code to one customer to make the coupons single use. terms are
+    the other arguments of Coupon, such as percent_off=Decimal("10").
+
+    Raises:
+        ValueError: If count is below one or start is below one.
+    """
+    if count < 1 or start < 1:
+        raise ValueError("count and start must be at least 1")
+    return tuple(Coupon(f"{prefix}{number:0{width}d}", **terms) for number in range(start, start + count))

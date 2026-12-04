@@ -113,12 +113,13 @@ from invoicing.credit_notes.crediting import (
     credit_summary,
     uncredited_lines,
 )
-from invoicing.core.numbering import NumberSequence, format_number
+from invoicing.core.numbering import NumberSequence, YearlySequence, format_number
 from invoicing.core.money import (
     allocate_amount,
     average_amount,
     format_amount,
     format_amount_for,
+    format_money,
     median_amount,
     parse_amount,
     round_to_step,
@@ -128,7 +129,7 @@ from invoicing.customers.address import Address
 from invoicing.customers.customer import Customer, CustomerTier
 from invoicing.customers.credit_limit import CreditCheck, CreditReview, review_credit_limit, suggest_limit_from_spend
 from invoicing.customers.registry import CustomerRegistry, ImportResult, RowError
-from invoicing.discounts.coupons import Coupon, CouponBook
+from invoicing.discounts.coupons import Coupon, CouponBook, generate_coupons
 from invoicing.discounts.tiers import LoyaltyBook, LoyaltyPolicy, PointsEntry, TierProgress, spend_to_next_tier, tier_benefits, tier_for_spend, tier_ladder, tier_progress
 from invoicing.documents.line_item import LineItem
 from invoicing.documents.lines import quantities_by_sku
@@ -244,6 +245,7 @@ from invoicing.rendering.reminder_text import (
 )
 from invoicing.rendering.statement_text import (
     render_account_history,
+    render_customer_card,
     render_full_statement,
     render_payment_receipt,
     render_statement,
@@ -479,6 +481,7 @@ __all__ = [
     "UnknownProductError",
     "VatReturn",
     "WriteOff",
+    "YearlySequence",
     "account_summary",
     "add_business_days",
     "add_months",
@@ -532,7 +535,9 @@ __all__ = [
     "format_amount",
     "format_amount_for",
     "format_iban",
+    "format_money",
     "format_number",
+    "generate_coupons",
     "group_by_family",
     "growth_percent",
     "holidays_of",
@@ -594,6 +599,7 @@ __all__ = [
     "render_credit_note_with_invoice",
     "render_credit_overview",
     "render_credit_review",
+    "render_customer_card",
     "render_customer_revenue",
     "render_dashboard",
     "render_direct_debit_run",
