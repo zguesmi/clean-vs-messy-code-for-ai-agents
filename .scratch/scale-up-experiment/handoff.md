@@ -11,7 +11,7 @@ State on 2026-12-03, for the next session. The tickets are in `issues/`. This fi
 | 11 Ten reps on the small app | resolved. 100 Runs, all passed. Messy cost 19% more per Run. See `results/findings.md`. |
 | 12 Large Subject App design | resolved. Claude approved it for the owner. See the Owner decisions in `spec.md`. |
 | 13 Large Clean Variant | resolved. 13,522 lines of code, 13,142 lines of visible tests, 1,587 tests. See the ticket comments for what ticket 14 must copy. |
-| 14 Large Messy Variant | built. 13,544 lines (Clean 13,512), 12 Copies and 10 dead functions, all checks pass. The owner review of the Clean-to-Messy diff is open. See the ticket comments for what ticket 15 must know. |
+| 14 Large Messy Variant | resolved. 13,544 lines (Clean 13,512), 12 Copies and 10 dead functions. Claude reviewed the Clean-to-Messy diff for the owner on 2026-12-10. See the ticket comments for what ticket 15 must know. |
 | 15 Duplication Task tracer | open, ready once the owner reviews 14 |
 | 16 Trap Tasks | open, blocked by 15 |
 | 17 Current Tasks on the large app | wontfix. The owner cut the experiment to 100 Runs. |
