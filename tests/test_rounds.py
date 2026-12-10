@@ -10,6 +10,8 @@ from harness.rounds import HARNESS_FAILED_STATUS, QUOTA_STOP_STATUS, run_rounds
 from harness.run import DO_NOTHING_AGENT, TASKS_DIR, USAGE_LIMIT_AGENT, VARIANTS_DIR
 
 TASK = "01-bulk-discount"
+INIT_EVENT = {"type": "system", "subtype": "init", "session_id": "s1"}
+ASSISTANT_EVENT = {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}]}}
 RESULT_EVENT = {"type": "result", "subtype": "success", "total_cost_usd": 0.12, "num_turns": 9, "duration_ms": 1000}
 
 
@@ -21,7 +23,13 @@ def _agent_from_source(tmp_path: Path, source: str, name: str = "agent.py") -> l
 
 def _paid_agent(tmp_path: Path) -> list[str]:
     """A fake agent that changes nothing and prints a result event like a real paid Run."""
-    return _agent_from_source(tmp_path, f"import sys\nsys.stdin.read()\nprint({json.dumps(RESULT_EVENT)!r})\n")
+    return _agent_from_source(tmp_path, f"""
+import sys
+sys.stdin.read()
+print({json.dumps(INIT_EVENT)!r})
+print({json.dumps(ASSISTANT_EVENT)!r})
+print({json.dumps(RESULT_EVENT)!r})
+""")
 
 
 def _read_rows(results: Path) -> list[dict]:
@@ -57,6 +65,7 @@ if done >= {good_runs}:
     sys.argv = [{str(USAGE_LIMIT_AGENT[1])!r}]
     runpy.run_path(sys.argv[0], run_name="__main__")
 sys.stdin.read()
+print({json.dumps(ASSISTANT_EVENT)!r})
 print({json.dumps(RESULT_EVENT)!r})
 """, name="quota_agent.py")
 
@@ -177,6 +186,7 @@ def test_a_finished_run_that_logged_a_rate_limit_retry_keeps_its_row_but_the_rou
 import sys
 sys.stdin.read()
 print("API Error: 529 overloaded_error, retrying", file=sys.stderr)
+print({json.dumps(ASSISTANT_EVENT)!r})
 print({json.dumps(RESULT_EVENT)!r})
 """)
 
@@ -188,3 +198,127 @@ print({json.dumps(RESULT_EVENT)!r})
     assert status == QUOTA_STOP_STATUS
     assert [(row["variant"], row["cost_usd"]) for row in _read_rows(results)] == [("clean", "0.12")]
     assert (tmp_path / "diffs" / TASK / "clean-rep1.diff").exists()
+
+
+def test_rounds_stop_on_a_run_whose_stream_shows_the_quota_even_with_a_cost_and_many_turns(tmp_path):
+    results = tmp_path / "results.csv"
+    quota_event = {"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429,
+                   "api_error": "usage_limit_reached", "result": "You've hit your 5-hour limit",
+                   "total_cost_usd": 0.177, "num_turns": 8, "duration_ms": 1000}
+    # The agent exits with code 0 and logs nothing, so only the saved stream shows the quota.
+    mid_run_quota_agent = _agent_from_source(tmp_path, f"""
+import sys
+sys.stdin.read()
+print({json.dumps(INIT_EVENT)!r})
+print({json.dumps(ASSISTANT_EVENT)!r})
+print({json.dumps(quota_event)!r})
+""")
+
+    status = run_rounds(
+        reps=1, agent_command=mid_run_quota_agent, results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    assert status == QUOTA_STOP_STATUS
+    assert _read_rows(results) == []
+    assert list((tmp_path / "diffs" / TASK).iterdir()) == []
+
+
+def test_rounds_do_not_mistake_a_rate_limit_event_with_status_allowed_for_the_quota(tmp_path):
+    results = tmp_path / "results.csv"
+    event = {"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}}
+    agent = _agent_from_source(tmp_path, f"""
+import sys
+sys.stdin.read()
+print({json.dumps(INIT_EVENT)!r})
+print({json.dumps(event)!r})
+print({json.dumps(ASSISTANT_EVENT)!r})
+print({json.dumps(RESULT_EVENT)!r})
+""")
+
+    status = run_rounds(
+        reps=1, agent_command=agent, results_path=results, tasks=[TASK], variants=["clean"], poll_seconds=0.1,
+    )
+
+    assert status == 0
+    assert len(_read_rows(results)) == 1
+
+
+def test_rounds_stop_on_a_run_whose_stream_has_no_assistant_event(tmp_path):
+    results = tmp_path / "results.csv"
+    init_only_agent = _agent_from_source(tmp_path, f"""
+import sys
+sys.stdin.read()
+print({json.dumps(INIT_EVENT)!r})
+print({json.dumps(RESULT_EVENT)!r})
+""")
+
+    status = run_rounds(
+        reps=1, agent_command=init_only_agent, results_path=results,
+        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+    )
+
+    assert status == QUOTA_STOP_STATUS
+    assert _read_rows(results) == []
+    assert list((tmp_path / "diffs" / TASK).iterdir()) == []
+
+
+def test_rounds_stop_on_a_capped_run_that_never_got_an_assistant_event(tmp_path, monkeypatch):
+    monkeypatch.setenv("HARNESS_AGENT_TIMEOUT_S", "1")
+    results = tmp_path / "results.csv"
+    hanging_agent = _agent_from_source(tmp_path, f"""
+import sys, time
+sys.stdin.read()
+print({json.dumps(INIT_EVENT)!r}, flush=True)
+time.sleep(120)
+""")
+
+    status = run_rounds(
+        reps=1, agent_command=hanging_agent, results_path=results,
+        tasks=[TASK], variants=["clean"], poll_seconds=0.2,
+    )
+
+    assert status == QUOTA_STOP_STATUS
+    assert _read_rows(results) == []
+    assert list((tmp_path / "diffs" / TASK).iterdir()) == []
+
+
+def test_rounds_keep_a_capped_run_that_got_assistant_events(tmp_path, monkeypatch):
+    monkeypatch.setenv("HARNESS_AGENT_TIMEOUT_S", "1")
+    results = tmp_path / "results.csv"
+    slow_agent = _agent_from_source(tmp_path, f"""
+import sys, time
+sys.stdin.read()
+print({json.dumps(INIT_EVENT)!r}, flush=True)
+print({json.dumps(ASSISTANT_EVENT)!r}, flush=True)
+time.sleep(120)
+""")
+
+    status = run_rounds(
+        reps=1, agent_command=slow_agent, results_path=results,
+        tasks=[TASK], variants=["clean"], poll_seconds=0.2,
+    )
+
+    assert status == 0
+    rows = _read_rows(results)
+    assert [(row["capped"], row["cost_usd"]) for row in rows] == [("true", "")]
+
+
+def test_rounds_keep_a_run_whose_tool_results_quote_the_words_of_a_quota_message(tmp_path):
+    results = tmp_path / "results.csv"
+    quoted = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "borrow limit reached"}]}}
+    agent = _agent_from_source(tmp_path, f"""
+import sys
+sys.stdin.read()
+print({json.dumps(INIT_EVENT)!r})
+print({json.dumps(quoted)!r})
+print({json.dumps(ASSISTANT_EVENT)!r})
+print({json.dumps(RESULT_EVENT)!r})
+""")
+
+    status = run_rounds(
+        reps=1, agent_command=agent, results_path=results, tasks=[TASK], variants=["clean"], poll_seconds=0.1,
+    )
+
+    assert status == 0
+    assert len(_read_rows(results)) == 1

@@ -5,13 +5,15 @@ Usage: python3 -m harness.rounds --reps N [--out PATH] [--diffs-dir PATH]
        [--agent-command CMD | --fake-agent NAME]
 
 Exit code 0 means every Task and variant has N Runs. Exit code 3 means a Run
-hit the subscription quota or a rate limit. The runner then removed that Run's
+hit the subscription quota or a rate limit, or its saved stream shows a quota
+sign or has no assistant event. The runner then removed that Run's
 row and diff, so the same command continues after the quota resets.
 Exit code 1 means the harness failed for another reason.
 """
 
 import argparse
 import csv
+import json
 import os
 import re
 import shlex
@@ -42,6 +44,10 @@ QUOTA_PATTERN = re.compile(r"usage limit|usage_limit|rate limit|rate_limit|quota
 # runner stops a Run at once. On the other signs the agent may retry and
 # finish, so the runner lets the Run end and stops after it.
 QUOTA_GONE_PATTERN = re.compile(r"usage limit|usage_limit|quota|limit reached", re.IGNORECASE)
+# The signs of the quota in a saved stream. The stream of a normal Run has
+# rate_limit_event lines with status "allowed", so QUOTA_PATTERN would match it.
+# The agent can also exit with code 0 after a quota failure, so the log has no sign.
+STREAM_QUOTA_PATTERN = re.compile(r"usage_limit_reached|usage limit|limit reached|hit your [\w -]{0,20}limit", re.IGNORECASE)
 # A Run with this many turns or fewer did no real work.
 MAX_FAILED_TURNS = 2
 
@@ -86,11 +92,15 @@ def run_rounds(
             failed = [
                 index for index, row in enumerate(_read_rows(results_path))
                 if index >= rows_before
-                and (_is_failed_run(row) or (log_shows_quota and not row["cost_usd"].strip()))
+                and (
+                    _is_failed_run(row)
+                    or (log_shows_quota and not row["cost_usd"].strip())
+                    or _stream_is_bad(stream_path(diffs_dir, row["task"], row["variant"], row["rep"]))
+                )
             ]
             if log_shows_quota or failed:
                 _remove_rows(results_path, diffs_dir, failed)
-                print(f"Stopped: the {task} {variant} Run shows a quota or rate-limit failure."
+                print(f"Stopped: the {task} {variant} Run shows a quota or rate-limit failure, or got no model answer."
                       f" Removed {len(failed)} row(s). Run the same command again after the quota resets.",
                       file=sys.stderr)
                 return QUOTA_STOP_STATUS
@@ -110,6 +120,43 @@ def _is_failed_run(row: dict) -> bool:
         return False
     turns = row["turns"].strip()
     return not row["cost_usd"].strip() or not turns or float(turns) <= MAX_FAILED_TURNS
+
+
+def _stream_is_bad(path: Path) -> bool:
+    """True when the saved stream shows a quota sign, or has no assistant event.
+
+    A stream with no assistant event never got a model answer, so the Run is
+    not a real result, even when the harness capped it. A real capped Run
+    has assistant events and stays. A missing stream file is no evidence, so
+    the Run stays.
+
+    Only the agent's own events count as a quota sign. Tool results and the
+    text of a model answer can quote code that contains the same words.
+    """
+    if not path.exists():
+        return False
+    events = []
+    for line in path.read_text(errors="replace").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return any(_shows_quota(event) for event in events) or not any(e.get("type") == "assistant" for e in events)
+
+
+def _shows_quota(event: dict) -> bool:
+    kind = event.get("type")
+    if kind == "rate_limit_event":
+        return (event.get("rate_limit_info") or {}).get("status") == "rejected"
+    if kind == "assistant":
+        # The agent writes its quota message as a synthetic assistant event.
+        if (event.get("message") or {}).get("model") != "<synthetic>":
+            return False
+    elif kind != "result":
+        return False
+    return bool(STREAM_QUOTA_PATTERN.search(json.dumps(event)))
 
 
 def _remove_rows(results_path: Path, diffs_dir: Path, indexes: list[int]) -> None:

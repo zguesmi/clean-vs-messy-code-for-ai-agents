@@ -64,7 +64,8 @@ AGENT_COMMAND = [
 
 # Wall-clock cap per Run. A Run that hits it is killed and recorded as capped.
 # The 40-turn cap is in AGENT_COMMAND, because the agent enforces it.
-AGENT_TIMEOUT_S = 15 * 60
+# The environment variable HARNESS_AGENT_TIMEOUT_S replaces it, so tests can use a short cap.
+AGENT_TIMEOUT_S = float(os.environ.get("HARNESS_AGENT_TIMEOUT_S", 15 * 60))
 
 # The "subtype" of the agent's JSON result when it stopped at its turn cap.
 TURN_CAP_SUBTYPE = "error_max_turns"

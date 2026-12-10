@@ -62,3 +62,24 @@ Decisions:
 - A Run with `files_read` and no `searches` used the old count, because commit 8c8ce30 changed `files_read` and added `searches` together. The report adds a warning when some Runs use the old count. It also adds a warning when all of them do, as in `results/small-app-10-reps/`.
 
 Tests: `tests/test_rounds.py` has 8 tests, all with fake agents. `tests/test_report.py` has 3 new tests.
+
+2026-12-10: Two bad Runs passed the runner in `results/large-app/results.csv`. A third and fourth bad Run had the same gap.
+
+Why the checks missed them:
+
+- `09-loyal-subscriber-renewal` messy rep 2 hit the 5-hour limit mid-Run. The agent exited with code 0 and kept its cost (0.177) and 8 turns. The harness only prints the agent output to the log when the exit code is not 0, so the log had no quota sign. The sign was only in the saved stream, as `"api_error":"usage_limit_reached"` and `You've hit your 5-hour limit`. The row checks (empty cost, 2 turns or fewer) passed it. The same gap let `07-change-day-counts-as-used` messy rep 6 and `09-loyal-subscriber-renewal` clean rep 9 through. The report will count them as normal Runs until someone removes them.
+- `08-small-leftovers-count-as-paid` messy rep 5 has only the `system` init event. The harness killed it at the 15-minute cap, so it is `capped` with an empty cost, and the runner treats that row as a real result.
+
+Fix, in `harness/rounds.py`:
+
+- After each Run, the runner reads the saved stream of the new row. The Run is bad when the stream has a quota sign or has no `assistant` event. The runner then removes the row, diff and stream and exits with code 3, as for other quota stops.
+- A quota sign counts only in the agent's own events: a `result` event, a synthetic assistant event, or a `rate_limit_event` with status `rejected`. Tool results and model text can quote the same words from code. `QUOTA_PATTERN` is not used on streams, because 78 of 79 saved streams have `rate_limit_event` lines with status `allowed`.
+- A real capped Run has assistant events and stays.
+- A missing stream file is no evidence, so the Run stays.
+- Checked on the 79 saved large-app streams: exactly the 4 streams above are flagged.
+
+New env var `HARNESS_AGENT_TIMEOUT_S` in `harness/run.py` replaces the 15-minute cap. The tests use it to cap a fake agent after 1 second. It is unset in real experiments.
+
+Not fixed: the 3 quota rows and 1 init-only row already in `results/large-app/` need a manual removal before the next report.
+
+Tests: `tests/test_rounds.py` has 6 new tests. The existing fake agents now print an assistant event, as a real agent does.
