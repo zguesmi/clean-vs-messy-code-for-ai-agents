@@ -1,5 +1,80 @@
 # Findings
 
+## 2026-12-10: on the 13,500-line app, the Messy Variant costs 14% more per Run and takes 51% more turns
+
+On the large Subject App, the Messy Variant cost $0.310 per Run and the Clean Variant cost $0.272. Messy took 29.4 turns per Run and Clean took 19.5. All 100 Runs passed. The agent found every Copy of every Duplicated Rule, so no Run failed on a missed Copy. Code quality changed the cost and the work of a Run, not its result.
+
+### Setup
+
+- Agent: Claude Code 2.1.341 with Sonnet 5.5, `--max-turns 40`, 15-minute timeout.
+- Subject App: `variants-large/clean/` has 13,512 lines and `variants-large/messy/` has 13,544, counted with `wc -l` over the `invoicing` package. `docs/degradations.md` lists the Degradations of the Messy Variant.
+- Tasks: `tasks-large/06` to `10`. Tasks 06, 07 and 08 each change a rule that the Messy Variant holds in 4 Copies. Task 09 has a dead function, `renewal_price`, as the obvious place to edit. Task 10 has a misleading name, `calc_reminder`.
+- 5 Tasks, 2 variants, 10 reps: 100 Runs. Raw data is in `results/large-app/results.csv`. Each Run's diff and agent stream are in `results/large-app/diffs/`. The chart is `results/large-app/chart.png` and the per-Task table is `results/large-app/per_task.md`.
+- The run stopped three times when the subscription quota ran out. The streams of 4 Runs held `usage_limit_reached` or no model answer. Those 4 were dropped and run again, so their rep number is 11.
+
+### Results
+
+All 100 Runs passed. No Run hit a cap. The 100 Runs cost $29.09 in total: $13.59 for Clean and $15.50 for Messy.
+
+| Variant | Pass rate | Average cost | Average turns | Average duration | Average input tokens | Average output tokens | Average files read | Average searches | Average files changed | Average diff size |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Clean | 100% (50/50) | $0.272 | 19.5 | 58.1 s | 304,108 | 6,370 | 8.1 | 6.0 | 2.9 | 56.8 lines |
+| Messy | 100% (50/50) | $0.310 | 29.4 | 61.4 s | 398,832 | 8,241 | 4.5 | 8.1 | 3.3 | 70.6 lines |
+
+A Turn is a tool call plus 1, as `GLOSSARY.md` defines it.
+
+### Is the gap larger than the spread between reps?
+
+The test is the same as in the small-app run: the difference between the two means is larger than the larger of the two standard deviations. Each cell shows mean, standard deviation and min to max over 10 Runs.
+
+Cost per Run in USD:
+
+| Task | Clean | Messy | Messy minus Clean | Larger than spread |
+|---|---|---|---|---|
+| 06 tax rounding, 4 Copies | 0.298, sd 0.058, 0.217 to 0.398 | 0.315, sd 0.059, 0.253 to 0.424 | +0.017 (+6%) | No |
+| 07 change day counts as used, 4 Copies | 0.263, sd 0.033, 0.232 to 0.346 | 0.333, sd 0.040, 0.262 to 0.383 | +0.071 (+27%) | Yes |
+| 08 small leftovers count as paid, 4 Copies | 0.447, sd 0.046, 0.389 to 0.531 | 0.579, sd 0.076, 0.495 to 0.705 | +0.133 (+30%) | Yes |
+| 09 loyal subscriber renewal, dead code | 0.264, sd 0.030, 0.227 to 0.314 | 0.222, sd 0.028, 0.163 to 0.263 | -0.042 (-16%) | Yes |
+| 10 higher reminder fees, misleading name | 0.088, sd 0.019, 0.062 to 0.127 | 0.100, sd 0.011, 0.084 to 0.118 | +0.012 (+14%) | No |
+
+Turns per Run:
+
+| Task | Clean | Messy | Messy minus Clean | Larger than spread |
+|---|---|---|---|---|
+| 06 tax rounding | 18.7, sd 4.9, 11 to 26 | 40.1, sd 4.7, 33 to 47 | +21.4 | Yes |
+| 07 change day counts as used | 18.0, sd 4.3, 8 to 24 | 29.8, sd 6.4, 16 to 37 | +11.8 | Yes |
+| 08 small leftovers count as paid | 27.8, sd 8.1, 16 to 39 | 51.4, sd 3.9, 44 to 57 | +23.6 | Yes |
+| 09 loyal subscriber renewal | 22.8, sd 4.1, 18 to 29 | 13.5, sd 3.9, 6 to 20 | -9.3 | Yes |
+| 10 higher reminder fees | 10.1, sd 1.1, 9 to 12 | 12.4, sd 1.8, 10 to 15 | +2.3 | Yes |
+
+On the 3 duplication Tasks, Messy took 66% to 114% more turns, and the gap is larger than the spread on all 3. Cost rose by more than the spread on Tasks 07 and 08, by 27% and 30%. On Task 06, Messy took twice the turns at about the same cost. Input tokens on Task 06 were the same on both variants, 385,008 and 388,527.
+
+### Traps
+
+- **Duplication.** Every Messy Run of Tasks 06, 07 and 08 passed, so every Run changed all 4 Copies. Task 07 on Messy also needs 5 more inline day counts changed, and every Run changed them.
+- **Dead code.** In Task 09, 6 of 10 Messy Runs edited the dead `renewal_price` as well as the live `Subscription._rp`. No Run edited only the dead function. The 6 Runs cost $0.235 and took 14.8 turns on average. The other 4 cost $0.203 and took 11.5 turns.
+- **Dead code in Task 06.** All 10 Messy Runs of Task 06 also edited the dead `calc_tax`. The edit is harmless, but it adds to the diff.
+- **Misleading name.** In Task 10, no Messy Run edited `calc_reminder`. Every Run changed the fee table in `reminders_due`.
+- Task 09 is the one Task where Messy cost less, by 16%, and took 41% fewer turns. The cause is not verified.
+
+### Compared with the small app
+
+| App | Clean cost | Messy cost | Messy minus Clean | Clean turns | Messy turns |
+|---|---|---|---|---|---|
+| Small, about 900 lines, Tasks 01 to 05 | $0.156 | $0.186 | +19% | 21.0 | 16.5 |
+| Large, about 13,500 lines, Tasks 06 to 10 | $0.272 | $0.310 | +14% | 19.5 | 29.4 |
+
+The cost gap did not grow with app size. The turn gap reversed: on the small app Messy took fewer turns, and on the large app it took more. Different Tasks, a different Claude Code version and a different Turn count make this comparison weak. The Turn count before commit 7b3d2b8 read only the last result event.
+
+### Limits and measurement notes
+
+- All 100 Runs passed, so pass rate does not separate the variants. The Trap Tasks did not trap Sonnet 5.5.
+- The Tasks differ by design between the two variants. Task 07 on Messy needs 9 edits, against 1 shared function on Clean.
+- 74 of 100 diffs change files under `tests/`. These edits count in diff size and files changed. They do not affect pass or fail, because the harness restores the visible tests before grading.
+- `files_read` counts Read calls and file arguments of shell commands, from commit 8c8ce30. It is not comparable with the small-app run.
+- The pilot Runs of Tasks 06, 07, 08 and 10 count as rep 1. They ran before the harness saved agent streams, so their streams are missing. Their Turn counts use the summed count from commit 7b3d2b8.
+- One agent and one model. 10 reps per pair.
+
 ## 2026-12-03: with 10 reps, the Messy Variant costs 19% more per Run on the small app
 
 On the same Subject App as the first run, the Messy Variant cost $0.186 per Run and the Clean Variant cost $0.156. On 4 of 5 Tasks, Messy cost more. On 3 of them, the gap is larger than the spread between reps. Messy took fewer turns but read more tokens per Run.
