@@ -1,6 +1,6 @@
 # Handoff: scale-up experiment
 
-State on 2026-12-03, for the next session. The tickets are in `issues/`. This file holds the decisions and the procedure that the tickets do not record.
+State on 2026-12-10, for the next session. The tickets are in `issues/`. This file holds the decisions and the procedure that the tickets do not record.
 
 ## State
 
@@ -12,8 +12,8 @@ State on 2026-12-03, for the next session. The tickets are in `issues/`. This fi
 | 12 Large Subject App design | resolved. Claude approved it for the owner. See the Owner decisions in `spec.md`. |
 | 13 Large Clean Variant | resolved. 13,522 lines of code, 13,142 lines of visible tests, 1,587 tests. See the ticket comments for what ticket 14 must copy. |
 | 14 Large Messy Variant | resolved. 13,544 lines (Clean 13,512), 12 Copies and 10 dead functions. Claude reviewed the Clean-to-Messy diff for the owner on 2026-12-10. See the ticket comments for what ticket 15 must know. |
-| 15 Duplication Task tracer | open, ready once the owner reviews 14 |
-| 16 Trap Tasks | open, blocked by 15 |
+| 15 Duplication Task tracer | resolved. Task 06 in `tasks-large/06-tax-rounding/`. One real Run per variant passed: Clean $0.339 and 28 turns, Messy $0.440 and 50 turns. The Messy Run changed all 4 Copies. Results in `results/large-app/tracer/`. See the ticket comments for ticket 16. |
+| 16 Trap Tasks | open, ready |
 | 17 Current Tasks on the large app | wontfix. The owner cut the experiment to 100 Runs. |
 | 18 Pilot | open, blocked by 10, 16 and 20 |
 | 19 Full experiment | open, blocked by 18 |
