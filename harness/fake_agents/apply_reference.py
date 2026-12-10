@@ -3,6 +3,7 @@
 It gets only what a real agent gets: the Task text on stdin and the working copy
 as its current directory. It finds the Task by its text and the variant by the
 working copy's file layout, so the harness never has to tell an agent the variant.
+It looks in the small app folders and in the large app folders.
 """
 
 import shutil
@@ -10,28 +11,29 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TASKS_DIR = REPO_ROOT / "tasks"
-VARIANTS_DIR = REPO_ROOT / "variants"
+TASKS_DIRS = [REPO_ROOT / "tasks", REPO_ROOT / "tasks-large"]
+VARIANTS_DIRS = [REPO_ROOT / "variants", REPO_ROOT / "variants-large"]
 PACKAGE = "invoicing"
 
 
 def main() -> None:
-    task = _task_with_text(sys.stdin.read())
+    task_dir = _task_with_text(sys.stdin.read())
     variant = _variant_with_layout(Path.cwd())
-    shutil.copytree(TASKS_DIR / task / "reference" / variant, Path.cwd(), dirs_exist_ok=True)
+    shutil.copytree(task_dir / "reference" / variant, Path.cwd(), dirs_exist_ok=True)
 
 
-def _task_with_text(task_text: str) -> str:
-    for task_dir in sorted(TASKS_DIR.iterdir()):
-        if (task_dir / "task.md").read_text() == task_text:
-            return task_dir.name
+def _task_with_text(task_text: str) -> Path:
+    for tasks_dir in TASKS_DIRS:
+        for task_dir in sorted(tasks_dir.iterdir()):
+            if (task_dir / "task.md").read_text() == task_text:
+                return task_dir
     sys.exit("no Task has this text")
 
 
 def _variant_with_layout(workdir: Path) -> str:
     layout = _python_files(workdir / PACKAGE)
     matches = [
-        variant_dir.name for variant_dir in sorted(VARIANTS_DIR.iterdir())
+        variant_dir.name for variants_dir in VARIANTS_DIRS for variant_dir in sorted(variants_dir.iterdir())
         if _python_files(variant_dir / PACKAGE) == layout
     ]
     if len(matches) != 1:
