@@ -13,8 +13,8 @@ State on 2026-12-10, for the next session. The tickets are in `issues/`. This fi
 | 13 Large Clean Variant | resolved. 13,522 lines of code, 13,142 lines of visible tests, 1,587 tests. See the ticket comments for what ticket 14 must copy. |
 | 14 Large Messy Variant | resolved. 13,544 lines (Clean 13,512), 12 Copies and 10 dead functions. Claude reviewed the Clean-to-Messy diff for the owner on 2026-12-10. See the ticket comments for what ticket 15 must know. |
 | 15 Duplication Task tracer | resolved. Task 06 in `tasks-large/06-tax-rounding/`. One real Run per variant passed: Clean $0.339 and 28 turns, Messy $0.440 and 50 turns. The Messy Run changed all 4 Copies. Results in `results/large-app/tracer/`. See the ticket comments for ticket 16. |
-| 16 Trap Tasks | open, ready |
-| 17 Current Tasks on the large app | wontfix. The owner cut the experiment to 100 Runs. |
+| 16 Trap Tasks | resolved. Tasks 09 and 10, and also the duplication Tasks 07 and 08, in `tasks-large/`. All 5 Tasks 06 to 10 now exist. Task 07 needed a change to 6 visible test files in both large variants. The harness now adds up Turns over all result events and turns off background tasks. See the ticket comments for ticket 18. |
+| 17 Current Tasks on the large app | wontfix. The owner cut the experiment to 100 Runs. Tasks 07 and 08 were built in ticket 16 instead. |
 | 18 Pilot | open, blocked by 10, 16 and 20 |
 | 19 Full experiment | open, blocked by 18 |
 | 20 Quota-safe runner and report columns | resolved. `python3 -m harness.rounds` runs rounds and stops on the quota. See the ticket comments. |
@@ -28,6 +28,10 @@ State on 2026-12-10, for the next session. The tickets are in `issues/`. This fi
 - **Autonomy.** The owner asked Claude to work through the tickets in subagents up to the final results, and to approve design questions itself.
 
 ## Known issues
+
+- **Turn count.** The ticket 15 Messy Run recorded 50 Turns with a cap of 40. A background task gives the agent a new answer with a fresh Turn budget, and the old harness read only the last result event. Ticket 16 fixed both. The 50 itself is not explained, because the stream was not saved. In the pilot, check that no Run has more than 41 Turns.
+- **Task 07 is harder on Messy.** Visible tests tie 5 more inline day counts to the Copies, so a Messy Run must change 9 places. See ticket 16, decision 2.
+- **Visible tests changed.** Ticket 16 changed 6 visible test files in both large variants so Task 07 can pass. The ticket 15 tracer Runs used the old files.
 
 - **Size.** The Clean Variant has 13,512 lines (13,522 before ticket 14 removed two unused helpers), just above the 13,500 floor. The Messy Variant must stay within 10% of that count. The visible tests are about 13,100 lines, not 8,000.
 - **`files_read` changed.** Runs before commit 8c8ce30 counted only Read tool calls. The 100 Runs in `results/small-app-10-reps/` use that old count, which is too low.
