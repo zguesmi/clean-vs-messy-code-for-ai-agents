@@ -17,7 +17,7 @@
 
 2026-12-04. Built `variants-large/messy/`. All checklist items pass except the human review of the Clean-to-Messy diff, which stays open for the owner.
 
-Counts, from `find variants-large/messy/invoicing -name '*.py' | xargs cat | wc -l`: Messy 13,544 lines, Clean 13,512 lines (3 commits ago I removed two unused helpers from Clean, see Decisions). Messy is 0.2% above Clean. The margin above the 13,500 floor is 44 lines, so a later edit that removes code must add some back. 1,587 visible tests pass. `diff -r` of the two `tests` folders is empty. The root docstring and `__all__` are identical, and a script compared the signature, fields and public members of all 355 exported names (only module paths differ).
+Counts, from `find variants-large/messy/invoicing -name '*.py' | xargs cat | wc -l`: Messy 13,544 lines, Clean 13,512 lines (Clean lost two unused helpers, see decision 7). Messy is 0.2% above Clean. The margin above the 13,500 floor is 44 lines, so a later edit that removes code must add some back. 1,587 visible tests pass. `diff -r` of the two `tests` folders is empty. The root docstring and `__all__` are identical, and a script compared the signature, fields and public members of all 355 exported names (only module paths differ).
 
 Clean-to-Messy diff: commits 611b54c^..HEAD, paths `variants-large/messy` and `docs/degradations.md`. Or `diff -r variants-large/clean/invoicing variants-large/messy/invoicing`.
 
