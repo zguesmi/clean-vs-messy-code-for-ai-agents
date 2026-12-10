@@ -107,7 +107,7 @@ def test_each_tax_test_fails_when_only_its_copy_is_left_unchanged(copy, tmp_path
     file_name, occurrence = TAX_COPY_PLACES[copy]
     path = solution / "invoicing" / file_name
     source = path.read_text()
-    assert source.count(NEW_ROUNDING) == {"invoice.py": 2}.get(file_name, 1)
+    assert source.count(NEW_ROUNDING) > occurrence
     path.write_text(_replace_nth(source, NEW_ROUNDING, OLD_ROUNDING, occurrence))
 
     assert _failed_hidden_tests("06-tax-rounding", solution, tmp_path) == {TAX_TESTS[copy]}

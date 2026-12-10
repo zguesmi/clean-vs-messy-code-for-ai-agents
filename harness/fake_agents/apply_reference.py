@@ -3,7 +3,7 @@
 It gets only what a real agent gets: the Task text on stdin and the working copy
 as its current directory. It finds the Task by its text and the variant by the
 working copy's file layout, so the harness never has to tell an agent the variant.
-It looks in the small app folders and in the large app folders.
+It looks in tasks/ and tasks-large/, and in variants/ and variants-large/.
 """
 
 import shutil
@@ -32,10 +32,8 @@ def _task_with_text(task_text: str) -> Path:
 
 def _variant_with_layout(workdir: Path) -> str:
     layout = _python_files(workdir / PACKAGE)
-    matches = [
-        variant_dir.name for variants_dir in VARIANTS_DIRS for variant_dir in sorted(variants_dir.iterdir())
-        if _python_files(variant_dir / PACKAGE) == layout
-    ]
+    variant_dirs = [variant_dir for variants_dir in VARIANTS_DIRS for variant_dir in sorted(variants_dir.iterdir())]
+    matches = [variant_dir.name for variant_dir in variant_dirs if _python_files(variant_dir / PACKAGE) == layout]
     if len(matches) != 1:
         sys.exit(f"the working copy matches {len(matches)} variants, not 1")
     return matches[0]

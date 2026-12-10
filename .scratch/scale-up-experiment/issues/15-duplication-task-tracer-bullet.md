@@ -41,7 +41,7 @@ Decisions:
 4. The partial solution misses R1.4. The renewal preview is the Copy least like an invoice, so a real Run is most likely to miss it.
 5. The fake reference agent now looks for Tasks in `tasks/` and `tasks-large/`, and for variants in `variants/` and `variants-large/`. The four variants have different file layouts, so the layout still names one variant.
 6. Each new Task folder records its Degradation in `degradation.md`, as the spec asks.
-7. The partial solutions for Copies R1.1 to R1.3 are built in the test by text replacement on the Messy reference. The test asserts the replaced text occurs as often as expected, so a changed reference fails loudly.
+7. The partial solutions for Copies R1.1 to R1.3 are built in the test by text replacement on the Messy reference. The test asserts that the text to replace exists, so a changed reference fails the test.
 8. No change to `variants-large/` was needed.
 
 The round runner cannot run a fake-agent smoke test. It treats a row without `cost_usd` as a quota failure, removes it and exits with code 3. The fake agents print no cost. Use `harness.run` for fake-agent checks.
@@ -60,10 +60,12 @@ Copies the agent changed, from the saved diffs:
 - Both agents changed `net_from_gross`, which takes the tax out of a gross price. The Hidden Tests do not cover it. The Task text says "everywhere we calculate tax", so the change is reasonable.
 - Both agents added a test file, `tests/test_tax_rounding.py`. The harness replaces the visible tests before grading.
 
-The report runs on the tracer CSV: `results/large-app/tracer/per_task.md` and `chart.png`.
+The report runs on the tracer CSV. It wrote `results/large-app/tracer/per_task.md` and `chart.png`.
 
 For ticket 16:
 
 - The Messy Run took 50 turns, above the 40-turn cap, and was not marked capped. `num_turns` may count something other than the turns `--max-turns` counts. Not verified. Check it before ticket 18 relies on the cap.
 - Use `tests/test_large_tasks.py` for the new Tasks. Add each Task to `TASKS` there.
 - The dead `calc_tax` attracted an edit in this Task too. Task 09 and 10 Traps will compete with it.
+
+Code review on 2026-12-10, changes since ddbe585. Fixed: a colon used as a connector in this comment, a long line and an unclear sentence in `apply_reference.py`, and an unclear count check in `tests/test_large_tasks.py`. Not changed: the reference files are whole copies of the variant files, because the harness copies whole files, as in `tasks/`. The untracked files in `results/` are not from this ticket.
