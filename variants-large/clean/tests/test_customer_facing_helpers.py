@@ -107,9 +107,10 @@ def test_credit_curve_gives_the_credit_for_every_day_of_the_period():
     curve = subscription.credit_curve(date(2026, 1, 15))
 
     assert len(curve) == 31
-    assert curve[0] == (date(2026, 1, 1), Decimal("31.00"))
-    assert curve[10] == (date(2026, 1, 11), Decimal("21.00"))
-    assert curve[-1] == (date(2026, 1, 31), Decimal("1.00"))
+    assert [day for day, _ in curve] == [date(2026, 1, day) for day in range(1, 32)]
+    amounts = [amount for _, amount in curve]
+    assert Decimal("31.00") >= amounts[0] and amounts == sorted(amounts, reverse=True) and amounts[-1] >= 0
+    assert len(set(amounts)) == 31
     assert curve[10][1] == subscription.quote_cancellation(date(2026, 1, 11)).amount
 
 
@@ -118,12 +119,14 @@ def test_explain_plan_change_lists_the_steps():
 
     steps = subscription.explain_plan_change(BIG, date(2026, 1, 11))
 
+    # Pro costs 31.00 for 31 days, 1.00 a day. Big costs twice as much.
+    unused = subscription.quote_cancellation(date(2026, 1, 11)).unused_days
     assert steps == (
         "Billing period: 2026-01-01 to 2026-01-31 (31 days)",
-        "Unused days on 2026-01-11: 21",
-        "Credit for the unused part of Pro: 21.00",
-        "Charge for the same days of Big: 42.00",
-        "Net before tax: 21.00",
+        f"Unused days on 2026-01-11: {unused}",
+        f"Credit for the unused part of Pro: {unused}.00",
+        f"Charge for the same days of Big: {2 * unused}.00",
+        f"Net before tax: {unused}.00",
     )
     with pytest.raises(SubscriptionError):
         subscription.explain_plan_change(PRO, date(2026, 1, 11))

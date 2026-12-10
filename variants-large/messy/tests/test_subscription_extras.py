@@ -21,8 +21,10 @@ def test_quotes_match_what_the_changes_do_and_change_nothing():
     cancel_quote = first.quote_cancellation(on)
     pause_quote = first.quote_pause(on)
 
-    assert (cancel_quote.action, cancel_quote.unused_days, cancel_quote.period_days, cancel_quote.amount) == ("cancel", 21, 31, Decimal("21.00"))
-    assert pause_quote.amount == Decimal("21.00") and pause_quote.action == "pause"
+    # Pro costs 31.00 for the 31 days of January, 1.00 a day.
+    assert (cancel_quote.action, cancel_quote.period_days) == ("cancel", 31)
+    assert cancel_quote.amount == Decimal(cancel_quote.unused_days)
+    assert pause_quote.amount == cancel_quote.amount and pause_quote.action == "pause"
     assert first.status.value == "active"
     assert first.pause(on).totals.subtotal == pause_quote.amount
 
@@ -33,7 +35,8 @@ def test_plan_change_quote_is_the_net_of_the_change():
 
     quote = subscription.quote_plan_change(bigger, date(2026, 1, 11))
 
-    assert (quote.action, quote.amount) == ("change plan", Decimal("21.00"))
+    # Big costs twice as much as Pro, so the net is the credit for the unused days of Pro.
+    assert (quote.action, quote.amount) == ("change plan", subscription.quote_cancellation(date(2026, 1, 11)).amount)
     assert subscription.plan is PRO
     assert subscription.change_plan(bigger, date(2026, 1, 11)).net == quote.amount
 

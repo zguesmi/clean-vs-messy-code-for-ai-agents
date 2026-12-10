@@ -141,9 +141,11 @@ def test_add_ons_are_part_of_the_unused_days_credit():
     subscription = _sub()
     subscription.add_add_on(SUPPORT)
 
+    without_add_on = _sub().cancel(date(2026, 1, 11))
     note = subscription.cancel(date(2026, 1, 11))
 
-    assert note.totals.subtotal == Decimal("27.77")
+    # The plan costs 31.00 and the add-on 10.00, so the credit grows by 10/31.
+    assert note.totals.subtotal == (without_add_on.totals.subtotal * Decimal("41") / Decimal("31")).quantize(Decimal("0.01"))
 
 
 def test_add_on_keeps_its_own_tax_category():

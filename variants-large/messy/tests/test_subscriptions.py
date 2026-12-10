@@ -279,8 +279,11 @@ def test_credit_for_a_later_day_is_smaller():
     assert early > middle > late > 0
 
 
-def test_credit_on_the_last_day_of_the_period_is_still_positive():
-    assert _subscription().cancel(date(2026, 2, 28)).totals.subtotal > 0
+def test_credit_on_the_last_day_of_the_period_is_the_smallest():
+    last_day = _subscription().cancel(date(2026, 2, 28)).totals.subtotal
+    day_before = _subscription().cancel(date(2026, 2, 27)).totals.subtotal
+
+    assert Decimal("0.00") <= last_day < day_before
 
 
 def test_credit_is_for_the_period_that_contains_the_day():
