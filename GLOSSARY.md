@@ -53,3 +53,7 @@ _Avoid_: Eval tests, grader
 **Run**:
 One agent attempt at one Task on one untouched copy of a variant, producing one result row. Runs never build on each other.
 _Avoid_: Trial, episode, attempt
+
+**Turn**:
+One request from the agent to the model and its answer, inside a Run. The `turns` column is Claude Code's `num_turns` added up over the Run. The harness caps a Run at 40 Turns. Claude Code reports 41 Turns for a Run that hits the cap, because it counts the request it refused.
+_Avoid_: Step, message, round

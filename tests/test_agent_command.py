@@ -206,6 +206,57 @@ def test_run_that_hits_the_turn_cap_fails_with_capped_true_and_keeps_its_cost(tm
     assert row["turns"] == 41
 
 
+def _result(subtype: str, cost: float, turns: int, duration_ms: int, input_tokens: int, output_tokens: int) -> str:
+    return json.dumps({
+        "type": "result", "subtype": subtype, "total_cost_usd": cost, "num_turns": turns, "duration_ms": duration_ms,
+        "usage": {
+            "input_tokens": input_tokens, "output_tokens": output_tokens,
+            "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+        },
+    })
+
+
+# A background task that finishes after the agent ends its turn starts a new turn,
+# which ends in its own result event. total_cost_usd counts the whole session.
+# num_turns, duration_ms and usage count only the turn since the last result.
+def test_a_stream_with_two_results_adds_up_turns_tokens_and_time_and_keeps_the_last_cost(tmp_path):
+    agent = _stream_printing_agent(tmp_path, [
+        _result("success", 0.3, 30, 60000, 100, 10),
+        _result("success", 0.5, 20, 40000, 200, 20),
+    ])
+
+    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+
+    assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.5, 50, 100.0)
+    assert (row["input_tokens"], row["output_tokens"]) == (300, 30)
+    assert row["capped"] is False
+
+
+def test_a_turn_cap_in_an_earlier_result_marks_the_run_capped(tmp_path):
+    agent = _stream_printing_agent(tmp_path, [
+        _result("error_max_turns", 0.4, 41, 60000, 100, 10),
+        _result("success", 0.5, 3, 5000, 100, 10),
+    ])
+
+    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+
+    assert row["capped"] is True
+    assert row["passed"] is False
+    assert row["turns"] == 44
+
+
+def test_agent_runs_with_background_tasks_turned_off(tmp_path):
+    # A background task gives the agent a new turn with a fresh turn cap.
+    seen = tmp_path / "seen.json"
+    env_dumping_agent = _stub_agent(
+        tmp_path, f"import json, os, pathlib\npathlib.Path({str(seen)!r}).write_text(json.dumps(dict(os.environ)))\n"
+    )
+
+    run_one(TASK, "clean", rep=1, agent_command=env_dumping_agent)
+
+    assert json.loads(seen.read_text())["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+
+
 def test_run_that_hits_the_timeout_fails_with_capped_true_and_empty_stats(tmp_path):
     hanging_agent = _stub_agent(
         tmp_path,

@@ -32,8 +32,8 @@ FAKE_AGENTS = {"reference": REFERENCE_AGENT, "do-nothing": DO_NOTHING_AGENT, "us
 # and sends the Task text on stdin. It tells the agent nothing else, so the agent
 # cannot learn which variant it works on. To try another agent, change only this
 # command. The harness reads the stream of JSON events that Claude Code prints,
-# one per line. From the final "result" event it reads total_cost_usd, num_turns,
-# duration_ms, subtype and usage. From the "assistant" events it counts the
+# one per line. From the "result" events it reads total_cost_usd, num_turns,
+# duration_ms, subtype and usage. See _merge_results for a stream with more than one. From the "assistant" events it counts the
 # distinct files it looked at and the number of search calls. A new agent that prints the same
 # events gets the same columns recorded. An agent that prints one JSON object
 # with total_cost_usd, num_turns, duration_ms and subtype, and no "type", gets
@@ -338,6 +338,10 @@ def _agent_env(workdir: Path) -> dict[str, str]:
         if not name.startswith(DROPPED_ENV_PREFIXES) and name not in DROPPED_ENV_NAMES
     }
     env["PWD"] = str(workdir)
+    # A background task that ends after the agent's turn starts a new turn, and
+    # each turn gets the full --max-turns budget. With background tasks off, the
+    # turn cap holds for the whole Run.
+    env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     return env
 
 
@@ -359,11 +363,39 @@ def _parse_agent_stream(stdout: str, workdir: Path) -> tuple[dict, int | None, i
     results = [event for event in events if event.get("type") == "result"]
     if results:
         calls = list(_tool_calls(events))
-        return results[-1], len(_files_read(calls, workdir)), _count_searches(calls)
+        return _merge_results(results), len(_files_read(calls, workdir)), _count_searches(calls)
     # An agent that prints one plain JSON object of stats, with no event stream.
     if events and "type" not in events[-1]:
         return events[-1], None, None
     return {}, None, None
+
+
+# Fields of a result event that count only the turn since the previous result.
+PER_TURN_FIELDS = ("num_turns", "duration_ms")
+
+
+def _merge_results(results: list[dict]) -> dict:
+    """Return one result event for the whole Run.
+
+    Each turn of the agent ends in a result event. total_cost_usd counts the
+    whole session, so the last one is kept. num_turns, duration_ms and usage
+    count one turn, so they are added up. The subtype is the cap subtype if any
+    turn hit the turn cap, else the last subtype.
+    """
+    merged = dict(results[-1])
+    for field in PER_TURN_FIELDS:
+        values = [result[field] for result in results if isinstance(result.get(field), (int, float))]
+        if values:
+            merged[field] = sum(values)
+    usages = [result["usage"] for result in results if isinstance(result.get("usage"), dict)]
+    if usages:
+        merged["usage"] = {
+            key: sum(usage.get(key) or 0 for usage in usages)
+            for key in {key for usage in usages for key, value in usage.items() if isinstance(value, (int, float))}
+        }
+    if any(result.get("subtype") == TURN_CAP_SUBTYPE for result in results):
+        merged["subtype"] = TURN_CAP_SUBTYPE
+    return merged
 
 
 def _tool_calls(events: list[dict]):
