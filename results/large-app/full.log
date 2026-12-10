@@ -57,3 +57,42 @@ agent exited with code 1: count":0,"result_index":0,"model_usage_since_last_resu
 agent exited with code 1: th_limit":0,"concurrency_limit":0,"budget":0},"by_type":{}},"safety_stops":0,"is_error":true,"num_turns":1,"subtype":"success","api_error_status":429,"api_error_type":"rate_limit_error","api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets 7:20pm (UTC) · out of usage credits","type":"result","duration_ms":732,"uuid":"af66b1e5-2315-483e-9fe1-22d72be0a79d","queued_turn_count":0,"result_index":0,"model_usage_since_last_result":{},"written_at":"2026-12-10T15:22:01.079Z"}
 
 08-small-leftovers-count-as-paid clean rep 6: failed
+Stopped: the 09-loyal-subscriber-renewal messy Run shows a quota or rate-limit failure. Removed 1 row(s). Run the same command again after the quota resets.
+08-small-leftovers-count-as-paid clean rep 6: passed
+08-small-leftovers-count-as-paid messy rep 6: passed
+09-loyal-subscriber-renewal clean rep 6: passed
+09-loyal-subscriber-renewal messy rep 6: passed
+10-higher-reminder-fees clean rep 6: passed
+10-higher-reminder-fees messy rep 6: passed
+06-tax-rounding clean rep 7: passed
+06-tax-rounding messy rep 7: passed
+07-change-day-counts-as-used clean rep 7: passed
+07-change-day-counts-as-used messy rep 7: passed
+08-small-leftovers-count-as-paid clean rep 7: passed
+08-small-leftovers-count-as-paid messy rep 7: passed
+09-loyal-subscriber-renewal clean rep 7: passed
+09-loyal-subscriber-renewal messy rep 7: passed
+10-higher-reminder-fees clean rep 7: passed
+10-higher-reminder-fees messy rep 7: passed
+06-tax-rounding clean rep 8: passed
+06-tax-rounding messy rep 8: passed
+07-change-day-counts-as-used clean rep 8: passed
+07-change-day-counts-as-used messy rep 8: passed
+08-small-leftovers-count-as-paid clean rep 8: passed
+08-small-leftovers-count-as-paid messy rep 8: passed
+09-loyal-subscriber-renewal clean rep 8: passed
+09-loyal-subscriber-renewal messy rep 8: passed
+10-higher-reminder-fees clean rep 8: passed
+10-higher-reminder-fees messy rep 8: passed
+06-tax-rounding clean rep 9: passed
+06-tax-rounding messy rep 9: passed
+07-change-day-counts-as-used clean rep 9: passed
+07-change-day-counts-as-used messy rep 9: passed
+08-small-leftovers-count-as-paid clean rep 9: passed
+08-small-leftovers-count-as-paid messy rep 9: passed
+agent exited with code 1: "result_index":0,"model_usage_since_last_result":{"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":5504,"cacheReadInputTokens":72227,"cacheCreationInputTokens":29156,"webSearchRequests":0,"costUSD":0.17890670000000003,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":1341,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":29156,"canonicalModel":"claude-sonnet-5-5","provider":"firstParty","costBasis":"list"}},"written_at":"2026-12-10T16:39:16.882Z"}
+
+09-loyal-subscriber-renewal clean rep 9: passed
+agent exited with code 1: system":0},"refused":{"depth_limit":0,"concurrency_limit":0,"budget":0},"by_type":{}},"safety_stops":0,"is_error":true,"num_turns":1,"subtype":"success","api_error_status":429,"api_error_type":"rate_limit_error","api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets 9pm (UTC)","type":"result","duration_ms":683,"uuid":"84b83fb7-7891-43ef-ac18-b57438730a06","queued_turn_count":0,"result_index":0,"model_usage_since_last_result":{},"written_at":"2026-12-10T16:39:21.443Z"}
+
+09-loyal-subscriber-renewal messy rep 9: failed

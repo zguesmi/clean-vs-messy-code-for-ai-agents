@@ -1,0 +1,115 @@
+--- a/invoicing/core/money.py
++++ b/invoicing/core/money.py
+@@ -4,8 +4,9 @@
+ for money, because float cannot hold most cent values exactly.
+ 
+ Every amount that enters the library passes through to_decimal. Every amount
+-that leaves a calculation passes through round_to_cents. Between the two,
+-calculations keep full precision.
++that leaves a calculation is rounded to cents: tax with
++invoicing.tax.calculation.round_tax, other amounts with round_to_cents.
++Between the two, calculations keep full precision.
+ """
+ 
+ import re
+--- a/invoicing/tax/calculation.py
++++ b/invoicing/tax/calculation.py
+@@ -6,9 +6,9 @@
+ 
+ from collections.abc import Iterable, Mapping
+ from dataclasses import dataclass
+-from decimal import Decimal
++from decimal import ROUND_HALF_EVEN, Decimal
+ 
+-from invoicing.core.money import ZERO, format_amount, format_percent, round_to_cents, sum_amounts
++from invoicing.core.money import CENT, ZERO,format_amount, format_percent, round_to_cents, sum_amounts
+ from invoicing.tax.category import TaxCategory
+ from invoicing.tax.rates import TaxRates
+ 
+@@ -25,6 +25,14 @@
+     def label(self) -> str:
+         """Return what the line is for, as documents print it: "Tax standard 19% on 100.00"."""
+         return f"Tax {self.category.value} {format_percent(self.rate)} on {format_amount(self.taxable_amount)}"
++
++
++def round_tax(amount: Decimal) -> Decimal:
++    """Round a tax amount to whole cents. Ties go to the even cent: 0.275 and 0.285 both give 0.28.
++
++    Only tax is rounded this way. Other amounts use round_to_cents.
++    """
++    return amount.quantize(CENT, rounding=ROUND_HALF_EVEN)
+ 
+ 
+ def split_net(category_subtotals: Mapping[TaxCategory, Decimal], net: Decimal) -> dict[TaxCategory, Decimal]:
+@@ -67,13 +75,13 @@
+     """Return the tax on each category that has a rate above zero.
+ 
+     The tax on one category is its taxable amount times its rate, rounded to
+-    cents with ties rounded away from zero.
++    cents with ties going to the even cent.
+     """
+     lines = []
+     for category, taxable_amount in split_net(category_subtotals, net).items():
+         rate = rates.rate_for(category)
+         if rate > 0:
+-            lines.append(TaxLine(category, rate, taxable_amount, round_to_cents(taxable_amount * rate)))
++            lines.append(TaxLine(category, rate, taxable_amount, round_tax(taxable_amount * rate)))
+     return tuple(lines)
+ 
+ 
+@@ -127,9 +135,12 @@
+ def net_from_gross(gross: Decimal, rate: Decimal) -> Decimal:
+     """Return the amount without tax, for a gross amount that includes tax at a rate.
+ 
+-    The result is rounded to cents. A gross price of 119.00 at 19% has a net of 100.00.
++    The tax inside the gross amount is rounded to cents with ties going to
++    the even cent, and the net is what is left. A gross price of 119.00 at
++    19% has a net of 100.00.
+     """
+-    return round_to_cents(gross / (1 + rate))
++    tax = round_tax(gross - gross / (1 + rate))
++    return round_to_cents(gross - tax)
+ 
+ 
+ def tax_from_gross(gross: Decimal, rate: Decimal) -> Decimal:
+--- a/tests/test_tax_extras.py
++++ b/tests/test_tax_extras.py
+@@ -9,6 +9,7 @@
+     EU_COUNTRIES,
+     Address,
+     Customer,
++    LineItem,
+     TaxCategory,
+     TaxLine,
+     TaxRates,
+@@ -23,6 +24,7 @@
+     tax_from_gross,
+     tax_summary,
+ )
++from invoicing.documents.totals import calculate_totals
+ 
+ RATES = TaxRates(Decimal("0.19"), Decimal("0.07"))
+ CHANGED = TaxRates(Decimal("0.16"), Decimal("0.05"))
+@@ -146,6 +148,22 @@
+     assert net_from_gross(gross, Decimal("0.07")) + tax_from_gross(gross, Decimal("0.07")) == gross
+ 
+ 
++@pytest.mark.parametrize("net, tax", [("2.75", "0.28"), ("2.85", "0.28"), ("2.65", "0.26"), ("2.86", "0.29")])
++def test_tax_ties_go_to_the_even_cent(net, tax):
++    rates = TaxRates(Decimal("0.10"), Decimal("0"))
++    table = TaxTable({"DE": rates})
++
++    totals = calculate_totals([LineItem("Item", Decimal(net), 1)], make_customer(), None, table)
++
++    assert totals.tax == Decimal(tax)
++
++
++@pytest.mark.parametrize("gross, net, tax", [("0.03", "0.03", "0.00"), ("0.09", "0.07", "0.02")])
++def test_tax_ties_inside_a_gross_amount_go_to_the_even_cent(gross, net, tax):
++    assert net_from_gross(Decimal(gross), Decimal("0.20")) == Decimal(net)
++    assert tax_from_gross(Decimal(gross), Decimal("0.20")) == Decimal(tax)
++
++
+ def test_tax_summary_adds_the_lines():
+     lines = [TaxLine(TaxCategory.STANDARD, Decimal("0.19"), Decimal("100.00"), Decimal("19.00")), TaxLine(TaxCategory.REDUCED, Decimal("0.07"), Decimal("100.00"), Decimal("7.00"))]
+ 

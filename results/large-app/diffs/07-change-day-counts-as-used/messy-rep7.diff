@@ -1,0 +1,107 @@
+--- a/invoicing/reports.py
++++ b/invoicing/reports.py
+@@ -182,7 +182,7 @@
+             st, en = sub.current_period(a)
+             price = sub.billed_price_with(sub.plan, a)
+             n = (en - st).days + 1
+-            tot += rnd(price * (n - (a - st).days) / n)
++            tot += rnd(price * (en - a).days / n)
+         return tot
+     if kind == "tax":
+         per = ReportPeriod(a, b)
+@@ -642,7 +642,7 @@
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+     days = (end - start).days + 1
+-    return price - rnd(price * (days - (on - start).days) / days)
++    return price - rnd(price * (end - on).days / days)
+ 
+ 
+ def recognition_schedule(subscription: Subscription, on: date) -> tuple[tuple[str, Decimal], ...]:
+--- a/invoicing/subscriptions.py
++++ b/invoicing/subscriptions.py
+@@ -402,8 +402,8 @@
+         raise SubscriptionError("a plan change must keep the billing period")
+     start, end = subscription.current_period(on)
+     return PlanChange(
+-        credit=rnd(subscription.billed_price_with(current, on) * ((end - start).days + 1 - (on - start).days) / ((end - start).days + 1)),
+-        charge=rnd(subscription.billed_price_with(plan, on) * ((end - start).days + 1 - (on - start).days) / ((end - start).days + 1)),
++        credit=rnd(subscription.billed_price_with(current, on) * (end - on).days / period_days(start, end)),
++        charge=rnd(subscription.billed_price_with(plan, on) * (end - on).days / period_days(start, end)),
+     )
+ 
+ 
+@@ -446,7 +446,7 @@
+     """
+     change = make_plan_change(subscription, plan, on)
+     start, end = subscription.current_period(on)
+-    return ChangeQuote("change plan", on, period_days(start, end) - (on - start).days, period_days(start, end), change.net)
++    return ChangeQuote("change plan", on, (end - on).days, period_days(start, end), change.net)
+ 
+ 
+ def _qc(subscription: "Subscription", on: date, action: str) -> ChangeQuote:
+@@ -454,7 +454,7 @@
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+     total = period_days(start, end)
+-    unused = total - (on - start).days
++    unused = (end - on).days
+     return ChangeQuote(action, on, unused, total, rnd(price * unused / total))
+ 
+ 
+@@ -462,15 +462,16 @@
+     """Return what cancelling would credit on each day of the billing period of a day, before tax.
+ 
+     Customers see it as a table: the later they cancel, the less they get
+-    back. The first day credits the whole period price. Every amount is the
+-    the unused days of the period give for that day.
++    back. The day of cancelling counts as used, so the first day credits all
++    but one day and the last day credits nothing. Every amount is what the
++    unused days of the period give for that day.
+     """
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+     return tuple(
+         (
+             start + timedelta(days=offset),
+-            rnd(price * (period_days(start, end) - offset) / period_days(start, end)),
++            rnd(price * (period_days(start, end) - offset - 1) / period_days(start, end)),
+         )
+         for offset in range(period_days(start, end))
+     )
+@@ -484,7 +485,7 @@
+     change = make_plan_change(subscription, plan, on)
+     start, end = subscription.current_period(on)
+     days = period_days(start, end)
+-    unused = days - (on - start).days
++    unused = (end - on).days
+     return (
+         f"Billing period: {start.isoformat()} to {end.isoformat()} ({days} days)",
+         f"Unused days on {on.isoformat()}: {unused}",
+@@ -1174,7 +1175,7 @@
+                 raise SubscriptionError("a plan change must keep the billing period")
+             a, b = self.current_period(on)
+             n = (b - a).days + 1
+-            gone = (on - a).days
++            gone = (on - a).days + 1
+             old_price = self.billed_price_with(cur, on)
+             new_price = self.billed_price_with(plan, on)
+             res = PlanChange(
+@@ -1189,7 +1190,7 @@
+             p = self._plan
+             base = self.billed_price_with(p, on)
+             days = (e - s).days + 1
+-            used = (on - s).days
++            used = (on - s).days + 1
+             amt = rnd(base * (days - used) / days)
+             li = LineItem(f"Unused days of {p.name}", amt, 1, p.tax_category, p.code)
+             cn = CreditNote(
+@@ -1206,7 +1207,7 @@
+             pl = self._plan
+             price = self.billed_price_with(pl, on)
+             total = (d1 - d0).days + 1
+-            left = total - (on - d0).days
++            left = (d1 - on).days
+             val = rnd(price * left / total)
+             row = LineItem(f"Unused days of {pl.name}", val, 1, pl.tax_category, pl.code)
+             cn = CreditNote(

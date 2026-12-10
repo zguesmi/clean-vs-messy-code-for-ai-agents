@@ -1,0 +1,207 @@
+--- a/invoicing/reports.py
++++ b/invoicing/reports.py
+@@ -64,7 +64,7 @@
+ )
+ from invoicing.invoice import Invoice, payment_terms_days
+ from invoicing.orders import Order, OrderStatus
+-from invoicing.subscriptions import Subscription, SubscriptionOverview, SubscriptionStatus
++from invoicing.subscriptions import period_days, Subscription, SubscriptionOverview, SubscriptionStatus, unused_days
+ from invoicing.payments import (
+     Allocation,
+     collection_effectiveness,
+@@ -181,8 +181,7 @@
+                 continue
+             st, en = sub.current_period(a)
+             price = sub.billed_price_with(sub.plan, a)
+-            n = (en - st).days + 1
+-            tot += rnd(price * (n - (a - st).days) / n)
++            tot += rnd(price * unused_days(en, a) / period_days(st, en))
+         return tot
+     if kind == "tax":
+         per = ReportPeriod(a, b)
+@@ -641,8 +640,7 @@
+         return ZERO
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+-    days = (end - start).days + 1
+-    return price - rnd(price * (days - (on - start).days) / days)
++    return price - rnd(price * unused_days(end, on) / period_days(start, end))
+ 
+ 
+ def recognition_schedule(subscription: Subscription, on: date) -> tuple[tuple[str, Decimal], ...]:
+--- a/invoicing/subscriptions.py
++++ b/invoicing/subscriptions.py
+@@ -342,6 +342,14 @@
+     return days_between(period_start, period_end) + 1
+ 
+ 
++def unused_days(period_end: date, on: date) -> int:
++    """Return the days of a billing period that are left after a day of change.
++
++    The day of the change counts as used, because the customer had the service
++    that day. A change on the last day of the period leaves nothing unused.
++    """
++    return days_between(on, period_end)
++
+ 
+ 
+ 
+@@ -401,9 +409,11 @@
+     if plan.period is not current.period:
+         raise SubscriptionError("a plan change must keep the billing period")
+     start, end = subscription.current_period(on)
++    total = period_days(start, end)
++    unused = unused_days(end, on)
+     return PlanChange(
+-        credit=rnd(subscription.billed_price_with(current, on) * ((end - start).days + 1 - (on - start).days) / ((end - start).days + 1)),
+-        charge=rnd(subscription.billed_price_with(plan, on) * ((end - start).days + 1 - (on - start).days) / ((end - start).days + 1)),
++        credit=rnd(subscription.billed_price_with(current, on) * unused / total),
++        charge=rnd(subscription.billed_price_with(plan, on) * unused / total),
+     )
+ 
+ 
+@@ -446,7 +456,7 @@
+     """
+     change = make_plan_change(subscription, plan, on)
+     start, end = subscription.current_period(on)
+-    return ChangeQuote("change plan", on, period_days(start, end) - (on - start).days, period_days(start, end), change.net)
++    return ChangeQuote("change plan", on, unused_days(end, on), period_days(start, end), change.net)
+ 
+ 
+ def _qc(subscription: "Subscription", on: date, action: str) -> ChangeQuote:
+@@ -454,7 +464,7 @@
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+     total = period_days(start, end)
+-    unused = total - (on - start).days
++    unused = unused_days(end, on)
+     return ChangeQuote(action, on, unused, total, rnd(price * unused / total))
+ 
+ 
+@@ -462,18 +472,15 @@
+     """Return what cancelling would credit on each day of the billing period of a day, before tax.
+ 
+     Customers see it as a table: the later they cancel, the less they get
+-    back. The first day credits the whole period price. Every amount is the
+-    the unused days of the period give for that day.
++    back. The first day credits all of the period price but that day, and the
++    last day credits nothing. Every amount is what the unused days of the
++    period give for that day.
+     """
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+-    return tuple(
+-        (
+-            start + timedelta(days=offset),
+-            rnd(price * (period_days(start, end) - offset) / period_days(start, end)),
+-        )
+-        for offset in range(period_days(start, end))
+-    )
++    total = period_days(start, end)
++    days = (start + timedelta(days=offset) for offset in range(total))
++    return tuple((day, rnd(price * unused_days(end, day) / total)) for day in days)
+ 
+ 
+ def explain_plan_change(subscription: "Subscription", plan: Plan, on: date) -> tuple[str, ...]:
+@@ -484,7 +491,7 @@
+     change = make_plan_change(subscription, plan, on)
+     start, end = subscription.current_period(on)
+     days = period_days(start, end)
+-    unused = days - (on - start).days
++    unused = unused_days(end, on)
+     return (
+         f"Billing period: {start.isoformat()} to {end.isoformat()} ({days} days)",
+         f"Unused days on {on.isoformat()}: {unused}",
+@@ -1173,13 +1180,13 @@
+             if plan.period is not cur.period:
+                 raise SubscriptionError("a plan change must keep the billing period")
+             a, b = self.current_period(on)
+-            n = (b - a).days + 1
+-            gone = (on - a).days
++            n = period_days(a, b)
++            left = unused_days(b, on)
+             old_price = self.billed_price_with(cur, on)
+             new_price = self.billed_price_with(plan, on)
+             res = PlanChange(
+-                credit=rnd(old_price * (n - gone) / n),
+-                charge=rnd(new_price * (n - gone) / n),
++                credit=rnd(old_price * left / n),
++                charge=rnd(new_price * left / n),
+             )
+             self._plan = plan
+             return res
+@@ -1188,9 +1195,7 @@
+             s, e = self.current_period(on)
+             p = self._plan
+             base = self.billed_price_with(p, on)
+-            days = (e - s).days + 1
+-            used = (on - s).days
+-            amt = rnd(base * (days - used) / days)
++            amt = rnd(base * unused_days(e, on) / period_days(s, e))
+             li = LineItem(f"Unused days of {p.name}", amt, 1, p.tax_category, p.code)
+             cn = CreditNote(
+                 self._c, self.next_credit_number(), [li], issue_date=on, reason="Subscription cancelled", tax_table=self._tt
+@@ -1205,9 +1210,7 @@
+             d0, d1 = self.current_period(on)
+             pl = self._plan
+             price = self.billed_price_with(pl, on)
+-            total = (d1 - d0).days + 1
+-            left = total - (on - d0).days
+-            val = rnd(price * left / total)
++            val = rnd(price * unused_days(d1, on) / period_days(d0, d1))
+             row = LineItem(f"Unused days of {pl.name}", val, 1, pl.tax_category, pl.code)
+             cn = CreditNote(
+                 self._c, self.next_credit_number(), [row], issue_date=on, reason="Subscription paused", tax_table=self._tt
+--- /dev/null
++++ b/tests/test_day_of_change.py
+@@ -0,0 +1,50 @@
++"""The day a subscription changes counts as used everywhere a billing period is split by days."""
++
++from datetime import date
++from decimal import Decimal
++
++import pytest
++
++from invoicing import Address, Customer, Plan, Subscription, deferred_revenue, earned_revenue
++
++# January has 31 days, so a price of 31.00 is 1.00 a day.
++START = date(2026, 1, 1)
++PRO = Plan("PRO", "Pro", Decimal("31.00"))
++BIG = Plan("BIG", "Big", Decimal("62.00"))
++
++
++def _subscription():
++    customer = Customer("C1", "Ada", "ada@example.com", Address("DE"), tax_exempt=True)
++    return Subscription(customer, PRO, START)
++
++
++@pytest.mark.parametrize("day, unused", [(1, 30), (11, 20), (30, 1), (31, 0)])
++def test_the_day_of_change_is_not_credited(day, unused):
++    on = date(2026, 1, day)
++    amount = Decimal(unused)
++
++    assert _subscription().quote_cancellation(on).unused_days == unused
++    assert _subscription().quote_cancellation(on).amount == amount
++    assert _subscription().quote_pause(on).amount == amount
++    assert _subscription().cancel(on).total == amount
++    assert _subscription().pause(on).total == amount
++    assert dict(_subscription().credit_curve(on))[on] == amount
++
++
++def test_a_plan_change_charges_the_new_plan_from_the_next_day():
++    on = date(2026, 1, 11)
++    quote = _subscription().quote_plan_change(BIG, on)
++    explanation = _subscription().explain_plan_change(BIG, on)
++    change = _subscription().change_plan(BIG, on)
++
++    assert (change.credit, change.charge) == (Decimal("20.00"), Decimal("40.00"))
++    assert (quote.unused_days, quote.amount) == (20, Decimal("20.00"))
++    assert "Unused days on 2026-01-11: 20" in explanation
++
++
++def test_revenue_reports_count_the_day_as_earned():
++    subscriptions = [_subscription()]
++    on = date(2026, 1, 11)
++
++    assert earned_revenue(subscriptions, on) == Decimal("11.00")
++    assert deferred_revenue(subscriptions, on) == Decimal("20.00")

@@ -1,0 +1,22 @@
+--- a/invoicing/payments.py
++++ b/invoicing/payments.py
+@@ -1183,8 +1183,8 @@
+ # Fee charged with the reminder of each level.
+ REMINDER_FEES = {
+     1: Decimal("0.00"),
+-    2: Decimal("5.00"),
+-    3: Decimal("10.00"),
++    2: Decimal("7.50"),
++    3: Decimal("15.00"),
+ }
+ 
+ 
+@@ -1238,7 +1238,7 @@
+     reminder only when its level is above the highest level sent before.
+     """
+     out = []
+-    table = {1: Decimal("0.00"), 2: Decimal("5.00"), 3: Decimal("10.00")}
++    table = {1: Decimal("0.00"), 2: Decimal("7.50"), 3: Decimal("15.00")}
+     for inv in ledger.invoices(on=on):
+         amt = ledger.open_amount(inv.number, on)
+         lv = calc_reminder(inv, on)

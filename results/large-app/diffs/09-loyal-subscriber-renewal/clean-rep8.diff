@@ -1,0 +1,162 @@
+--- a/invoicing/subscriptions/renewal.py
++++ b/invoicing/subscriptions/renewal.py
+@@ -7,7 +7,7 @@
+ from typing import TYPE_CHECKING
+ 
+ from invoicing.core.errors import SubscriptionError
+-from invoicing.core.money import ZERO
++from invoicing.core.money import ZERO, percent_of
+ from invoicing.core.numbering import format_number
+ from invoicing.documents.line_item import LineItem
+ from invoicing.documents.totals import InvoiceTotals, calculate_totals
+@@ -21,6 +21,8 @@
+ 
+ NUMBER_WIDTH = 3
+ SETUP_FEE_SKU_SUFFIX = "-SETUP"
++LOYALTY_FROM_RENEWAL = 3
++LOYALTY_PERCENT = Decimal("5")
+ 
+ 
+ @dataclass(frozen=True)
+@@ -47,27 +49,35 @@
+         raise SubscriptionError(f"the term of {term} periods is over")
+ 
+ 
+-def renewal_price(subscription: "Subscription", on: date) -> Decimal:
++def loyalty_discount(price: Decimal, renewal_number: int) -> Decimal:
++    """Return what loyalty takes off a plan price on a renewal. The first renewal is number 1."""
++    return percent_of(price, LOYALTY_PERCENT) if renewal_number >= LOYALTY_FROM_RENEWAL else ZERO
++
++
++def renewal_price(subscription: "Subscription", on: date, ahead: int = 0) -> Decimal:
+     """Return the price, before tax, of the plan for the billing period that contains a day.
+ 
+     The price covers the seats of the subscription. It is zero during the
+-    trial. Add-ons and the setup fee are separate lines.
++    trial. From the third renewal on it is 5% lower. Add-ons and the setup fee
++    are separate lines and are not reduced. ahead is the number of renewals
++    that come before this one and have not been billed yet.
+ 
+     Raise SubscriptionError if the subscription cannot be billed on that day.
+     """
+     require_billable(subscription, on)
+     if subscription.in_trial(on):
+         return ZERO
+-    return subscription.plan.price_for(subscription.seats)
+-
+-
+-def renewal_lines(subscription: "Subscription", on: date) -> list[LineItem]:
++    price = subscription.plan.price_for(subscription.seats)
++    return price - loyalty_discount(price, subscription.renewal_count + 1 + ahead)
++
++
++def renewal_lines(subscription: "Subscription", on: date, ahead: int = 0) -> list[LineItem]:
+     """Return the invoice lines for the billing period that contains a day.
+ 
+     The first line is the plan. Add-ons follow, then the setup fee if it has
+     not been billed. Add-ons and the setup fee are free during the trial.
+     """
+-    price = renewal_price(subscription, on)
++    price = renewal_price(subscription, on, ahead)
+     start, end = subscription.current_period(on)
+     plan = subscription.plan
+     period = label(start, end)
+@@ -99,10 +109,10 @@
+     return invoice
+ 
+ 
+-def preview_renewal(subscription: "Subscription", on: date) -> InvoiceTotals:
++def preview_renewal(subscription: "Subscription", on: date, ahead: int = 0) -> InvoiceTotals:
+     """Return the totals a renewal on a day would have, without issuing an invoice."""
+     return calculate_totals(
+-        renewal_lines(subscription, on),
++        renewal_lines(subscription, on, ahead),
+         subscription.customer,
+         subscription.coupon_for_next_renewal(),
+         subscription.tax_table,
+@@ -116,7 +126,8 @@
+     The forecast starts with the period of the day itself. It stops early at
+     the end of a fixed term or a scheduled end. It does not use up coupon
+     periods or the setup fee, so every later renewal is shown as the
+-    subscription is now.
++    subscription is now, except that the loyalty discount starts at the third
++    renewal.
+     """
+     from invoicing.subscriptions.periods import next_period_start
+ 
+@@ -124,9 +135,9 @@
+     day = on
+     if subscription.term_periods is not None:
+         count = min(count, max(subscription.term_periods - subscription.renewal_count, 0))
+-    for _ in range(count):
++    for ahead in range(count):
+         try:
+-            totals = preview_renewal(subscription, day)
++            totals = preview_renewal(subscription, day, ahead)
+         except SubscriptionError:
+             break
+         start, end = subscription.current_period(day)
+--- a/invoicing/subscriptions/subscription.py
++++ b/invoicing/subscriptions/subscription.py
+@@ -65,7 +65,7 @@
+     period. A change of seats or add-ons counts from the next renewal on.
+     A subscription can have a fixed term of term_periods billing periods:
+     after that many renewals it cannot be billed. A coupon takes money off
+-    the next renewals.
++    the next renewals. From the third renewal on, the plan price is 5% lower.
+     """
+ 
+     def __init__(
+@@ -183,8 +183,14 @@
+         return plan.price_for(self._seats) + sum_amounts(add_on.price for add_on in self._add_ons.values())
+ 
+     def billed_price_with(self, plan: Plan, on: date) -> Decimal:
+-        """Return what a period on a plan costs on a day: zero during the trial, else price_with."""
+-        return Decimal("0.00") if self.in_trial(on) else self.price_with(plan)
++        """Return what a period on a plan costs on a day: zero during the trial, else price_with.
++
++        The loyalty discount of the latest renewal is taken off, so that
++        credits and earned revenue match what was billed.
++        """
++        if self.in_trial(on):
++            return Decimal("0.00")
++        return self.price_with(plan) - renewal.loyalty_discount(plan.price_for(self._seats), self._renewal_count)
+ 
+     def tenure_months(self, on: date) -> int:
+         """Return the whole months from the start of the subscription to a day. Zero before the start."""
+--- /dev/null
++++ b/tests/test_loyalty_renewal_discount.py
+@@ -0,0 +1,33 @@
++from datetime import date
++from decimal import Decimal
++
++from test_subscription_rules import START, _sub
++
++MONTHS = [date(2026, month, 1) for month in range(1, 5)]
++EXPECTED = [Decimal("31.00"), Decimal("31.00"), Decimal("29.45"), Decimal("29.45")]
++
++
++def test_the_plan_is_5_percent_cheaper_from_the_third_renewal_on():
++    subscription = _sub()
++
++    assert [subscription.renew(day).total for day in MONTHS] == EXPECTED
++
++
++def test_the_schedule_shows_the_discount_before_it_is_reached():
++    assert [r.totals.total for r in _sub().renewal_schedule(START, 4)] == EXPECTED
++
++
++def test_cancelling_a_discounted_period_credits_what_was_billed():
++    subscription = _sub()
++    for day in MONTHS[:3]:
++        invoice = subscription.renew(day)
++
++    assert subscription.cancel(MONTHS[2]).total == invoice.total
++
++
++def test_cancelling_before_the_third_renewal_credits_the_full_price():
++    subscription = _sub()
++    for day in MONTHS[:2]:
++        subscription.renew(day)
++
++    assert subscription.cancel(MONTHS[1]).total == Decimal("31.00")

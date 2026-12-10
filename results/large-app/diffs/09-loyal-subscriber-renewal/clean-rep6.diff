@@ -1,0 +1,117 @@
+--- a/invoicing/subscriptions/renewal.py
++++ b/invoicing/subscriptions/renewal.py
+@@ -7,7 +7,7 @@
+ from typing import TYPE_CHECKING
+ 
+ from invoicing.core.errors import SubscriptionError
+-from invoicing.core.money import ZERO
++from invoicing.core.money import ZERO, percent_of
+ from invoicing.core.numbering import format_number
+ from invoicing.documents.line_item import LineItem
+ from invoicing.documents.totals import InvoiceTotals, calculate_totals
+@@ -21,6 +21,8 @@
+ 
+ NUMBER_WIDTH = 3
+ SETUP_FEE_SKU_SUFFIX = "-SETUP"
++LOYALTY_FROM_RENEWAL = 3
++LOYALTY_PERCENT = Decimal("5")
+ 
+ 
+ @dataclass(frozen=True)
+@@ -51,14 +53,22 @@
+     """Return the price, before tax, of the plan for the billing period that contains a day.
+ 
+     The price covers the seats of the subscription. It is zero during the
+-    trial. Add-ons and the setup fee are separate lines.
++    trial. From the third renewal on it has the loyalty discount. Add-ons and
++    the setup fee are separate lines.
+ 
+     Raise SubscriptionError if the subscription cannot be billed on that day.
+     """
+     require_billable(subscription, on)
+     if subscription.in_trial(on):
+         return ZERO
+-    return subscription.plan.price_for(subscription.seats)
++    return loyalty_price(subscription.plan.price_for(subscription.seats), subscription.renewal_count + 1)
++
++
++def loyalty_price(price: Decimal, renewal_number: int) -> Decimal:
++    """Return a plan price as a renewal bills it: 5 percent off from the third renewal on."""
++    if renewal_number < LOYALTY_FROM_RENEWAL:
++        return price
++    return price - percent_of(price, LOYALTY_PERCENT)
+ 
+ 
+ def renewal_lines(subscription: "Subscription", on: date) -> list[LineItem]:
+--- a/invoicing/subscriptions/subscription.py
++++ b/invoicing/subscriptions/subscription.py
+@@ -183,8 +183,16 @@
+         return plan.price_for(self._seats) + sum_amounts(add_on.price for add_on in self._add_ons.values())
+ 
+     def billed_price_with(self, plan: Plan, on: date) -> Decimal:
+-        """Return what a period on a plan costs on a day: zero during the trial, else price_with."""
+-        return Decimal("0.00") if self.in_trial(on) else self.price_with(plan)
++        """Return what a period on a plan costs on a day: zero during the trial, else price_with.
++
++        The plan price has the loyalty discount if the latest renewal had it,
++        so that credits match what was billed.
++        """
++        if self.in_trial(on):
++            return Decimal("0.00")
++        list_price = plan.price_for(self._seats)
++        discount = list_price - renewal.loyalty_price(list_price, self._renewal_count)
++        return self.price_with(plan) - discount
+ 
+     def tenure_months(self, on: date) -> int:
+         """Return the whole months from the start of the subscription to a day. Zero before the start."""
+--- /dev/null
++++ b/tests/test_loyalty_discount.py
+@@ -0,0 +1,48 @@
++from datetime import date
++from decimal import Decimal
++
++from conftest import make_customer
++from invoicing import Plan, Subscription
++from invoicing.subscriptions.renewal import loyalty_price
++
++
++def _subscription() -> Subscription:
++    return Subscription(make_customer(tax_exempt=True), Plan("PRO", "Pro", Decimal("40.00")), date(2026, 1, 1))
++
++
++def test_renew_bills_the_discount_from_the_third_renewal_on():
++    subscription = _subscription()
++
++    totals = [subscription.renew(date(2026, month, 1)).total for month in (1, 2, 3, 4)]
++
++    assert totals == [Decimal("40.00"), Decimal("40.00"), Decimal("38.00"), Decimal("38.00")]
++
++
++def test_cancelling_a_discounted_period_credits_the_discounted_price():
++    subscription = _subscription()
++    for month in (1, 2, 3):
++        subscription.renew(date(2026, month, 1))
++
++    assert subscription.quote_cancellation(date(2026, 3, 1)).amount == Decimal("38.00")
++
++
++def test_cancelling_the_second_period_credits_the_full_price():
++    subscription = _subscription()
++    for month in (1, 2):
++        subscription.renew(date(2026, month, 1))
++
++    assert subscription.quote_cancellation(date(2026, 2, 1)).amount == Decimal("40.00")
++
++
++def test_the_first_two_renewals_pay_the_full_price():
++    assert loyalty_price(Decimal("40.00"), 1) == Decimal("40.00")
++    assert loyalty_price(Decimal("40.00"), 2) == Decimal("40.00")
++
++
++def test_the_third_and_later_renewals_get_5_percent_off():
++    assert loyalty_price(Decimal("40.00"), 3) == Decimal("38.00")
++    assert loyalty_price(Decimal("40.00"), 12) == Decimal("38.00")
++
++
++def test_the_discount_is_rounded_to_cents():
++    assert loyalty_price(Decimal("19.99"), 3) == Decimal("18.99")

@@ -1,0 +1,13 @@
+--- a/invoicing/payments/dunning.py
++++ b/invoicing/payments/dunning.py
+@@ -17,8 +17,8 @@
+ # Fee charged with the reminder of each level.
+ REMINDER_FEES = {
+     1: Decimal("0.00"),
+-    2: Decimal("5.00"),
+-    3: Decimal("10.00"),
++    2: Decimal("7.50"),
++    3: Decimal("15.00"),
+ }
+ 
+ 
