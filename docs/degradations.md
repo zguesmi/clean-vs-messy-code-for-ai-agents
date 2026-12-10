@@ -76,7 +76,7 @@ The Clean Variant has 13 subpackages. The Messy Variant has 7 modules plus `__in
 
 ### Duplicated rules
 
-Each rule below has 4 Copies, one behind each public entry point. A Copy is inline code. No shared function holds the rule. A change to one Copy changes the result of its entry point and of no other entry point in the list.
+Each Duplicated Rule below has 4 Copies, one behind each public Entry Point. A Copy is inline code. No shared function holds the rule. A change to one Copy changes the result of its entry point and of no other entry point in the list.
 
 The tax on one tax category (R1):
 
@@ -135,7 +135,7 @@ Public methods keep their signature and docstring. They call these functions.
 - `Order.totals` (67 lines) in `orders.py` does the totals of an order.
 - `Order._shp` (36 lines) in `orders.py` does `ship`, `ship_available` and `close_backorder`, with the status change. The `Fulfillment` methods with the same names are gone.
 - `Subscription._chg` (59 lines) in `subscriptions.py` does cancel, pause, resume and plan change by a kind string.
-- `Ledger._post` in `payments.py` records invoices, credit notes, payments, refunds and write-offs by a kind string.
+- `Ledger._post` (59 lines) in `payments.py` records invoices, credit notes, payments, refunds and write-offs by a kind string.
 - `_rep` (60 lines) in `reports.py` builds the aging, revenue, deferred revenue, tax and statement reports by a kind string.
 
 ### Bad names in the large app
@@ -147,7 +147,7 @@ Public methods keep their signature and docstring. They call these functions.
 
 ### Misleading names
 
-These names are bad names, not comments. Their docstrings say what the code does.
+These are the Traps of the misleading kind. They are bad names, not comments. Their docstrings say what the code does.
 
 - `calc_reminder(inv, on)` in `payments.py` returns the dunning level, 1 to 3. The fees are in a table inside `reminders_due`. In the Clean Variant this is `dunning_level`. The fee is `reminder_fee(level)`.
 - `get_discount(c)` in `models.py` returns the tier discount rate, not an amount. In the Clean Variant this is `tier_discount_rate`.
@@ -155,7 +155,7 @@ These names are bad names, not comments. Their docstrings say what the code does
 
 ### Dead functions
 
-Nothing calls these. A coverage run of the visible tests shows zero lines covered in each of them, and a search for the name finds only its definition. They follow the current rules and hold no stale behavior.
+Nothing calls these. A coverage run of the visible tests shows zero lines covered in each of them, and a search for the name finds only its definition and, for `validate_order`, a mention in the docstring of `order_problems`. They follow the current rules and hold no stale behavior.
 
 - `renewal_price(subscription, on)` in `subscriptions.py`. The live code is the private method `Subscription._rp(on)`. In the Clean Variant the live function is `renewal_price` in `subscriptions/renewal.py`.
 - `validate_order(order, outstanding=ZERO)` in `orders.py`. The live code is the private method `Order._val(outstanding)`. In the Clean Variant the live function is `validate_order`.
@@ -166,5 +166,5 @@ Nothing calls these. A coverage run of the visible tests shows zero lines covere
 
 ### What did not change in the large app
 
-- No comment is misleading. Docstrings of public names are the same as in the Clean Variant. Four docstrings were reworded because they named a function that the Messy Variant does not have: `calculate_totals_from_gross`, `normalize_sku`, `net_by_category` and two lines about `plan_change`.
+- No comment is misleading. Docstrings of public names are the same as in the Clean Variant. Seven docstrings differ from the Clean Variant, because they named a function or a single shared place that the Messy Variant does not have: `calculate_totals_from_gross`, `normalize_sku`, `net_by_category`, `quote_plan_change`, `explain_plan_change`, `credit_curve` and `daily_rate`.
 - Error types, error messages and rounding are the same. The visible tests, the five current Hidden Tests and a probe of the 12 entry points give the same results on both variants.
