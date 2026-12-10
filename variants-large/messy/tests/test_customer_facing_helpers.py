@@ -109,7 +109,9 @@ def test_credit_curve_gives_the_credit_for_every_day_of_the_period():
     assert len(curve) == 31
     assert [day for day, _ in curve] == [date(2026, 1, day) for day in range(1, 32)]
     amounts = [amount for _, amount in curve]
-    assert Decimal("31.00") >= amounts[0] and amounts == sorted(amounts, reverse=True) and amounts[-1] >= 0
+    assert amounts[0] <= Decimal("31.00")
+    assert amounts == sorted(amounts, reverse=True)
+    assert amounts[-1] >= 0
     assert len(set(amounts)) == 31
     assert curve[10][1] == subscription.quote_cancellation(date(2026, 1, 11)).amount
 

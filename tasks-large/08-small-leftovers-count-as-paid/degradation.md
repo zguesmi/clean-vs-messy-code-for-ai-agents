@@ -11,6 +11,6 @@ Duplication. The Task changes Duplicated Rule R3, the check that an invoice is s
 
 Every test uses the same ledger. INV-1 has 0.99 left and must not count as open. INV-2 has exactly 1.00 left and must stay open. The first catches a Run that does nothing. The second catches a threshold above 1.00 or a check with "greater than". The statement test also checks that the closing balance keeps the 0.99.
 
-The Messy Variant has about 12 more inline open checks that no Hidden Test reaches. `docs/degradations.md` lists them. No visible test ties them to the Copies, so the Messy reference changes only the 4 Copies. The Clean reference changes `is_open`, which changes every caller.
+The Messy Variant has 12 more inline open checks that no Hidden Test reaches. `docs/degradations.md` lists them. They are not Copies. No visible test ties them to the Copies, so the Messy reference changes only the 4 Copies. The Clean reference changes `is_open`, which changes every caller.
 
 `reference_misses_one_copy/messy` changes R3.1, R3.2 and R3.3 but not R3.4. It must fail only `test_statement_lists_no_small_leftover_as_open`.

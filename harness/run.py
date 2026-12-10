@@ -33,8 +33,9 @@ FAKE_AGENTS = {"reference": REFERENCE_AGENT, "do-nothing": DO_NOTHING_AGENT, "us
 # cannot learn which variant it works on. To try another agent, change only this
 # command. The harness reads the stream of JSON events that Claude Code prints,
 # one per line. From the "result" events it reads total_cost_usd, num_turns,
-# duration_ms, subtype and usage. See _merge_results for a stream with more than one. From the "assistant" events it counts the
-# distinct files it looked at and the number of search calls. A new agent that prints the same
+# duration_ms, subtype and usage. _merge_results joins a stream that has several
+# result events. From the "assistant" events it counts the distinct files it
+# looked at and the number of search calls. A new agent that prints the same
 # events gets the same columns recorded. An agent that prints one JSON object
 # with total_cost_usd, num_turns, duration_ms and subtype, and no "type", gets
 # those recorded. Otherwise those columns are left empty.
@@ -338,9 +339,9 @@ def _agent_env(workdir: Path) -> dict[str, str]:
         if not name.startswith(DROPPED_ENV_PREFIXES) and name not in DROPPED_ENV_NAMES
     }
     env["PWD"] = str(workdir)
-    # A background task that ends after the agent's turn starts a new turn, and
-    # each turn gets the full --max-turns budget. With background tasks off, the
-    # turn cap holds for the whole Run.
+    # A background task that ends after the agent's answer makes the agent answer
+    # again, and each answer gets the full --max-turns budget. With background
+    # tasks off, the agent answers once, so the Turn cap holds for the whole Run.
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     return env
 
@@ -370,20 +371,22 @@ def _parse_agent_stream(stdout: str, workdir: Path) -> tuple[dict, int | None, i
     return {}, None, None
 
 
-# Fields of a result event that count only the turn since the previous result.
-PER_TURN_FIELDS = ("num_turns", "duration_ms")
+# Fields of a result event that count only the answer since the previous result.
+# The usage dict is per answer too. _merge_results adds it up key by key.
+PER_ANSWER_FIELDS = ("num_turns", "duration_ms")
 
 
 def _merge_results(results: list[dict]) -> dict:
     """Return one result event for the whole Run.
 
-    Each turn of the agent ends in a result event. total_cost_usd counts the
+    The agent answers the Task, and answers again each time a background task
+    finishes. Each answer ends in a result event. total_cost_usd counts the
     whole session, so the last one is kept. num_turns, duration_ms and usage
-    count one turn, so they are added up. The subtype is the cap subtype if any
-    turn hit the turn cap, else the last subtype.
+    count one answer, so they are added up. The subtype is the cap subtype if
+    any answer hit the Turn cap, else the last subtype.
     """
     merged = dict(results[-1])
-    for field in PER_TURN_FIELDS:
+    for field in PER_ANSWER_FIELDS:
         values = [result[field] for result in results if isinstance(result.get(field), (int, float))]
         if values:
             merged[field] = sum(values)

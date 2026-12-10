@@ -216,9 +216,10 @@ def _result(subtype: str, cost: float, turns: int, duration_ms: int, input_token
     })
 
 
-# A background task that finishes after the agent ends its turn starts a new turn,
-# which ends in its own result event. total_cost_usd counts the whole session.
-# num_turns, duration_ms and usage count only the turn since the last result.
+# A background task that finishes after the agent's answer makes the agent answer
+# again, and that answer ends in its own result event. total_cost_usd counts the
+# whole session. num_turns, duration_ms and usage count only the answer since the
+# last result. A probe of Claude Code 2.1.341 on 2026-12-10 showed this.
 def test_a_stream_with_two_results_adds_up_turns_tokens_and_time_and_keeps_the_last_cost(tmp_path):
     agent = _stream_printing_agent(tmp_path, [
         _result("success", 0.3, 30, 60000, 100, 10),
@@ -246,7 +247,7 @@ def test_a_turn_cap_in_an_earlier_result_marks_the_run_capped(tmp_path):
 
 
 def test_agent_runs_with_background_tasks_turned_off(tmp_path):
-    # A background task gives the agent a new turn with a fresh turn cap.
+    # A background task makes the agent answer again, with a fresh Turn cap.
     seen = tmp_path / "seen.json"
     env_dumping_agent = _stub_agent(
         tmp_path, f"import json, os, pathlib\npathlib.Path({str(seen)!r}).write_text(json.dumps(dict(os.environ)))\n"

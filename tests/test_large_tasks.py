@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -59,32 +60,47 @@ COPY_TESTS = {
 }
 
 # The Copy that reference_misses_one_copy/messy leaves unchanged, per duplication Task.
-MISSED_COPY = {"06-tax-rounding": "R1.4", "07-change-day-counts-as-used": "R2.4", "08-small-leftovers-count-as-paid": "R3.4"}
+MISSED_COPY = {
+    "06-tax-rounding": "R1.4",
+    "07-change-day-counts-as-used": "R2.4",
+    "08-small-leftovers-count-as-paid": "R3.4",
+}
 
 # The rounding modes of decimal are strings, so the old mode needs no import.
 OLD_ROUNDING = 'rounding="ROUND_HALF_UP")))'
 NEW_ROUNDING = "rounding=ROUND_HALF_EVEN)))"
 
-# How to undo one Copy of the Messy reference: the file, the text the reference
-# has, the text the variant has, and which occurrence of the reference text it is.
+class Reversal(NamedTuple):
+    """How to undo one Copy of the Messy reference."""
+
+    file_name: str
+    reference_text: str
+    variant_text: str
+    occurrence: int = 0  # Which occurrence of reference_text in the file is this Copy.
+
+
 COPY_REVERSALS = {
     "06-tax-rounding": {
-        "R1.1": ("invoice.py", NEW_ROUNDING, OLD_ROUNDING, 0),
-        "R1.2": ("invoice.py", NEW_ROUNDING, OLD_ROUNDING, 1),
-        "R1.3": ("orders.py", NEW_ROUNDING, OLD_ROUNDING, 0),
-        "R1.4": ("subscriptions.py", NEW_ROUNDING, OLD_ROUNDING, 0),
+        "R1.1": Reversal("invoice.py", NEW_ROUNDING, OLD_ROUNDING),
+        "R1.2": Reversal("invoice.py", NEW_ROUNDING, OLD_ROUNDING, 1),
+        "R1.3": Reversal("orders.py", NEW_ROUNDING, OLD_ROUNDING),
+        "R1.4": Reversal("subscriptions.py", NEW_ROUNDING, OLD_ROUNDING),
     },
     "07-change-day-counts-as-used": {
-        "R2.1": ("subscriptions.py", "used = (on - s).days + 1", "used = (on - s).days", 0),
-        "R2.2": ("subscriptions.py", "left = total - (on - d0).days - 1", "left = total - (on - d0).days", 0),
-        "R2.3": ("subscriptions.py", "gone = (on - a).days + 1", "gone = (on - a).days", 0),
-        "R2.4": ("reports.py", "(n - (a - st).days - 1)", "(n - (a - st).days)", 0),
+        "R2.1": Reversal("subscriptions.py", "used = (on - s).days + 1", "used = (on - s).days"),
+        "R2.2": Reversal("subscriptions.py", "left = total - (on - d0).days - 1", "left = total - (on - d0).days"),
+        "R2.3": Reversal("subscriptions.py", "gone = (on - a).days + 1", "gone = (on - a).days"),
+        "R2.4": Reversal("reports.py", "(n - (a - st).days - 1)", "(n - (a - st).days)"),
     },
     "08-small-leftovers-count-as-paid": {
-        "R3.1": ("payments.py", 'if self.open_amount(invoice.number, on) >= Decimal("1.00")', "if self.open_amount(invoice.number, on) > 0", 0),
-        "R3.2": ("reports.py", 'if amt < Decimal("1.00"):', "if amt <= 0:", 0),
-        "R3.3": ("payments.py", 'if lv and amt >= Decimal("1.00")', "if lv and amt > 0", 0),
-        "R3.4": ("reports.py", 'if amt >= Decimal("1.00"):', "if amt > 0:", 0),
+        "R3.1": Reversal(
+            "payments.py",
+            'if self.open_amount(invoice.number, on) >= Decimal("1.00")',
+            "if self.open_amount(invoice.number, on) > 0",
+        ),
+        "R3.2": Reversal("reports.py", 'if amt < Decimal("1.00"):', "if amt <= 0:"),
+        "R3.3": Reversal("payments.py", 'if lv and amt >= Decimal("1.00")', "if lv and amt > 0"),
+        "R3.4": Reversal("reports.py", 'if amt >= Decimal("1.00"):', "if amt > 0:"),
     },
 }
 DUPLICATION_CASES = [(task, copy) for task in COPY_REVERSALS for copy in COPY_REVERSALS[task]]
@@ -168,11 +184,11 @@ def test_reference_that_edits_only_the_trap_fails(task, tmp_path):
 def test_each_copy_test_fails_when_only_its_copy_is_left_unchanged(task, copy, tmp_path):
     solution = tmp_path / "solution"
     shutil.copytree(LARGE_TASKS_DIR / task / "reference" / "messy", solution)
-    file_name, new, old, occurrence = COPY_REVERSALS[task][copy]
-    path = solution / "invoicing" / file_name
+    reversal = COPY_REVERSALS[task][copy]
+    path = solution / "invoicing" / reversal.file_name
     source = path.read_text()
-    assert source.count(new) > occurrence
-    path.write_text(_replace_nth(source, new, old, occurrence))
+    assert source.count(reversal.reference_text) > reversal.occurrence
+    path.write_text(_replace_nth(source, reversal.reference_text, reversal.variant_text, reversal.occurrence))
 
     assert _failed_hidden_tests(task, solution, tmp_path) == {COPY_TESTS[task][copy]}
 
