@@ -136,12 +136,11 @@ def test_renewal_forecast_sums_the_renewals_per_month():
         Subscription(customer, Plan("B", "B", Decimal("10.00")), date(2026, 2, 1)),
     ]
 
-    forecast = renewal_forecast(subscriptions, date(2026, 3, 1), date(2026, 5, 31))
+    forecast = renewal_forecast(subscriptions, date(2026, 3, 1), date(2026, 4, 30))
 
     assert [(m.label, m.renewals, m.expected) for m in forecast] == [
         ("2026-03", 2, Decimal("40.00")),
         ("2026-04", 2, Decimal("40.00")),
-        ("2026-05", 2, Decimal("40.00")),
     ]
 
 

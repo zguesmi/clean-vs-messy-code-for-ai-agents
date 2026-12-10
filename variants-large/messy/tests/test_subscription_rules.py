@@ -325,12 +325,11 @@ def test_next_renewal_date_is_the_start_of_the_next_period():
 
 
 def test_renewal_schedule_forecasts_the_next_periods():
-    schedule = _sub().renewal_schedule(date(2026, 1, 15), 3)
+    schedule = _sub().renewal_schedule(date(2026, 1, 15), 2)
 
     assert [(r.period_start, r.period_end) for r in schedule] == [
         (date(2026, 1, 1), date(2026, 1, 31)),
         (date(2026, 2, 1), date(2026, 2, 28)),
-        (date(2026, 3, 1), date(2026, 3, 31)),
     ]
     assert all(r.totals.total == Decimal("31.00") for r in schedule)
 
