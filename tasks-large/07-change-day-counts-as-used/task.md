@@ -1,0 +1,1 @@
+When a subscription changes in the middle of a billing period, we count the day of the change as unused. The customer had the service that day, so count it as used. Apply this everywhere we split a billing period by days.

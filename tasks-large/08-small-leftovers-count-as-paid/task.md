@@ -1,0 +1,1 @@
+Customers often leave a few cents unpaid, and we keep chasing them. When less than 1.00 is left to pay on an invoice, stop treating it as open everywhere. It must not show as open or overdue, and we must not send reminders for it. The amount stays in the balance.

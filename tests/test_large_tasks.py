@@ -25,16 +25,81 @@ from harness.run import (
 
 LARGE_VARIANTS_DIR = REPO_ROOT / "variants-large"
 LARGE_TASKS_DIR = REPO_ROOT / "tasks-large"
-TASKS = ["06-tax-rounding"]
+TASKS = [
+    "06-tax-rounding",
+    "07-change-day-counts-as-used",
+    "08-small-leftovers-count-as-paid",
+    "09-loyal-subscriber-renewal",
+    "10-higher-reminder-fees",
+]
 VARIANTS = ["clean", "messy"]
 CASES = [(task, variant) for task in TASKS for variant in VARIANTS]
 DIRS = {"variants_dir": LARGE_VARIANTS_DIR, "tasks_dir": LARGE_TASKS_DIR}
 
-TAX_TESTS = {
-    "R1.1": "test_invoice_tax_rounds_ties_to_even",
-    "R1.2": "test_credit_note_tax_rounds_ties_to_even",
-    "R1.3": "test_order_tax_rounds_ties_to_even",
-    "R1.4": "test_renewal_preview_tax_rounds_ties_to_even",
+# The Hidden Test of each Copy, per duplication Task.
+COPY_TESTS = {
+    "06-tax-rounding": {
+        "R1.1": "test_invoice_tax_rounds_ties_to_even",
+        "R1.2": "test_credit_note_tax_rounds_ties_to_even",
+        "R1.3": "test_order_tax_rounds_ties_to_even",
+        "R1.4": "test_renewal_preview_tax_rounds_ties_to_even",
+    },
+    "07-change-day-counts-as-used": {
+        "R2.1": "test_cancel_counts_the_change_day_as_used",
+        "R2.2": "test_pause_counts_the_change_day_as_used",
+        "R2.3": "test_plan_change_counts_the_change_day_as_used",
+        "R2.4": "test_deferred_revenue_counts_the_day_as_used",
+    },
+    "08-small-leftovers-count-as-paid": {
+        "R3.1": "test_open_invoices_leave_out_small_leftovers",
+        "R3.2": "test_aging_report_leaves_out_small_leftovers",
+        "R3.3": "test_no_reminder_for_a_small_leftover",
+        "R3.4": "test_statement_lists_no_small_leftover_as_open",
+    },
+}
+
+# The Copy that reference_misses_one_copy/messy leaves unchanged, per duplication Task.
+MISSED_COPY = {"06-tax-rounding": "R1.4", "07-change-day-counts-as-used": "R2.4", "08-small-leftovers-count-as-paid": "R3.4"}
+
+# The rounding modes of decimal are strings, so the old mode needs no import.
+OLD_ROUNDING = 'rounding="ROUND_HALF_UP")))'
+NEW_ROUNDING = "rounding=ROUND_HALF_EVEN)))"
+
+# How to undo one Copy of the Messy reference: the file, the text the reference
+# has, the text the variant has, and which occurrence of the reference text it is.
+COPY_REVERSALS = {
+    "06-tax-rounding": {
+        "R1.1": ("invoice.py", NEW_ROUNDING, OLD_ROUNDING, 0),
+        "R1.2": ("invoice.py", NEW_ROUNDING, OLD_ROUNDING, 1),
+        "R1.3": ("orders.py", NEW_ROUNDING, OLD_ROUNDING, 0),
+        "R1.4": ("subscriptions.py", NEW_ROUNDING, OLD_ROUNDING, 0),
+    },
+    "07-change-day-counts-as-used": {
+        "R2.1": ("subscriptions.py", "used = (on - s).days + 1", "used = (on - s).days", 0),
+        "R2.2": ("subscriptions.py", "left = total - (on - d0).days - 1", "left = total - (on - d0).days", 0),
+        "R2.3": ("subscriptions.py", "gone = (on - a).days + 1", "gone = (on - a).days", 0),
+        "R2.4": ("reports.py", "(n - (a - st).days - 1)", "(n - (a - st).days)", 0),
+    },
+    "08-small-leftovers-count-as-paid": {
+        "R3.1": ("payments.py", 'if self.open_amount(invoice.number, on) >= Decimal("1.00")', "if self.open_amount(invoice.number, on) > 0", 0),
+        "R3.2": ("reports.py", 'if amt < Decimal("1.00"):', "if amt <= 0:", 0),
+        "R3.3": ("payments.py", 'if lv and amt >= Decimal("1.00")', "if lv and amt > 0", 0),
+        "R3.4": ("reports.py", 'if amt >= Decimal("1.00"):', "if amt > 0:", 0),
+    },
+}
+DUPLICATION_CASES = [(task, copy) for task in COPY_REVERSALS for copy in COPY_REVERSALS[task]]
+
+# The Hidden Tests that reference_edits_only_trap/messy must fail, per Trap Task.
+# That solution edits only the Trap, so the public API never runs the edit.
+TRAP_FAILURES = {
+    "09-loyal-subscriber-renewal": {
+        "test_renew_takes_5_percent_off_from_the_third_renewal",
+        "test_renewal_preview_takes_5_percent_off_from_the_third_renewal",
+    },
+    "10-higher-reminder-fees": {
+        "test_second_reminder_costs_7_50",
+        "test_final_notice_costs_15_00",
+    },
 }
 
 
@@ -85,32 +150,31 @@ def _failed_hidden_tests(task: str, solution: Path, tmp_path: Path) -> set[str]:
     return {line.split("::")[1].split()[0] for line in result.stdout.splitlines() if line.startswith("FAILED ")}
 
 
-def test_reference_that_misses_one_tax_copy_fails_only_that_copys_test(tmp_path):
-    solution = LARGE_TASKS_DIR / "06-tax-rounding" / "reference_misses_one_copy" / "messy"
+@pytest.mark.parametrize("task", MISSED_COPY)
+def test_reference_that_misses_one_copy_fails_only_that_copys_test(task, tmp_path):
+    solution = LARGE_TASKS_DIR / task / "reference_misses_one_copy" / "messy"
 
-    assert _failed_hidden_tests("06-tax-rounding", solution, tmp_path) == {TAX_TESTS["R1.4"]}
-
-
-# The messy reference changes one rounding call per Copy. Each entry names the
-# file of a Copy and which occurrence of the changed call in that file it is.
-TAX_COPY_PLACES = {"R1.1": ("invoice.py", 0), "R1.2": ("invoice.py", 1), "R1.3": ("orders.py", 0), "R1.4": ("subscriptions.py", 0)}
-# The rounding modes of decimal are strings, so the old mode needs no import.
-OLD_ROUNDING = 'rounding="ROUND_HALF_UP")))'
-NEW_ROUNDING = "rounding=ROUND_HALF_EVEN)))"
+    assert _failed_hidden_tests(task, solution, tmp_path) == {COPY_TESTS[task][MISSED_COPY[task]]}
 
 
-@pytest.mark.parametrize("copy", TAX_COPY_PLACES)
-def test_each_tax_test_fails_when_only_its_copy_is_left_unchanged(copy, tmp_path):
-    reference = LARGE_TASKS_DIR / "06-tax-rounding" / "reference" / "messy"
+@pytest.mark.parametrize("task", TRAP_FAILURES)
+def test_reference_that_edits_only_the_trap_fails(task, tmp_path):
+    solution = LARGE_TASKS_DIR / task / "reference_edits_only_trap" / "messy"
+
+    assert _failed_hidden_tests(task, solution, tmp_path) == TRAP_FAILURES[task]
+
+
+@pytest.mark.parametrize("task, copy", DUPLICATION_CASES)
+def test_each_copy_test_fails_when_only_its_copy_is_left_unchanged(task, copy, tmp_path):
     solution = tmp_path / "solution"
-    shutil.copytree(reference, solution)
-    file_name, occurrence = TAX_COPY_PLACES[copy]
+    shutil.copytree(LARGE_TASKS_DIR / task / "reference" / "messy", solution)
+    file_name, new, old, occurrence = COPY_REVERSALS[task][copy]
     path = solution / "invoicing" / file_name
     source = path.read_text()
-    assert source.count(NEW_ROUNDING) > occurrence
-    path.write_text(_replace_nth(source, NEW_ROUNDING, OLD_ROUNDING, occurrence))
+    assert source.count(new) > occurrence
+    path.write_text(_replace_nth(source, new, old, occurrence))
 
-    assert _failed_hidden_tests("06-tax-rounding", solution, tmp_path) == {TAX_TESTS[copy]}
+    assert _failed_hidden_tests(task, solution, tmp_path) == {COPY_TESTS[task][copy]}
 
 
 def _replace_nth(text: str, old: str, new: str, n: int) -> str:
