@@ -1,0 +1,10 @@
+06-tax-rounding clean rep 1: passed
+06-tax-rounding messy rep 1: passed
+07-change-day-counts-as-used clean rep 1: passed
+07-change-day-counts-as-used messy rep 1: passed
+08-small-leftovers-count-as-paid clean rep 1: passed
+08-small-leftovers-count-as-paid messy rep 1: passed
+09-loyal-subscriber-renewal clean rep 1: failed
+09-loyal-subscriber-renewal messy rep 1: failed
+10-higher-reminder-fees clean rep 1: passed
+10-higher-reminder-fees messy rep 1: passed

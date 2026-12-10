@@ -1,0 +1,338 @@
+--- a/invoicing/payments.py
++++ b/invoicing/payments.py
+@@ -10,6 +10,7 @@
+     days_between,
+     fmt,
+     HUNDRED,
++    is_open,
+     next_number_after,
+     parse_amount,
+     ReportPeriod,
+@@ -272,9 +273,10 @@
+ def payment_status(invoice_total: Decimal, amount_open: Decimal) -> str:
+     """Return "paid", "partly paid" or "unpaid" for an invoice with this open amount.
+ 
+-    An invoice that has no money to pay is paid, also when its total is zero.
+-    """
+-    if amount_open <= 0:
++    An invoice with less than MINIMUM_OPEN_AMOUNT left to pay is paid, also
++    when its total is that small.
++    """
++    if not is_open(amount_open):
+         return "paid"
+     if amount_open < invoice_total:
+         return "partly paid"
+@@ -353,10 +355,10 @@
+ def is_overdue(due: date, on: date, amount: Decimal) -> bool:
+     """Return True if an invoice with this open amount is past its due date on a day.
+ 
+-    An invoice that has no money to pay is never overdue, however late it
+-    was paid. The due date itself is not overdue.
+-    """
+-    return amount > 0 and on > due
++    An invoice with less than MINIMUM_OPEN_AMOUNT left to pay is never
++    overdue, however late it was paid. The due date itself is not overdue.
++    """
++    return is_open(amount) and on > due
+ 
+ 
+ def payment_delay_days(due: date, paid_on: date) -> int:
+@@ -504,16 +506,22 @@
+ 
+ 
+ def overdue_payments(plan: Sequence[PlannedPayment], on: date) -> tuple[PlannedPayment, ...]:
+-    """Return the payments of a plan that are past their due date on a day and not settled."""
++    """Return the payments of a plan that are past their due date on a day and not settled.
++
++    There are none when less than MINIMUM_OPEN_AMOUNT is left on the whole plan.
++    """
++    if not is_open(sum((item.outstanding for item in plan), ZERO)):
++        return ()
+     return tuple(item for item in plan if item.due_date < on and not item.is_settled)
+ 
+ 
+ def plan_status(plan: Sequence[PlannedPayment], on: date) -> str:
+     """Return "complete", "on track" or "behind" for a plan on a day.
+ 
+-    A plan is complete when every payment is settled and behind when a due payment is missing.
+-    """
+-    if all(item.is_settled for item in plan):
++    A plan is complete when less than MINIMUM_OPEN_AMOUNT is left to pay on it
++    and behind when a due payment is missing.
++    """
++    if not is_open(sum((item.outstanding for item in plan), ZERO)):
+         return "complete"
+     return "behind" if overdue_payments(plan, on) else "on track"
+ 
+@@ -899,7 +907,7 @@
+             PaymentError: If the invoice has nothing open or already has a plan.
+         """
+         amount = self.open_amount(invoice_number, on)
+-        if amount <= 0:
++        if not is_open(amount):
+             raise PaymentError(f"invoice {invoice_number} has nothing open to put on a plan")
+         if invoice_number in self._plans:
+             raise PaymentError(f"invoice {invoice_number} has a payment plan already")
+@@ -1057,19 +1065,22 @@
+         return open_amount(invoice.total, applied)
+ 
+     def open_invoices(self, customer_id: str | None = None, on: date | None = None) -> tuple[Invoice, ...]:
+-        """Return the invoices that still have money to pay, oldest first.
++        """Return the open invoices, those with at least MINIMUM_OPEN_AMOUNT left to pay, oldest first.
+ 
+         Args:
+             customer_id: Only the invoices of this customer. None means all customers.
+             on: Look at the books as they stood on this day. None means now.
+         """
+         return tuple(
+-            invoice for invoice in self.invoices(customer_id, on) if self.open_amount(invoice.number, on) > 0
++            invoice for invoice in self.invoices(customer_id, on) if is_open(self.open_amount(invoice.number, on))
+         )
+ 
+     def receivables(self, on: date | None = None) -> Decimal:
+-        """Return everything customers owe on invoices on a day, without credit that is not set against an invoice."""
+-        return sum_amounts(self.open_amount(invoice.number, on) for invoice in self.open_invoices(on=on))
++        """Return everything customers owe on invoices on a day, without credit that is not set against an invoice.
++
++        Small amounts left on invoices that are no longer open count too.
++        """
++        return sum_amounts(max(self.open_amount(invoice.number, on), ZERO) for invoice in self.invoices(on=on))
+ 
+     def oldest_open_invoice(self, customer_id: str | None = None, on: date | None = None) -> Invoice | None:
+         """Return the open invoice with the earliest issue date, or None when nothing is open."""
+@@ -1089,11 +1100,21 @@
+         return payment_status(invoice.total, self.open_amount(invoice_number, on))
+ 
+     def paid_on(self, invoice_number: str) -> date | None:
+-        """Return the day the last money reached an invoice, or None while it still has money to pay."""
+-        if self.open_amount(invoice_number) > 0:
+-            return None
+-        days = [item.on for item in self._applied if item.invoice_number == invoice_number]
+-        return max(days) if days else self.invoice(invoice_number).issue_date
++        """Return the day an invoice stopped being open, or None while it is open.
++
++        That is the first day less than MINIMUM_OPEN_AMOUNT was left to pay.
++        Paying the rest later does not move it.
++        """
++        invoice = self.invoice(invoice_number)
++        left = invoice.total
++        if not is_open(left):
++            return invoice.issue_date
++        applied = (item for item in self._applied if item.invoice_number == invoice_number)
++        for item in sorted(applied, key=lambda item: item.on):
++            left -= item.amount
++            if not is_open(left):
++                return item.on
++        return None
+ 
+     def days_to_pay(self, invoice_number: str) -> int | None:
+         """Return the days from issue to the day the invoice was settled, or None while it is open."""
+@@ -1244,7 +1265,7 @@
+         lv = calc_reminder(inv, on)
+         if skip_sent and lv <= ledger.last_reminder_level(inv.number):
+             continue
+-        if lv and amt > 0 and not ledger.is_disputed(inv.number) and not ledger.has_plan_in_good_standing(inv.number, on):
++        if lv and is_open(amt) and not ledger.is_disputed(inv.number) and not ledger.has_plan_in_good_standing(inv.number, on):
+             late = max((on - inv.due_date).days, 0)
+             out.append(Reminder(inv.number, inv.customer.customer_id, lv, late, amt, table[lv]))
+     return tuple(out)
+--- a/invoicing/reports.py
++++ b/invoicing/reports.py
+@@ -14,6 +14,7 @@
+     counter_of,
+     fmt,
+     format_number,
++    is_open,
+     median_amount,
+     month_period,
+     months_in,
+@@ -151,7 +152,7 @@
+         nm = {}
+         for inv in src.invoices(on=a):
+             amt = src.open_amount(inv.number, a)
+-            if amt <= 0:
++            if not is_open(amt):
+                 continue
+             cu = inv.customer
+             nm[cu.customer_id] = cu.name
+@@ -201,7 +202,7 @@
+         items = []
+         for inv in src.invoices(a, per.end):
+             amt = src.open_amount(inv.number, per.end)
+-            if amt > 0:
++            if is_open(amt):
+                 items.append(OpenItem(inv.number, inv.due_date, amt))
+         return Statement(a, per.start, per.end, opening, entries, src.balance(a, per.end), tuple(items))
+     raise ValueError(kind)
+@@ -211,8 +212,8 @@
+     """Return the open amounts of every customer on a day, grouped by days overdue.
+ 
+     Only invoices issued on or before the day count, with the payments and
+-    credit notes applied up to that day. Invoices with nothing to pay are left
+-    out, and so are customers that have none.
++    credit notes applied up to that day. Invoices that are not open are left
++    out, and so are customers that have no open invoice.
+     """
+     return _rep("aging", ledger, on)
+ 
+@@ -246,7 +247,7 @@
+     details = []
+     for invoice in ledger.invoices(on=on):
+         amount = ledger.open_amount(invoice.number, on)
+-        if amount > 0:
++        if is_open(amount):
+             late = days_overdue(invoice, on)
+             details.append(
+                 AgingDetail(invoice.number, invoice.customer.customer_id, invoice.due_date, late, amount, bucket_for(late))
+@@ -329,7 +330,7 @@
+     items = [
+         (ledger.open_amount(invoice.number, on), (on - invoice.issue_date).days)
+         for invoice in ledger.invoices(on=on)
+-        if ledger.open_amount(invoice.number, on) > 0
++        if is_open(ledger.open_amount(invoice.number, on))
+     ]
+     return weighted_average_age(items)
+ 
+@@ -349,7 +350,7 @@
+     opening = sum_amounts(
+         ledger.open_amount(invoice.number, period.day_before)
+         for invoice in ledger.invoices(on=period.day_before)
+-        if ledger.open_amount(invoice.number, period.day_before) > 0
++        if is_open(ledger.open_amount(invoice.number, period.day_before))
+     )
+     billed = sum_amounts(invoice.total for invoice in ledger.invoices_between(period))
+     closing_report = aging_report(ledger, period.end)
+@@ -431,7 +432,7 @@
+     owed: dict[str, list] = {}
+     for invoice in ledger.invoices(on=on):
+         amount = ledger.open_amount(invoice.number, on)
+-        if amount <= 0:
++        if not is_open(amount):
+             continue
+         entry = owed.setdefault(invoice.customer.customer_id, [invoice.customer.name, ZERO, ZERO, invoice.due_date])
+         entry[1] += amount
+@@ -2106,8 +2107,9 @@
+     plan = list(plan)
+     if not plan:
+         return f"Invoice {invoice_number} has no payment plan"
++    complete = plan_status(plan, on) == "complete"
+     rows = [
+-        [str(item.number), item.due_date.isoformat(), fmt(item.amount), fmt(item.paid), "paid" if item.is_settled else "open"]
++        [str(item.number), item.due_date.isoformat(), fmt(item.amount), fmt(item.paid), "paid" if item.is_settled or complete else "open"]
+         for item in plan
+     ]
+     return join_sections(
+--- a/invoicing/subscriptions.py
++++ b/invoicing/subscriptions.py
+@@ -11,6 +11,7 @@
+     fmt,
+     format_number,
+     HUNDRED,
++    is_open,
+     months_between,
+     NumberSequence,
+     previous_day,
+@@ -691,7 +692,7 @@
+         if not subscription.is_active:
+             continue
+         for invoice in renewal_invoices(ledger, subscription):
+-            if ledger.open_amount(invoice.number, on) > 0 and (on - invoice.due_date).days > grace_days:
++            if is_open(ledger.open_amount(invoice.number, on)) and (on - invoice.due_date).days > grace_days:
+                 overdue.append((subscription, invoice))
+                 break
+     return tuple(overdue)
+--- a/invoicing/utils.py
++++ b/invoicing/utils.py
+@@ -25,6 +25,16 @@
+ 
+ 
+ HUNDRED = Decimal("100")
++
++
++# An invoice with less than this left to pay is no longer open: it is not
++# overdue and nobody is chased for it. The money is still owed.
++MINIMUM_OPEN_AMOUNT = Decimal("1.00")
++
++
++def is_open(amount_open: Decimal) -> bool:
++    """Return True if this much left to pay keeps an invoice open."""
++    return amount_open >= MINIMUM_OPEN_AMOUNT
+ 
+ 
+ def rnd(amount: Decimal) -> Decimal:
+--- /dev/null
++++ b/tests/test_small_balances.py
+@@ -0,0 +1,73 @@
++"""An invoice with less than 1.00 left to pay is not open, but the money stays in the balance."""
++
++from datetime import date, timedelta
++from decimal import Decimal
++
++import pytest
++
++from conftest import make_customer
++from invoicing import (
++    Invoice,
++    Ledger,
++    LineItem,
++    Payment,
++    account_summary,
++    aging_detail,
++    aging_report,
++    customer_statement,
++    reminders_due,
++    top_debtors,
++)
++
++ISSUED = date(2026, 1, 1)
++PAID = date(2026, 1, 10)
++LATE = date(2026, 6, 1)
++
++
++def _ledger(left: str) -> Ledger:
++    """A ledger with one invoice of which `left` is still to pay."""
++    invoice = Invoice(make_customer(tax_exempt=True),number="INV-0001", issue_date=ISSUED)
++    invoice.add(LineItem("Pen", Decimal("100.00"), 1, sku="PN-01"))
++    ledger = Ledger()
++    ledger.record_invoice(invoice)
++    ledger.record_payment(Payment("C-1", invoice.total - Decimal(left), PAID))
++    return ledger
++
++
++@pytest.mark.parametrize("left", ["0.01", "0.99"])
++def test_less_than_one_left_is_not_open_or_overdue(left):
++    ledger = _ledger(left)
++    assert ledger.open_invoices() == ()
++    assert ledger.standing("INV-0001") == "paid"
++    assert ledger.paid_on("INV-0001") == PAID
++    assert reminders_due(ledger, LATE) == ()
++    assert aging_report(ledger, LATE).rows == ()
++    assert aging_detail(ledger, LATE) == ()
++    assert top_debtors(ledger, LATE) == ()
++    assert customer_statement(ledger, "C-1", ISSUED, LATE).open_items == ()
++    summary = account_summary(ledger, "C-1", LATE)
++    assert (summary.open_total, summary.overdue_total) == (Decimal("0.00"), Decimal("0.00"))
++
++
++@pytest.mark.parametrize("left", ["0.01", "0.99"])
++def test_the_small_amount_stays_in_the_balance(left):
++    ledger = _ledger(left)
++    assert ledger.open_amount("INV-0001") == Decimal(left)
++    assert ledger.balance("C-1") == Decimal(left)
++    assert ledger.receivables() == Decimal(left)
++    assert customer_statement(ledger, "C-1", ISSUED, LATE).closing_balance == Decimal(left)
++
++
++def test_exactly_one_left_is_still_open_and_chased():
++    ledger = _ledger("1.00")
++    assert [invoice.number for invoice in ledger.open_invoices()] == ["INV-0001"]
++    assert ledger.standing("INV-0001") == "partly paid"
++    assert ledger.paid_on("INV-0001") is None
++    assert [r.open_amount for r in reminders_due(ledger, LATE)] == [Decimal("1.00")]
++
++
++def test_paying_the_cents_later_does_not_move_the_settlement_day():
++    ledger = _ledger("0.50")
++    ledger.record_payment(Payment("C-1", Decimal("0.50"), PAID + timedelta(days=90)))
++    assert ledger.paid_on("INV-0001") == PAID
++    assert ledger.balance("C-1") == Decimal("0.00")

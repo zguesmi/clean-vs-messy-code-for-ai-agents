@@ -1,0 +1,9 @@
+task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,capped,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,files_read,searches,files_changed,lines_added,lines_removed
+06-tax-rounding,clean,1,true,true,true,0.3385074,19,53.1,false,346055,7321,286894,59143,9,7,2,42,6
+06-tax-rounding,messy,1,true,true,true,0.2525986,34,70.19,false,236365,10171,203726,32619,5,9,6,58,12
+07-change-day-counts-as-used,clean,1,true,true,true,0.25088370000000004,19,36.696,false,292018,4036,245517,46485,9,4,3,14,5
+07-change-day-counts-as-used,messy,1,true,true,true,0.2621838,16,54.806,false,326653,6960,285638,40995,3,7,3,86,15
+08-small-leftovers-count-as-paid,clean,1,true,true,true,0.5312962,39,89.992,false,496456,12876,405962,90476,12,9,6,106,25
+08-small-leftovers-count-as-paid,messy,1,true,true,true,0.7050801,55,117.503,false,1279945,17341,1176421,103490,6,8,5,139,32
+10-higher-reminder-fees,clean,1,true,true,true,0.10062430000000001,11,22.565,false,109461,2162,92003,17444,3,7,1,2,2
+10-higher-reminder-fees,messy,1,true,true,true,0.10617190000000001,15,23.8,false,117606,2663,100219,17373,3,7,1,3,4
