@@ -1,0 +1,182 @@
+--- a/invoicing/payments/allocation.py
++++ b/invoicing/payments/allocation.py
+@@ -9,7 +9,6 @@
+ 
+ from invoicing.core.dates import add_months
+ from invoicing.core.money import ZERO, allocate_amount, split_amount
+-from invoicing.payments.balances import is_open
+ 
+ if TYPE_CHECKING:
+     from invoicing.payments.payment import Payment
+@@ -240,7 +239,7 @@
+     first = [candidate for candidate in ordered if candidate.invoice_number == target]
+     allocations = list(allocate_payment(amount, [(candidate.invoice_number, candidate.open_amount) for candidate in first]))
+     remaining = amount - sum((allocation.amount for allocation in allocations), ZERO)
+-    others = [candidate for candidate in ordered if candidate.invoice_number != target and is_open(candidate.open_amount)]
++    others = [candidate for candidate in ordered if candidate.invoice_number != target and candidate.open_amount > 0]
+     total_open = sum((candidate.open_amount for candidate in others), ZERO)
+     if remaining > 0 and total_open > 0:
+         spread = min(remaining, total_open)
+--- a/invoicing/payments/balances.py
++++ b/invoicing/payments/balances.py
+@@ -9,6 +9,9 @@
+ from decimal import Decimal
+ 
+ from invoicing.core.money import ZERO
++
++# An invoice with less than this left to pay is not worth chasing, so it does not count as open.
++SMALLEST_OPEN_AMOUNT = Decimal("1.00")
+ 
+ 
+ def open_amount(invoice_total: Decimal, allocated: Decimal) -> Decimal:
+@@ -22,17 +25,20 @@
+ 
+ 
+ def is_open(amount: Decimal) -> bool:
+-    """Return True if an invoice with this open amount still has money to pay.
++    """Return True if an invoice with this open amount counts as open.
+ 
+-    An invoice is open while its open amount is above zero.
++    An invoice is open while its open amount is at least SMALLEST_OPEN_AMOUNT.
++    A smaller rest is still owed and stays in the balance of the customer, but
++    the invoice is not shown as open or overdue and gets no reminders.
+     """
+-    return amount > 0
++    return amount >= SMALLEST_OPEN_AMOUNT
+ 
+ 
+ def payment_status(invoice_total: Decimal, amount_open: Decimal) -> str:
+     """Return "paid", "partly paid" or "unpaid" for an invoice with this open amount.
+ 
+-    An invoice that has no money to pay is paid, also when its total is zero.
++    An invoice that is not open is paid, also when its total is zero or a
++    rest below SMALLEST_OPEN_AMOUNT is left.
+     """
+     if not is_open(amount_open):
+         return "paid"
+@@ -113,8 +119,7 @@
+ def is_overdue(due: date, on: date, amount: Decimal) -> bool:
+     """Return True if an invoice with this open amount is past its due date on a day.
+ 
+-    An invoice that has no money to pay is never overdue, however late it
+-    was paid. The due date itself is not overdue.
++    An invoice that is not open is never overdue, however late it was paid. The due date itself is not overdue.
+     """
+     return is_open(amount) and on > due
+ 
+--- a/invoicing/payments/ledger.py
++++ b/invoicing/payments/ledger.py
+@@ -198,7 +198,7 @@
+                 amount = self.open_amount(invoice.number, on)
+                 if room is not None:
+                     amount = min(amount, room)
+-                if not is_open(amount):
++                if amount <= 0:
+                     break
+                 payment = Payment(
+                     mandate.customer_id,
+@@ -281,15 +281,17 @@
+         return allocations
+ 
+     def write_off(self, invoice_number: str, on: date, reason: str) -> WriteOff:
+-        """Give up on what is still open on an invoice and return the write-off.
+-
+-        Raise PaymentError if the invoice has nothing open or no reason is given.
++        """Give up on what is still to pay on an invoice and return the write-off.
++
++        This also takes a rest too small for the invoice to count as open.
++
++        Raise PaymentError if the invoice has nothing left to pay or no reason is given.
+         """
+         self._require_open_books(on, "a write-off")
+         if not reason.strip():
+             raise PaymentError("a write-off needs a reason")
+         amount = self.open_amount(invoice_number, on)
+-        if not is_open(amount):
++        if amount <= 0:
+             raise PaymentError(f"invoice {invoice_number} has nothing open to write off")
+         self._applied.append(_Applied(invoice_number, amount, on))
+         write_off = WriteOff(invoice_number, amount, on, reason.strip())
+@@ -467,7 +469,7 @@
+         return open_amount(invoice.total, applied)
+ 
+     def open_invoices(self, customer_id: str | None = None, on: date | None = None) -> tuple[Invoice, ...]:
+-        """Return the invoices that still have money to pay, oldest first.
++        """Return the open invoices, oldest first. See is_open for what counts as open.
+ 
+         Args:
+             customer_id: Only the invoices of this customer. None means all customers.
+@@ -478,8 +480,11 @@
+         )
+ 
+     def receivables(self, on: date | None = None) -> Decimal:
+-        """Return everything customers owe on invoices on a day, without credit that is not set against an invoice."""
+-        return sum_amounts(self.open_amount(invoice.number, on) for invoice in self.open_invoices(on=on))
++        """Return everything customers owe on invoices on a day, without credit that is not set against an invoice.
++
++        Rests too small for their invoice to count as open are included.
++        """
++        return sum_amounts(max(self.open_amount(invoice.number, on), ZERO) for invoice in self.invoices(on=on))
+ 
+     def oldest_open_invoice(self, customer_id: str | None = None, on: date | None = None) -> Invoice | None:
+         """Return the open invoice with the earliest issue date, or None when nothing is open."""
+--- /dev/null
++++ b/tests/test_small_rests.py
+@@ -0,0 +1,57 @@
++"""An invoice with less than 1.00 left to pay is not open, but the money is still owed."""
++
++from datetime import date
++from decimal import Decimal
++
++import pytest
++
++from invoicing import AllocationStrategy, aging_report, reminders_due
++from ledger_helpers import ledger_with, make_invoice, make_payment
++
++LATE = date(2026, 6, 1)
++
++
++def _ledger_with_rest(paid):
++    ledger = ledger_with(make_invoice("INV-1", "100.00"))
++    ledger.record_payment(make_payment(paid))
++    return ledger
++
++
++@pytest.mark.parametrize("paid", ["99.01", "99.99"])
++def test_a_rest_below_one_is_not_open_or_reminded(paid):
++    ledger = _ledger_with_rest(paid)
++
++    assert ledger.open_invoices(on=LATE) == ()
++    assert ledger.standing("INV-1") == "paid"
++    assert reminders_due(ledger, LATE) == ()
++    assert aging_report(ledger, LATE).rows == ()
++
++
++def test_a_rest_of_exactly_one_is_still_open():
++    ledger = _ledger_with_rest("99.00")
++
++    assert [invoice.number for invoice in ledger.open_invoices(on=LATE)] == ["INV-1"]
++    assert [reminder.open_amount for reminder in reminders_due(ledger, LATE)] == [Decimal("1.00")]
++
++
++def test_a_small_rest_stays_in_the_balance_and_receivables():
++    ledger = _ledger_with_rest("99.60")
++
++    assert ledger.balance("C-1") == Decimal("0.40")
++    assert ledger.receivables() == Decimal("0.40")
++
++
++def test_a_small_rest_can_be_written_off():
++    ledger = _ledger_with_rest("99.60")
++
++    assert ledger.write_off("INV-1", LATE, "rounding").amount == Decimal("0.40")
++    assert ledger.balance("C-1") == Decimal("0.00")
++
++
++@pytest.mark.parametrize("strategy", list(AllocationStrategy))
++def test_a_later_payment_can_settle_a_small_rest(strategy):
++    ledger = _ledger_with_rest("99.60")
++
++    ledger.record_payment(make_payment("0.40", date(2026, 4, 1)), strategy)
++
++    assert ledger.open_amount("INV-1") == Decimal("0.00")

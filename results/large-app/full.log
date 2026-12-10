@@ -1,0 +1,16 @@
+Stopped: the 10-higher-reminder-fees clean Run shows a quota or rate-limit failure. Removed 1 row(s). Run the same command again after the quota resets.
+09-loyal-subscriber-renewal clean rep 1: passed
+09-loyal-subscriber-renewal messy rep 1: passed
+06-tax-rounding clean rep 2: passed
+06-tax-rounding messy rep 2: passed
+07-change-day-counts-as-used clean rep 2: passed
+07-change-day-counts-as-used messy rep 2: passed
+08-small-leftovers-count-as-paid clean rep 2: passed
+08-small-leftovers-count-as-paid messy rep 2: passed
+09-loyal-subscriber-renewal clean rep 2: passed
+agent exited with code 1: _count":0,"result_index":0,"model_usage_since_last_result":{"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":3968,"cacheReadInputTokens":86779,"cacheCreationInputTokens":32173,"webSearchRequests":0,"costUSD":0.1770699,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":1363,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":32173,"canonicalModel":"claude-sonnet-5-5","provider":"firstParty","costBasis":"list"}},"written_at":"2026-12-10T13:02:01.601Z"}
+
+09-loyal-subscriber-renewal messy rep 2: failed
+agent exited with code 1: th_limit":0,"concurrency_limit":0,"budget":0},"by_type":{}},"safety_stops":0,"is_error":true,"num_turns":1,"subtype":"success","api_error_status":429,"api_error_type":"rate_limit_error","api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets 2:20pm (UTC) · out of usage credits","type":"result","duration_ms":654,"uuid":"d636f1ad-628e-4808-b380-fe991dc37941","queued_turn_count":0,"result_index":0,"model_usage_since_last_result":{},"written_at":"2026-12-10T13:02:08.724Z"}
+
+10-higher-reminder-fees clean rep 2: failed
