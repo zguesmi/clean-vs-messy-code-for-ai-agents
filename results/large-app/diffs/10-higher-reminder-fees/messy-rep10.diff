@@ -1,0 +1,30 @@
+--- a/invoicing/payments.py
++++ b/invoicing/payments.py
+@@ -1183,8 +1183,8 @@
+ # Fee charged with the reminder of each level.
+ REMINDER_FEES = {
+     1: Decimal("0.00"),
+-    2: Decimal("5.00"),
+-    3: Decimal("10.00"),
++    2: Decimal("7.50"),
++    3: Decimal("15.00"),
+ }
+ 
+ 
+@@ -1238,7 +1238,6 @@
+     reminder only when its level is above the highest level sent before.
+     """
+     out = []
+-    table = {1: Decimal("0.00"), 2: Decimal("5.00"), 3: Decimal("10.00")}
+     for inv in ledger.invoices(on=on):
+         amt = ledger.open_amount(inv.number, on)
+         lv = calc_reminder(inv, on)
+@@ -1246,7 +1245,7 @@
+             continue
+         if lv and amt > 0 and not ledger.is_disputed(inv.number) and not ledger.has_plan_in_good_standing(inv.number, on):
+             late = max((on - inv.due_date).days, 0)
+-            out.append(Reminder(inv.number, inv.customer.customer_id, lv, late, amt, table[lv]))
++            out.append(Reminder(inv.number, inv.customer.customer_id, lv, late, amt, REMINDER_FEES[lv]))
+     return tuple(out)
+ 
+ 

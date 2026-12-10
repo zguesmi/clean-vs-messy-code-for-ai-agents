@@ -96,3 +96,16 @@ agent exited with code 1: "result_index":0,"model_usage_since_last_result":{"cla
 agent exited with code 1: system":0},"refused":{"depth_limit":0,"concurrency_limit":0,"budget":0},"by_type":{}},"safety_stops":0,"is_error":true,"num_turns":1,"subtype":"success","api_error_status":429,"api_error_type":"rate_limit_error","api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets 9pm (UTC)","type":"result","duration_ms":683,"uuid":"84b83fb7-7891-43ef-ac18-b57438730a06","queued_turn_count":0,"result_index":0,"model_usage_since_last_result":{},"written_at":"2026-12-10T16:39:21.443Z"}
 
 09-loyal-subscriber-renewal messy rep 9: failed
+09-loyal-subscriber-renewal messy rep 9: passed
+10-higher-reminder-fees clean rep 9: passed
+10-higher-reminder-fees messy rep 9: passed
+06-tax-rounding clean rep 10: passed
+06-tax-rounding messy rep 10: passed
+07-change-day-counts-as-used clean rep 10: passed
+07-change-day-counts-as-used messy rep 10: passed
+08-small-leftovers-count-as-paid clean rep 10: passed
+08-small-leftovers-count-as-paid messy rep 10: passed
+09-loyal-subscriber-renewal clean rep 10: passed
+09-loyal-subscriber-renewal messy rep 10: passed
+10-higher-reminder-fees clean rep 10: passed
+10-higher-reminder-fees messy rep 10: passed

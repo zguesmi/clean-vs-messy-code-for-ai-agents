@@ -1,0 +1,57 @@
+--- a/invoicing/subscriptions.py
++++ b/invoicing/subscriptions.py
+@@ -500,6 +500,10 @@
+ SETUP_FEE_SKU_SUFFIX = "-SETUP"
+ 
+ 
++LOYALTY_FROM_RENEWAL = 3
++LOYALTY_DISCOUNT_PERCENT = Decimal("5")
++
++
+ @dataclass(frozen=True)
+ class ScheduledRenewal:
+     """A coming renewal: the period it bills and what it would cost."""
+@@ -541,7 +545,8 @@
+ def renewal_lines(subscription: "Subscription", on: date) -> list[LineItem]:
+     """Return the invoice lines for the billing period that contains a day.
+ 
+-    The first line is the plan. Add-ons follow, then the setup fee if it has
++    The first line is the plan. From the third renewal on, its price is 5%
++    lower. Add-ons follow, then the setup fee if it has
+     not been billed. Add-ons and the setup fee are free during the trial.
+     """
+     price = subscription._rp(on)
+@@ -996,7 +1001,10 @@
+         require_billable(self, on)
+         if self.in_trial(on):
+             return ZERO
+-        return self._plan.price_for(self._seats)
++        price = self._plan.price_for(self._seats)
++        if self._renewal_count + 1 >= LOYALTY_FROM_RENEWAL:
++            price = rnd(price * (HUNDRED - LOYALTY_DISCOUNT_PERCENT) / HUNDRED)
++        return price
+ 
+     def renewal_schedule(self, on: date, count: int) -> tuple[ScheduledRenewal, ...]:
+         """Return a forecast of the next renewals, starting with the period of a day."""
+--- a/tests/test_subscriptions.py
++++ b/tests/test_subscriptions.py
+@@ -468,3 +468,19 @@
+ 
+ def test_subscription_status_has_three_members():
+     assert {status.name for status in SubscriptionStatus} == {"ACTIVE", "PAUSED", "CANCELLED"}
++
++
++def test_the_plan_is_5_percent_cheaper_from_the_third_renewal_on():
++    subscription = _subscription()
++    days = [date(2026, month, 1) for month in (3, 4, 5, 6)]
++
++    prices = []
++    for day in days:
++        preview = subscription.preview_renewal(day)
++        invoice = subscription.renew(day)
++        assert preview == invoice.totals
++        prices.append(invoice.line_items[0].unit_price)
++
++    full = prices[0]
++    reduced = (full * Decimal("0.95")).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
++    assert prices == [full, full, reduced, reduced]

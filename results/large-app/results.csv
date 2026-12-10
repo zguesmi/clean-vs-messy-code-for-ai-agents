@@ -16,7 +16,6 @@ task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,c
 08-small-leftovers-count-as-paid,clean,2,true,true,true,0.4128748,29,68.207,false,387868,9738,316908,70942,13,9,4,82,16
 08-small-leftovers-count-as-paid,messy,2,true,true,true,0.6434859000000002,55,126.18,false,928573,18692,835299,93244,10,13,5,139,33
 09-loyal-subscriber-renewal,clean,2,true,true,true,0.22695940000000003,18,35.219,false,200812,4405,159054,41744,6,5,2,45,3
-09-loyal-subscriber-renewal,messy,2,false,false,true,0.1770699,8,32.632,false,118962,3968,86779,32173,3,3,0,0,0
 10-higher-reminder-fees,clean,2,true,true,true,0.1267756,12,24.196,false,122656,1969,98336,24306,3,7,1,2,2
 10-higher-reminder-fees,messy,2,true,true,true,0.0916405,12,23.414,false,104168,2157,88865,15289,1,5,1,3,4
 06-tax-rounding,clean,3,true,true,true,0.3420884,25,65.621,false,486320,8253,432224,54072,13,9,2,29,8
@@ -44,7 +43,6 @@ task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,c
 07-change-day-counts-as-used,clean,5,true,true,true,0.24798660000000003,18,45.321,false,290065,4586,245666,44381,7,7,3,18,5
 07-change-day-counts-as-used,messy,5,true,true,true,0.3267902,30,69.692,false,382898,8560,330862,52016,3,5,3,64,15
 08-small-leftovers-count-as-paid,clean,5,true,true,true,0.4321702,25,86.864,false,485282,11466,416302,68960,11,5,4,96,13
-08-small-leftovers-count-as-paid,messy,5,false,false,true,,,,true,,,,,,,0,0,0
 09-loyal-subscriber-renewal,clean,5,true,true,true,0.2343433,18,46.711,false,236635,5915,197773,38846,7,5,3,71,5
 09-loyal-subscriber-renewal,messy,5,true,true,true,0.2316679,16,48.097,false,265302,5142,225879,39407,1,4,2,48,9
 10-higher-reminder-fees,clean,5,true,true,true,0.0808459,9,23.099,false,101845,1669,87999,13832,4,5,1,2,2
@@ -52,7 +50,6 @@ task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,c
 06-tax-rounding,clean,6,true,true,true,0.2400634,21,51.866,false,249113,6028,209394,39703,9,9,2,54,6
 06-tax-rounding,messy,6,true,true,true,0.2881614,42,71.252,false,270061,10025,228794,41249,5,8,6,61,14
 07-change-day-counts-as-used,clean,6,true,true,true,0.2328985,19,40.182,false,296600,4332,255585,40995,5,7,3,16,5
-07-change-day-counts-as-used,messy,6,true,true,true,0.3110875,30,62.553,false,319004,7670,267075,51911,3,8,3,83,23
 08-small-leftovers-count-as-paid,clean,6,true,true,true,0.42837739999999996,19,79.783,false,540056,10250,470334,69700,9,7,5,111,22
 08-small-leftovers-count-as-paid,messy,6,true,true,true,0.5601087,49,100.662,false,850604,14167,765107,85467,7,15,5,150,32
 09-loyal-subscriber-renewal,clean,6,true,true,true,0.2302331,18,42.197,false,187795,5609,147951,39830,7,4,3,71,5
@@ -85,4 +82,16 @@ task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,c
 07-change-day-counts-as-used,messy,9,true,true,true,0.38306409999999996,31,65.485,false,534098,8518,471401,62675,3,8,3,80,29
 08-small-leftovers-count-as-paid,clean,9,true,true,true,0.4967149,29,90.417,false,442139,13535,360809,81312,14,5,6,99,17
 08-small-leftovers-count-as-paid,messy,9,true,true,true,0.521407,50,88.871,false,510167,13294,423630,86515,7,16,4,62,31
-09-loyal-subscriber-renewal,clean,9,true,true,true,0.17890670000000003,16,38.933,false,101393,5504,72227,29156,9,3,3,40,5
+09-loyal-subscriber-renewal,messy,9,true,true,true,0.2626692,20,43.097,false,219957,6175,174072,45871,3,8,2,59,11
+10-higher-reminder-fees,clean,9,true,true,true,0.09029200000000001,10,20.159,false,78629,1588,61560,17059,3,4,1,2,2
+10-higher-reminder-fees,messy,9,true,true,true,0.1180983,11,27.362,false,135638,2393,114963,20661,1,6,1,3,4
+06-tax-rounding,clean,10,true,true,true,0.2167522,11,46.193,false,160143,5092,121722,38409,7,6,3,53,8
+06-tax-rounding,messy,10,true,true,true,0.3198325000000001,37,56.904,false,234594,8600,180645,53935,5,9,5,30,11
+07-change-day-counts-as-used,clean,10,true,true,true,0.23206400000000002,15,46.469,false,199683,4683,157300,42369,12,7,3,21,6
+07-change-day-counts-as-used,messy,10,true,true,true,0.340486,34,68.612,false,371378,8874,316340,55018,5,10,3,75,27
+08-small-leftovers-count-as-paid,clean,10,true,true,true,0.436306,35,93.237,false,439056,12944,371620,67416,10,8,4,122,24
+08-small-leftovers-count-as-paid,messy,10,true,true,true,0.6308083999999999,51,98.294,false,645478,13764,535564,109892,7,13,5,139,28
+09-loyal-subscriber-renewal,clean,10,true,true,true,0.26779390000000003,23,412.741,false,321561,8250,283399,38140,10,3,3,90,16
+09-loyal-subscriber-renewal,messy,10,true,true,true,0.1628588,6,25.237,false,118150,3000,87108,31032,1,3,2,26,2
+10-higher-reminder-fees,clean,10,true,true,true,0.0755463,9,16.226,false,98132,1643,85483,12635,2,5,1,2,2
+10-higher-reminder-fees,messy,10,true,true,true,0.10931740000000001,10,23.896,false,121896,2453,103274,18608,5,6,1,3,4
