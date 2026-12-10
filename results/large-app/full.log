@@ -109,3 +109,7 @@ agent exited with code 1: system":0},"refused":{"depth_limit":0,"concurrency_lim
 09-loyal-subscriber-renewal messy rep 10: passed
 10-higher-reminder-fees clean rep 10: passed
 10-higher-reminder-fees messy rep 10: passed
+07-change-day-counts-as-used messy rep 11: passed
+08-small-leftovers-count-as-paid messy rep 11: passed
+09-loyal-subscriber-renewal clean rep 11: passed
+09-loyal-subscriber-renewal messy rep 11: passed

@@ -1,0 +1,63 @@
+--- a/invoicing/subscriptions.py
++++ b/invoicing/subscriptions.py
+@@ -500,6 +500,10 @@
+ SETUP_FEE_SKU_SUFFIX = "-SETUP"
+ 
+ 
++LOYALTY_FIRST_RENEWAL = 3
++LOYALTY_DISCOUNT_PERCENT = Decimal("5")
++
++
+ @dataclass(frozen=True)
+ class ScheduledRenewal:
+     """A coming renewal: the period it bills and what it would cost."""
+@@ -541,7 +545,8 @@
+ def renewal_lines(subscription: "Subscription", on: date) -> list[LineItem]:
+     """Return the invoice lines for the billing period that contains a day.
+ 
+-    The first line is the plan. Add-ons follow, then the setup fee if it has
++    The first line is the plan. From the third renewal on, its price is 5%
++    lower as a loyalty discount. Add-ons follow, then the setup fee if it has
+     not been billed. Add-ons and the setup fee are free during the trial.
+     """
+     price = subscription._rp(on)
+@@ -996,7 +1001,10 @@
+         require_billable(self, on)
+         if self.in_trial(on):
+             return ZERO
+-        return self._plan.price_for(self._seats)
++        price = self._plan.price_for(self._seats)
++        if self._renewal_count + 1 >= LOYALTY_FIRST_RENEWAL:
++            price = rnd(price * (HUNDRED - LOYALTY_DISCOUNT_PERCENT) / HUNDRED)
++        return price
+ 
+     def renewal_schedule(self, on: date, count: int) -> tuple[ScheduledRenewal, ...]:
+         """Return a forecast of the next renewals, starting with the period of a day."""
+--- a/tests/test_subscriptions.py
++++ b/tests/test_subscriptions.py
+@@ -142,6 +142,25 @@
+     assert (first.number, second.number) == ("SUB-C-1-20260201-R001", "SUB-C-1-20260201-R002")
+ 
+ 
++def test_third_and_later_renewals_are_5_percent_cheaper():
++    subscription = _subscription()
++
++    totals = [subscription.renew(date(2026, month, 1)).total for month in (2, 3, 4, 5)]
++
++    assert totals == [Decimal("28.00"), Decimal("28.00"), Decimal("26.60"), Decimal("26.60")]
++
++
++def test_preview_of_the_third_renewal_has_the_loyalty_price():
++    subscription = _subscription()
++    subscription.renew(date(2026, 2, 1))
++    subscription.renew(date(2026, 3, 1))
++
++    preview = subscription.preview_renewal(date(2026, 4, 1))
++
++    assert preview.subtotal == Decimal("26.60")
++    assert preview == subscription.renew(date(2026, 4, 1)).totals
++
++
+ def test_renewal_line_carries_the_plan_code_and_tax_category():
+     plan = Plan("BOOKS", "Book club", Decimal("100.00"), tax_category=TaxCategory.REDUCED)
+ 
