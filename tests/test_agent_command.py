@@ -161,7 +161,7 @@ def test_a_single_json_object_without_a_type_still_gives_cost_and_turns(tmp_path
 
     assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.3, 4, 2.0)
     assert row["files_read"] is None
-    assert row["stream"].endswith("working\n")
+    assert row["stream"] == '{"total_cost_usd": 0.3, "num_turns": 4, "duration_ms": 2000}\n'
     assert row["searches"] is None
 
 
