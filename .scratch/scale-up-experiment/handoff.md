@@ -15,8 +15,8 @@ State on 2026-12-10, for the next session. The tickets are in `issues/`. This fi
 | 15 Duplication Task tracer | resolved. Task 06 in `tasks-large/06-tax-rounding/`. One real Run per variant passed: Clean $0.339 and 28 turns, Messy $0.440 and 50 turns. The Messy Run changed all 4 Copies. Results in `results/large-app/tracer/`. See the ticket comments for ticket 16. |
 | 16 Trap Tasks | resolved. Tasks 09 and 10, and also the duplication Tasks 07 and 08, in `tasks-large/`. All 5 Tasks 06 to 10 now exist. Task 07 needed a change to 6 visible test files in both large variants. The harness now adds up Turns over all result events and turns off background tasks. See the ticket comments for ticket 18. |
 | 17 Current Tasks on the large app | wontfix. The owner cut the experiment to 100 Runs. Tasks 07 and 08 were built in ticket 16 instead. |
-| 18 Pilot | open, blocked by 10, 16 and 20 |
-| 19 Full experiment | open, blocked by 18 |
+| 18 Pilot | resolved. 0.311 USD per Run. Task 09 was blocked by two visible tests, fixed in 472f6f0. Rep count 10. The pilot Runs count as rep 1. |
+| 19 Full experiment | in progress. Runner started on 2026-12-10 with --reps 10 into results/large-app/results.csv. If it exits with code 3, rerun the same command after the quota resets. |
 | 20 Quota-safe runner and report columns | resolved. `python3 -m harness.rounds` runs rounds and stops on the quota. See the ticket comments. |
 
 ## Decisions not in the tickets
