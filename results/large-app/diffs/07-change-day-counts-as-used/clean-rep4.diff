@@ -1,0 +1,73 @@
+--- a/invoicing/subscriptions/changes.py
++++ b/invoicing/subscriptions/changes.py
+@@ -144,8 +144,9 @@
+     """Return what cancelling would credit on each day of the billing period of a day, before tax.
+ 
+     Customers see it as a table: the later they cancel, the less they get
+-    back. The first day credits the whole period price. Every amount is the
+-    one unused_amount gives for that day.
++    back. The first day credits the period price less that day, and the last
++    day credits nothing. Every amount is the one unused_amount gives for that
++    day.
+     """
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+--- a/invoicing/subscriptions/proration.py
++++ b/invoicing/subscriptions/proration.py
+@@ -14,10 +14,10 @@
+ def days_used(period_start: date, on: date) -> int:
+     """Return the days of a billing period that are used up on a day.
+ 
+-    The used days run from the start of the period up to the day of the
+-    change, without that day.
++    The used days run from the start of the period up to and including the
++    day of the change, because the customer has the service on that day.
+     """
+-    return days_between(period_start, on)
++    return days_between(period_start, on) + 1
+ 
+ 
+ def period_days(period_start: date, period_end: date) -> int:
+--- /dev/null
++++ b/tests/test_change_day_is_used.py
+@@ -0,0 +1,40 @@
++"""The day of a change counts as used, because the customer has the service that day."""
++
++from datetime import date
++from decimal import Decimal
++
++import pytest
++
++from conftest import make_customer
++from invoicing import Plan, Subscription, deferred_revenue, earned_revenue
++
++PRO = Plan("PRO", "Pro", Decimal("31.00"))
++BIG = Plan("BIG", "Big", Decimal("62.00"))
++
++
++def _subscription():
++    return Subscription(make_customer(tax_exempt=True), PRO, date(2026, 1, 1))
++
++
++@pytest.mark.parametrize("day, unused", [(1, 30), (11, 20), (30, 1), (31, 0)])
++def test_cancel_and_pause_credit_only_the_days_after_the_change(day, unused):
++    on = date(2026, 1, day)
++
++    for quote in (_subscription().quote_cancellation(on), _subscription().quote_pause(on)):
++        assert (quote.unused_days, quote.amount) == (unused, Decimal(unused))
++    assert _subscription().cancel(on).total == Decimal(unused)
++    assert _subscription().pause(on).total == Decimal(unused)
++
++
++def test_plan_change_settles_only_the_days_after_the_change():
++    change = _subscription().change_plan(BIG, date(2026, 1, 11))
++
++    assert (change.credit, change.charge, change.net) == (Decimal("20.00"), Decimal("40.00"), Decimal("20.00"))
++
++
++def test_revenue_of_the_day_is_earned():
++    subscriptions = [_subscription()]
++    on = date(2026, 1, 11)
++
++    assert earned_revenue(subscriptions, on) == Decimal("11.00")
++    assert deferred_revenue(subscriptions, on) == Decimal("20.00")

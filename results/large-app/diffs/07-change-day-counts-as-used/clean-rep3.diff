@@ -1,0 +1,50 @@
+--- a/invoicing/subscriptions/changes.py
++++ b/invoicing/subscriptions/changes.py
+@@ -144,8 +144,9 @@
+     """Return what cancelling would credit on each day of the billing period of a day, before tax.
+ 
+     Customers see it as a table: the later they cancel, the less they get
+-    back. The first day credits the whole period price. Every amount is the
+-    one unused_amount gives for that day.
++    back. The first day credits the period price less that day, and the last
++    day credits nothing. Every amount is the one unused_amount gives for that
++    day.
+     """
+     start, end = subscription.current_period(on)
+     price = subscription.billed_price_with(subscription.plan, on)
+--- a/invoicing/subscriptions/proration.py
++++ b/invoicing/subscriptions/proration.py
+@@ -14,10 +14,10 @@
+ def days_used(period_start: date, on: date) -> int:
+     """Return the days of a billing period that are used up on a day.
+ 
+-    The used days run from the start of the period up to the day of the
+-    change, without that day.
++    The used days run from the start of the period up to and including the
++    day of the change, because the customer has the service that day.
+     """
+-    return days_between(period_start, on)
++    return days_between(period_start, on) + 1
+ 
+ 
+ def period_days(period_start: date, period_end: date) -> int:
+--- a/tests/test_subscriptions.py
++++ b/tests/test_subscriptions.py
+@@ -245,6 +245,17 @@
+     assert 0 < credit_note.totals.subtotal < Decimal("28.00")
+ 
+ 
++@pytest.mark.parametrize(
++    ("day", "credit"),
++    [(1, "27.00"), (10, "18.00"), (28, "0.00")],
++)
++def test_the_day_of_the_change_counts_as_used(day, credit):
++    # February 2026 has 28 days and the plan costs 28.00, so every unused day credits 1.00.
++    credit_note = _subscription().cancel(date(2026, 2, day))
++
++    assert credit_note.totals.subtotal == Decimal(credit)
++
++
+ def test_cancel_ends_the_subscription():
+     subscription = _subscription()
+ 

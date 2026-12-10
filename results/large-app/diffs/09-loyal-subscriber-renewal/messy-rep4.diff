@@ -1,0 +1,68 @@
+--- a/invoicing/subscriptions.py
++++ b/invoicing/subscriptions.py
+@@ -524,18 +524,35 @@
+         raise SubscriptionError(f"the term of {term} periods is over")
+ 
+ 
++LOYALTY_FROM_RENEWAL = 3
++
++
++LOYALTY_DISCOUNT_RATE = Decimal("0.05")
++
++
++def loyalty_price(price: Decimal, renewal_number: int) -> Decimal:
++    """Return a plan price as billed by the renewal with this number, counted from 1.
++
++    From renewal LOYALTY_FROM_RENEWAL on, LOYALTY_DISCOUNT_RATE comes off.
++    """
++    if renewal_number < LOYALTY_FROM_RENEWAL:
++        return price
++    return rnd(price * (1 - LOYALTY_DISCOUNT_RATE))
++
++
+ def renewal_price(subscription: "Subscription", on: date) -> Decimal:
+     """Return the price, before tax, of the plan for the billing period that contains a day.
+ 
+-    The price covers the seats of the subscription. It is zero during the
+-    trial. Add-ons and the setup fee are separate lines.
++    The price covers the seats of the subscription, with the loyalty discount
++    from the third renewal on. It is zero during the trial. Add-ons and the
++    setup fee are separate lines.
+ 
+     Raise SubscriptionError if the subscription cannot be billed on that day.
+     """
+     require_billable(subscription, on)
+     if subscription.in_trial(on):
+         return ZERO
+-    return subscription.plan.price_for(subscription.seats)
++    return loyalty_price(subscription.plan.price_for(subscription.seats), subscription.renewal_count + 1)
+ 
+ 
+ def renewal_lines(subscription: "Subscription", on: date) -> list[LineItem]:
+@@ -891,8 +908,15 @@
+         return plan.price_for(self._seats) + sum_amounts(add_on.price for add_on in self._add_ons.values())
+ 
+     def billed_price_with(self, plan: Plan, on: date) -> Decimal:
+-        """Return what a period on a plan costs on a day: zero during the trial, else price_with."""
+-        return Decimal("0.00") if self.in_trial(on) else self.price_with(plan)
++        """Return what a period on a plan costs on a day: zero during the trial, else price_with.
++
++        The loyalty discount comes off the plan price when the latest renewal
++        had it, so that credits match what was billed.
++        """
++        if self.in_trial(on):
++            return Decimal("0.00")
++        list_price = plan.price_for(self._seats)
++        return self.price_with(plan) - list_price + loyalty_price(list_price, self._renewal_count)
+ 
+     def tenure_months(self, on: date) -> int:
+         """Return the whole months from the start of the subscription to a day. Zero before the start."""
+@@ -996,7 +1020,7 @@
+         require_billable(self, on)
+         if self.in_trial(on):
+             return ZERO
+-        return self._plan.price_for(self._seats)
++        return loyalty_price(self._plan.price_for(self._seats), self._renewal_count + 1)
+ 
+     def renewal_schedule(self, on: date, count: int) -> tuple[ScheduledRenewal, ...]:
+         """Return a forecast of the next renewals, starting with the period of a day."""

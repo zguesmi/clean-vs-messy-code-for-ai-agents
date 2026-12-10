@@ -16,7 +16,7 @@ State on 2026-12-10, for the next session. The tickets are in `issues/`. This fi
 | 16 Trap Tasks | resolved. Tasks 09 and 10, and also the duplication Tasks 07 and 08, in `tasks-large/`. All 5 Tasks 06 to 10 now exist. Task 07 needed a change to 6 visible test files in both large variants. The harness now adds up Turns over all result events and turns off background tasks. See the ticket comments for ticket 18. |
 | 17 Current Tasks on the large app | wontfix. The owner cut the experiment to 100 Runs. Tasks 07 and 08 were built in ticket 16 instead. |
 | 18 Pilot | resolved. 0.311 USD per Run. Task 09 was blocked by two visible tests, fixed in 472f6f0. Rep count 10. The pilot Runs count as rep 1. |
-| 19 Full experiment | in progress. 18 of 100 Runs done. The quota ran out at 13:02 UTC on 2026-12-10. Rerun the command in the ticket comments after the reset. |
+| 19 Full experiment | in progress. 54 of 100 Runs done. The quota ran out at 15:22 UTC on 2026-12-10, reset 19:20 UTC. Rerun the command in the ticket comments after the reset. |
 | 20 Quota-safe runner and report columns | resolved. `python3 -m harness.rounds` runs rounds and stops on the quota. See the ticket comments. |
 
 ## Decisions not in the tickets

@@ -1,0 +1,78 @@
+--- a/invoicing/subscriptions.py
++++ b/invoicing/subscriptions.py
+@@ -498,6 +498,11 @@
+ 
+ 
+ SETUP_FEE_SKU_SUFFIX = "-SETUP"
++
++
++# From this renewal on, the plan price of a renewal is reduced by this percentage.
++LOYALTY_FROM_RENEWAL = 3
++LOYALTY_PERCENT_OFF = Decimal("5")
+ 
+ 
+ @dataclass(frozen=True)
+@@ -977,7 +982,8 @@
+         """Bill the period that contains a day and return the invoice.
+ 
+         The invoice carries the plan, the add-ons, the setup fee when it is
+-        due, and the coupon when it has periods left.
++        due, and the coupon when it has periods left. From the third renewal
++        on, the plan price is 5% lower.
+ 
+         Raise SubscriptionError if the subscription cannot be billed on that
+         day: it is not active, it ended, or its term is used up.
+@@ -996,7 +1002,10 @@
+         require_billable(self, on)
+         if self.in_trial(on):
+             return ZERO
+-        return self._plan.price_for(self._seats)
++        price = self._plan.price_for(self._seats)
++        if self._renewal_count + 1 >= LOYALTY_FROM_RENEWAL:
++            price = rnd(price * (HUNDRED - LOYALTY_PERCENT_OFF) / HUNDRED)
++        return price
+ 
+     def renewal_schedule(self, on: date, count: int) -> tuple[ScheduledRenewal, ...]:
+         """Return a forecast of the next renewals, starting with the period of a day."""
+--- /dev/null
++++ b/tests/test_loyalty_renewal_discount.py
+@@ -0,0 +1,39 @@
++from datetime import date
++from decimal import Decimal
++
++from conftest import make_customer
++from invoicing import AddOn, Plan, Subscription
++
++PLAN = Plan("PRO", "Pro", Decimal("30.00"))
++
++
++def _subscription():
++    return Subscription(make_customer(tax_exempt=True), PLAN, date(2026, 1, 1))
++
++
++def test_the_plan_price_is_five_percent_lower_from_the_third_renewal_on():
++    subscription = _subscription()
++
++    totals = [subscription.renew(date(2026, month, 1)).total for month in (1, 2, 3, 4)]
++
++    assert totals == [Decimal("30.00"), Decimal("30.00"), Decimal("28.50"), Decimal("28.50")]
++
++
++def test_the_preview_of_the_third_renewal_matches_its_invoice():
++    subscription = _subscription()
++    subscription.renew(date(2026, 1, 1))
++    subscription.renew(date(2026, 2, 1))
++
++    preview = subscription.preview_renewal(date(2026, 3, 1))
++
++    assert preview.total == Decimal("28.50")
++    assert preview == subscription.renew(date(2026, 3, 1)).totals
++
++
++def test_add_ons_keep_their_price():
++    subscription = _subscription()
++    subscription.add_add_on(AddOn("SUP", "Support", Decimal("10.00")))
++    subscription.renew(date(2026, 1, 1))
++    subscription.renew(date(2026, 2, 1))
++
++    assert subscription.renew(date(2026, 3, 1)).total == Decimal("38.50")
