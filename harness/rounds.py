@@ -24,7 +24,7 @@ from pathlib import Path
 from harness.run import (
     DEFAULT_RESULTS_PATH, DIFFS_DIR_NAME, TASKS_DIR, VARIANTS_DIR,
     add_experiment_arguments, agent_command_from, all_tasks, all_variants, diff_path, exit_on_sigterm,
-    kill_process_group,
+    kill_process_group, stream_path,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -113,7 +113,7 @@ def _is_failed_run(row: dict) -> bool:
 
 
 def _remove_rows(results_path: Path, diffs_dir: Path, indexes: list[int]) -> None:
-    """Rewrite the results file without the rows at these indexes, then delete their diffs."""
+    """Rewrite the results file without the rows at these indexes, then delete their diffs and streams."""
     if not indexes:
         return
     with results_path.open(newline="") as file:
@@ -130,6 +130,7 @@ def _remove_rows(results_path: Path, diffs_dir: Path, indexes: list[int]) -> Non
     os.replace(new_path, results_path)
     for row in removed:
         diff_path(diffs_dir, row["task"], row["variant"], row["rep"]).unlink(missing_ok=True)
+        stream_path(diffs_dir, row["task"], row["variant"], row["rep"]).unlink(missing_ok=True)
 
 
 def _run_count(results_path: Path, task: str, variant: str) -> int:

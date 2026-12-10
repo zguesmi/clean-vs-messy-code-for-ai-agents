@@ -71,7 +71,9 @@ def test_rounds_stop_on_a_usage_limit_error_and_remove_the_failed_run(tmp_path):
 
     assert status == QUOTA_STOP_STATUS
     assert [(row["variant"], row["rep"]) for row in _read_rows(results)] == [("clean", "1")]
-    assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == ["clean-rep1.diff"]
+    assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == [
+        "clean-rep1.diff", "clean-rep1.jsonl",
+    ]
 
 
 def test_rounds_kill_a_run_at_once_when_its_log_says_the_usage_limit_is_reached(tmp_path):
@@ -124,7 +126,8 @@ def test_a_restart_after_the_quota_resets_continues_from_the_results_file(tmp_pa
         ("clean", "1"), ("messy", "1"), ("clean", "2"), ("messy", "2"),
     ]
     assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == [
-        "clean-rep1.diff", "clean-rep2.diff", "messy-rep1.diff", "messy-rep2.diff",
+        "clean-rep1.diff", "clean-rep1.jsonl", "clean-rep2.diff", "clean-rep2.jsonl",
+        "messy-rep1.diff", "messy-rep1.jsonl", "messy-rep2.diff", "messy-rep2.jsonl",
     ]
 
 

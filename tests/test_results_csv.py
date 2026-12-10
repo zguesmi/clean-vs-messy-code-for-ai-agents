@@ -52,6 +52,18 @@ def test_experiment_appends_to_existing_results(tmp_path):
     assert [row["passed"] for row in _read_rows(results)] == ["true", "false"]
 
 
+def test_experiment_saves_the_raw_agent_stdout_next_to_each_diff(tmp_path):
+    results = tmp_path / "results.csv"
+    diffs = tmp_path / "diffs"
+    agent = [sys.executable, "-c", "import sys; sys.stdin.read(); print('{\"type\": \"result\", \"num_turns\": 3}')"]
+
+    run_experiment([TASK], ["clean"], reps=1, agent_command=agent, results_path=results, diffs_dir=diffs)
+    run_experiment([TASK], ["messy"], reps=1, agent_command=DO_NOTHING_AGENT, results_path=results, diffs_dir=diffs)
+
+    assert (diffs / TASK / "clean-rep1.jsonl").read_text() == '{"type": "result", "num_turns": 3}\n'
+    assert (diffs / TASK / "messy-rep1.jsonl").exists()
+
+
 def test_experiment_saves_each_run_diff_named_by_task_variant_and_rep(tmp_path):
     results = tmp_path / "results.csv"
     diffs = tmp_path / "diffs"

@@ -167,10 +167,16 @@ def diff_path(diffs_dir: Path, task: str, variant: str, rep: int | str) -> Path:
     return diffs_dir / task / f"{variant}-rep{rep}.diff"
 
 
+def stream_path(diffs_dir: Path, task: str, variant: str, rep: int | str) -> Path:
+    """Where the raw agent stdout of one Run goes: <diffs_dir>/<task>/<variant>-rep<rep>.jsonl."""
+    return diffs_dir / task / f"{variant}-rep{rep}.jsonl"
+
+
 def _save_diff(diffs_dir: Path, row: dict) -> None:
     path = diff_path(diffs_dir, row["task"], row["variant"], row["rep"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(row["diff"], encoding="utf-8")
+    stream_path(diffs_dir, row["task"], row["variant"], row["rep"]).write_text(row["stream"], encoding="utf-8")
 
 
 def _append_row(results_path: Path, row: dict) -> None:
@@ -306,7 +312,8 @@ def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: fl
             kill_process_group(agent.pid)
             agent.wait()
             print(f"agent killed after {timeout_s} s", file=sys.stderr)
-            return {**_agent_stats({}, None, None), "capped": True}
+            stdout_file.seek(0)
+            return {**_agent_stats({}, None, None), "capped": True, "stream": stdout_file.read()}
         except BaseException:
             # Something stops the harness itself, for example the round runner.
             # The agent runs in its own session, so the harness must kill it.
@@ -318,7 +325,7 @@ def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: fl
         stdout = stdout_file.read()
     if agent.returncode != 0:
         print(f"agent exited with code {agent.returncode}: {stdout[-500:]}", file=sys.stderr)
-    return _agent_stats(*_parse_agent_stream(stdout, workdir))
+    return {**_agent_stats(*_parse_agent_stream(stdout, workdir)), "stream": stdout}
 
 
 def kill_process_group(group_id: int, signal_number: int = signal.SIGKILL) -> None:
