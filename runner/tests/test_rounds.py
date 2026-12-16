@@ -165,7 +165,7 @@ def test_the_command_line_exits_with_the_quota_status_on_the_usage_limit_fake_ag
          "--out", str(results), "--diffs-dir", str(tmp_path / "diffs"),
          "--variants-dir", str(VARIANTS_DIR), "--tasks-dir", str(SMALL_TASKS_DIR),
          "--tasks", TASK, "--variants", "small-clean-codebase"],
-        cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True,
+        cwd=REPO_ROOT, capture_output=True, text=True,
     )
 
     assert finished.returncode == QUOTA_STOP_STATUS, finished.stderr
