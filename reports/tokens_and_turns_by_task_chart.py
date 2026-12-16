@@ -1,11 +1,16 @@
 """Draw average tokens and turns per run for each feature, clean against messy.
 
-Usage: python3 reports/large/tokens_and_turns_by_task_chart.py results/large/results.csv out.png
+Usage: python3 -m reports.tokens_and_turns_by_task_chart large
+       python3 -m reports.tokens_and_turns_by_task_chart small
+
+Reads results/<app>/results.csv and writes reports/<app>/tokens-and-turns-by-task.png.
+Needs matplotlib, listed in reports/requirements.txt.
 """
 import csv
 import statistics
 import sys
 import textwrap
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -13,13 +18,24 @@ import matplotlib.pyplot as plt
 
 CLEAN, MESSY = "#6648df", "#f6aa33"
 INK, INK2 = "#191919", "#666666"
-FEATURES = [
-    ("06-tax-rounding", "Round half cents of tax to the nearest even cent"),
-    ("07-change-day-counts-as-used", "Charge customers for the day they change, pause or cancel a subscription"),
-    ("08-small-leftovers-count-as-paid", "Ignore unpaid amounts under 1.00"),
-    ("09-loyal-subscriber-renewal", "Give subscribers 5% off the price from their third renewal on"),
-    ("10-higher-reminder-fees", "Raise the fees for late payment reminders"),
-]
+REPO_ROOT = Path(__file__).resolve().parent.parent
+# Each app has its size and its features, as (task, label) pairs.
+APPS = {
+    "large": ("13k lines", [
+        ("06-tax-rounding", "Round half cents of tax to the nearest even cent"),
+        ("07-change-day-counts-as-used", "Charge customers for the day they change, pause or cancel a subscription"),
+        ("08-small-leftovers-count-as-paid", "Ignore unpaid amounts under 1.00"),
+        ("09-loyal-subscriber-renewal", "Give subscribers 5% off the price from their third renewal on"),
+        ("10-higher-reminder-fees", "Raise the fees for late payment reminders"),
+    ]),
+    "small": ("900 lines", [
+        ("01-bulk-discount", "Take 10% off a line with 10 or more units"),
+        ("02-platinum-tier", "Add a Platinum customer tier above Gold"),
+        ("03-product-code-matching", "Ignore case, spaces and dashes in product codes"),
+        ("04-zero-rated-discount-tax", "Spread discounts over zero-rated items too"),
+        ("05-late-fee-after-due-date", "Charge late fees only after the due date"),
+    ]),
+}
 # Metric name, center of its pair of bars, hatch, value of one run, label format.
 METRICS = [
     ("Tokens", -0.197, None, lambda run: int(run["input_tokens"]) + int(run["output_tokens"]),
@@ -28,7 +44,11 @@ METRICS = [
 ]
 WIDTH = 0.175
 
-with open(sys.argv[1], newline="") as file:
+if len(sys.argv) != 2 or sys.argv[1] not in APPS:
+    sys.exit(__doc__)
+app = sys.argv[1]
+SIZE, FEATURES = APPS[app]
+with open(REPO_ROOT / "results" / app / "results.csv", newline="") as file:
     runs = list(csv.DictReader(file))
 
 fig, ax = plt.subplots(figsize=(13.4, 8.7))
@@ -64,10 +84,10 @@ fig.text(0.03, 0.953, "How codebase quality affects AI coding agent efficiency",
 fig.text(0.03, 0.917, "Comparison of AI coding agent effort in clean vs messy codebases", fontsize=13, color=INK2)
 fig.text(0.03, 0.025, "\n".join([
     "- Agent: Sonnet 5.5 in Claude Code.",
-    "- Codebase: a billing app of 13k lines.",
+    f"- Codebase: a billing app of {SIZE}.",
     "- Runs: 10 runs of the same task per feature and codebase, 100 in total.",
     "- Tokens = input (with cache) + output.",
     "- Turns = tool calls + 1.",
     "- Tokens and turns use separate scales.",
 ]), fontsize=10.5, linespacing=1.5, color=INK2)
-fig.savefig(sys.argv[2], dpi=150, facecolor="white")
+fig.savefig(REPO_ROOT / "reports" / app / "tokens-and-turns-by-task.png", dpi=150, facecolor="white")

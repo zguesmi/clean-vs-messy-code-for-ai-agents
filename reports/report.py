@@ -19,9 +19,9 @@ DEFAULT_RESULTS_PATH = RESULTS_DIR / "large" / "results.csv"
 DEFAULT_CHART_PATH = REPORTS_DIR / "large" / "overall-averages.png"
 DEFAULT_TABLE_PATH = REPORTS_DIR / "large" / "per_task.md"
 
-# Bar colors: categorical slots 1 and 2 of the dataviz reference palette.
+# Bar colors, the same as in tokens_and_turns_by_task_chart.py.
 # Text never uses these.
-VARIANT_COLORS = {"clean": "#257de0", "messy": "#f47230"}
+VARIANT_COLORS = {"clean": "#6648df", "messy": "#f6aa33"}
 # Old results name the variants "clean" and "messy". New ones name them
 # "large-clean-codebase" and so on, so the kind is found inside the name.
 OTHER_VARIANT_COLOR = "#999999"
