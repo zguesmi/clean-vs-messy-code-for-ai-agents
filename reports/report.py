@@ -127,7 +127,7 @@ def per_task_table(runs: list[dict]) -> str:
 def spread_table(runs: list[dict], column: str, decimals: int) -> str:
     """A markdown table of one number column per task per variant, with an all-tasks row.
 
-    Each cell is the mean, then min to max, the sample standard deviation and the
+    Each cell is the mean ± the sample standard deviation, then min to max and the
     number of runs that recorded the column. Empty cells are left out.
     """
     return _task_table(runs, lambda variant_runs: _spread_cell(_numbers(variant_runs, column), decimals))
@@ -143,8 +143,8 @@ def report_tables(runs: list[dict]) -> str:
         ("Searches per run", spread_table(runs, "searches", decimals=1)),
     ]
     note = (
-        "Cost, turn, files read and search cells show the mean, then min to max, the sample standard"
-        " deviation and n, the number of runs that recorded the value.\n"
+        "Cost, turn, files read and search cells show the mean ± the sample standard deviation, then"
+        " min to max and n, the number of runs that recorded the value.\n"
     )
     mixed_note = _mixed_files_read_note(runs)
     if mixed_note:
@@ -206,8 +206,8 @@ def _spread_cell(values: list[float], decimals: int) -> str:
         return "n/a"
     stdev = f"{statistics.stdev(values):.{decimals}f}" if len(values) >= 2 else "n/a"
     return (
-        f"{statistics.mean(values):.{decimals}f} ({min(values):.{decimals}f} to {max(values):.{decimals}f},"
-        f" sd {stdev}, n={len(values)})"
+        f"{statistics.mean(values):.{decimals}f} ± {stdev} ({min(values):.{decimals}f} to {max(values):.{decimals}f},"
+        f" n={len(values)})"
     )
 
 
@@ -284,7 +284,7 @@ def _draw_figure(plt, summary, variants, colors, task_count, panels):
         axis.text(0, 1.02, hint, transform=axis.transAxes, fontsize=13, color=TEXT_SECONDARY)
     figure.text(
         0.04, 0.012,
-        "n = runs counted. Capped = runs stopped at the 40-turn or 15-minute cap.\n"
+        "n = runs counted. Capped = runs stopped at 40 model responses or 15 minutes.\n"
         "A run succeeds when the hidden tests and the visible tests pass and the agent\n"
         "stays within its caps. Each average counts only the runs that recorded it, so a\n"
         "run killed at the time cap drops out of cost, turns, tokens and files read.\n"

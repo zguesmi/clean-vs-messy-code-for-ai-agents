@@ -11,8 +11,8 @@ TASKS = [
     ("06-tax-rounding", "06 Tax rounding", "rule in 4 copies"),
     ("07-change-day-counts-as-used", "07 Change day counts as used", "rule in 4 copies"),
     ("08-small-leftovers-count-as-paid", "08 Small leftovers count as paid", "rule in 4 copies"),
-    ("09-loyal-subscriber-renewal", "09 Loyal subscriber renewal", "dead-code trap"),
-    ("10-higher-reminder-fees", "10 Higher reminder fees", "misleading-name trap"),
+    ("09-loyal-subscriber-renewal", "09 Loyal subscriber renewal", "unused function nearby"),
+    ("10-higher-reminder-fees", "10 Higher reminder fees", "misleading function name"),
     (None, "All tasks", "50 runs per variant"),
 ]
 

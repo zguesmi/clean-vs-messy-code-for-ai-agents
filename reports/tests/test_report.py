@@ -182,9 +182,9 @@ def test_spread_table_shows_mean_range_and_sample_stdev_per_task_and_variant(tmp
     assert table == (
         "| Task | Clean | Messy |\n"
         "| --- | --- | --- |\n"
-        "| 01-a | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.500 (0.500 to 0.500, sd n/a, n=1) |\n"
-        "| 02-b | n/a | 0.200 (0.200 to 0.200, sd n/a, n=1) |\n"
-        "| All tasks | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.350 (0.200 to 0.500, sd 0.212, n=2) |\n"
+        "| 01-a | 0.200 ± 0.141 (0.100 to 0.300, n=2) | 0.500 ± n/a (0.500 to 0.500, n=1) |\n"
+        "| 02-b | n/a | 0.200 ± n/a (0.200 to 0.200, n=1) |\n"
+        "| All tasks | 0.200 ± 0.141 (0.100 to 0.300, n=2) | 0.350 ± 0.212 (0.200 to 0.500, n=2) |\n"
     )
 
 
@@ -197,7 +197,7 @@ def test_spread_table_of_turns_uses_one_decimal(tmp_path):
 
     table = spread_table(load_runs(path), "turns", decimals=1)
 
-    assert "| 01-a | 13.0 (10.0 to 16.0, sd 3.0, n=3) |" in table
+    assert "| 01-a | 13.0 ± 3.0 (10.0 to 16.0, n=3) |" in table
 
 
 def test_report_table_file_holds_success_cost_and_turns_tables(tmp_path):
@@ -214,9 +214,9 @@ def test_report_table_file_holds_success_cost_and_turns_tables(tmp_path):
     text = table.read_text()
     assert "## Success rate\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 100% (2/2) | 0% (0/1) |" in text
     assert "## Cost per run in USD" in text
-    assert "| 01-a | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.500 (0.500 to 0.500, sd n/a, n=1) |" in text
+    assert "| 01-a | 0.200 ± 0.141 (0.100 to 0.300, n=2) | 0.500 ± n/a (0.500 to 0.500, n=1) |" in text
     assert "## Turns per run" in text
-    assert "| 01-a | 15.0 (10.0 to 20.0, sd 7.1, n=2) | 40.0 (40.0 to 40.0, sd n/a, n=1) |" in text
+    assert "| 01-a | 15.0 ± 7.1 (10.0 to 20.0, n=2) | 40.0 ± n/a (40.0 to 40.0, n=1) |" in text
 
 
 def test_report_draws_the_chart_from_rows_with_the_new_columns(tmp_path):
@@ -251,8 +251,8 @@ def test_report_tables_show_searches_next_to_files_read(tmp_path):
 
     text = report_tables(load_runs(results))
 
-    assert "## Files read per run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 6.0 (6.0 to 6.0" in text
-    assert "## Searches per run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 3.0 (3.0 to 3.0" in text
+    assert "## Files read per run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 6.0 ± n/a (6.0 to 6.0" in text
+    assert "## Searches per run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 3.0 ± n/a (3.0 to 3.0" in text
     assert text.index("## Files read per run") < text.index("## Searches per run")
     assert "commit 8c8ce30" not in text
 

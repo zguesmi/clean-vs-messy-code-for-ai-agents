@@ -5,6 +5,7 @@ Usage: python3 reports/large/copied_rules_chart.py results/large/results.csv rep
 import csv
 import statistics
 import sys
+from decimal import ROUND_HALF_UP, Decimal
 
 import matplotlib
 matplotlib.use("Agg")
@@ -17,7 +18,7 @@ with open(src, newline="") as file:
 CLEAN, MESSY = "#257de0", "#f47230"
 INK, INK2 = "#191919", "#666666"
 GROUPS = [("Rule copied\nin 4 places", ("06", "07", "08")), ("Other\nchanges", ("09", "10"))]
-PANELS = [("cost_usd", "Cost per run", lambda v: f"${v:.2f}"), ("turns", "Turns per run", lambda v: f"{v:.0f}")]
+PANELS = [("cost_usd", "Cost per run", lambda v: f"${v:.2f}"), ("turns", "Turns per run", lambda v: str(Decimal(f"{v:.6f}").quantize(Decimal("0.1"), ROUND_HALF_UP)))]
 
 
 def mean(variant, key, tasks):
@@ -46,10 +47,10 @@ for ax, (key, title, fmt) in zip(axes, PANELS):
     ax.spines["bottom"].set_color("#cccccc")
 
 fig.text(0.06, 0.875, "Copied rules made the\nAI agent work harder", fontsize=26, fontweight="bold", color=INK)
-fig.text(0.06, 0.83, "Same app, clean and messy version. All 100 runs passed.", fontsize=14, color=INK2)
+fig.text(0.06, 0.83, "Same app, clean and messy variant. All 100 runs passed.", fontsize=14, color=INK2)
 fig.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=CLEAN, label="Clean code"),
                     plt.Rectangle((0, 0), 1, 1, color=MESSY, label="Messy code")],
            loc="upper left", bbox_to_anchor=(0.045, 0.805), ncol=2, frameon=False, fontsize=14)
-fig.text(0.06, 0.04, "Averages. 13,500-line app, Sonnet 5.5 in Claude Code, 10 runs per change and version.\n"
+fig.text(0.06, 0.04, "Averages. 13,500-line app, Sonnet 5.5 in Claude Code, 10 runs per change and variant.\n"
          "3 changes touch a copied rule, 2 do not. Turns = tool calls + 1. Cost = API price estimate.", fontsize=11, color=INK2, linespacing=1.5)
 fig.savefig(out, dpi=150, facecolor="white")

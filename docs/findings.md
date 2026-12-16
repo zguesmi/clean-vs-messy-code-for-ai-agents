@@ -19,27 +19,27 @@ A turn is a tool call plus 1, as `GLOSSARY.md` defines it.
 
 ### Is the gap larger than the random variation between reps?
 
-`docs/method.md` explains the check in "Gap or random variation". Each cell shows mean, standard deviation and min to max over 10 runs.
+`docs/method.md` explains the check in "Gap or random variation". Each cell shows the mean ± the standard deviation, then min to max, over 10 runs. The standard deviation shows how far the runs typically fall from their mean.
 
 Cost per run in USD:
 
 | Task | Clean | Messy | Messy minus clean | Larger than spread |
 |---|---|---|---|---|
-| 06 tax rounding, 4 copies | 0.298, sd 0.058, 0.217 to 0.398 | 0.315, sd 0.059, 0.253 to 0.424 | +0.017 (+6%) | No |
-| 07 change day counts as used, 4 copies | 0.263, sd 0.033, 0.232 to 0.346 | 0.333, sd 0.040, 0.262 to 0.383 | +0.071 (+27%) | Yes |
-| 08 small leftovers count as paid, 4 copies | 0.447, sd 0.046, 0.389 to 0.531 | 0.579, sd 0.076, 0.495 to 0.705 | +0.133 (+30%) | Yes |
-| 09 loyal subscriber renewal, dead code | 0.264, sd 0.030, 0.227 to 0.314 | 0.222, sd 0.028, 0.163 to 0.263 | -0.042 (-16%) | Yes |
-| 10 higher reminder fees, misleading name | 0.088, sd 0.019, 0.062 to 0.127 | 0.100, sd 0.011, 0.084 to 0.118 | +0.012 (+14%) | No |
+| 06 tax rounding, 4 copies | 0.298 ± 0.058, 0.217 to 0.398 | 0.315 ± 0.059, 0.253 to 0.424 | +0.017 (+6%) | No |
+| 07 change day counts as used, 4 copies | 0.263 ± 0.033, 0.232 to 0.346 | 0.333 ± 0.040, 0.262 to 0.383 | +0.071 (+27%) | Yes |
+| 08 small leftovers count as paid, 4 copies | 0.447 ± 0.046, 0.389 to 0.531 | 0.579 ± 0.076, 0.495 to 0.705 | +0.133 (+30%) | Yes |
+| 09 loyal subscriber renewal, dead code | 0.264 ± 0.030, 0.227 to 0.314 | 0.222 ± 0.028, 0.163 to 0.263 | -0.042 (-16%) | Yes |
+| 10 higher reminder fees, misleading name | 0.088 ± 0.019, 0.062 to 0.127 | 0.100 ± 0.011, 0.084 to 0.118 | +0.012 (+14%) | No |
 
 Turns per run:
 
 | Task | Clean | Messy | Messy minus clean | Larger than spread |
 |---|---|---|---|---|
-| 06 tax rounding | 18.7, sd 4.9, 11 to 26 | 40.1, sd 4.7, 33 to 47 | +21.4 | Yes |
-| 07 change day counts as used | 18.0, sd 4.3, 8 to 24 | 29.8, sd 6.4, 16 to 37 | +11.8 | Yes |
-| 08 small leftovers count as paid | 27.8, sd 8.1, 16 to 39 | 51.4, sd 3.9, 44 to 57 | +23.6 | Yes |
-| 09 loyal subscriber renewal | 22.8, sd 4.1, 18 to 29 | 13.5, sd 3.9, 6 to 20 | -9.3 | Yes |
-| 10 higher reminder fees | 10.1, sd 1.1, 9 to 12 | 12.4, sd 1.8, 10 to 15 | +2.3 | Yes |
+| 06 tax rounding | 18.7 ± 4.9, 11 to 26 | 40.1 ± 4.7, 33 to 47 | +21.4 | Yes |
+| 07 change day counts as used | 18.0 ± 4.3, 8 to 24 | 29.8 ± 6.4, 16 to 37 | +11.8 | Yes |
+| 08 small leftovers count as paid | 27.8 ± 8.1, 16 to 39 | 51.4 ± 3.9, 44 to 57 | +23.6 | Yes |
+| 09 loyal subscriber renewal | 22.8 ± 4.0, 18 to 29 | 13.5 ± 3.9, 6 to 20 | -9.3 | Yes |
+| 10 higher reminder fees | 10.1 ± 1.1, 9 to 12 | 12.4 ± 1.8, 10 to 15 | +2.3 | Yes |
 
 On the 3 duplication tasks, messy took 66% to 114% more turns, and the gap is larger than the spread on all 3. Cost rose by more than the spread on tasks 07 and 08, by 27% and 30%. On task 06, messy took twice the turns at about the same cost. Input tokens on task 06 were the same on both variants, 385,008 and 388,527.
 
@@ -101,27 +101,27 @@ Input tokens include cache reads and cache writes. Diff size is lines added plus
 
 ### Is the gap larger than the random variation between reps?
 
-`docs/method.md` explains the check in "Gap or random variation". Each cell shows mean, standard deviation and min to max over 10 runs.
+`docs/method.md` explains the check in "Gap or random variation". Each cell shows the mean ± the standard deviation, then min to max, over 10 runs. The standard deviation shows how far the runs typically fall from their mean.
 
 Cost per run in USD:
 
 | Task | Clean | Messy | Messy minus clean | Larger than spread |
 |---|---|---|---|---|
-| 01 bulk discount | 0.204, sd 0.039, 0.145 to 0.285 | 0.202, sd 0.044, 0.132 to 0.278 | -0.002 | No |
-| 02 platinum tier | 0.190, sd 0.033, 0.166 to 0.279 | 0.218, sd 0.033, 0.140 to 0.255 | +0.028 | No |
-| 03 product code matching | 0.132, sd 0.026, 0.105 to 0.198 | 0.184, sd 0.034, 0.107 to 0.219 | +0.051 | Yes |
-| 04 zero-rated discount tax | 0.177, sd 0.021, 0.143 to 0.212 | 0.217, sd 0.013, 0.202 to 0.239 | +0.040 | Yes |
-| 05 late fee after due date | 0.075, sd 0.011, 0.064 to 0.092 | 0.109, sd 0.023, 0.075 to 0.162 | +0.034 | Yes |
+| 01 bulk discount | 0.204 ± 0.039, 0.145 to 0.285 | 0.202 ± 0.044, 0.132 to 0.278 | -0.002 | No |
+| 02 platinum tier | 0.190 ± 0.033, 0.166 to 0.279 | 0.218 ± 0.033, 0.140 to 0.255 | +0.028 | No |
+| 03 product code matching | 0.132 ± 0.026, 0.105 to 0.198 | 0.184 ± 0.034, 0.107 to 0.219 | +0.051 | Yes |
+| 04 zero-rated discount tax | 0.177 ± 0.021, 0.143 to 0.212 | 0.217 ± 0.013, 0.202 to 0.239 | +0.040 | Yes |
+| 05 late fee after due date | 0.075 ± 0.011, 0.064 to 0.092 | 0.109 ± 0.023, 0.075 to 0.162 | +0.034 | Yes |
 
 Turns per run:
 
 | Task | Clean | Messy | Messy minus clean | Larger than spread |
 |---|---|---|---|---|
-| 01 bulk discount | 30.2, sd 5.2, 20 to 39 | 18.3, sd 4.3, 11 to 24 | -11.9 | Yes |
-| 02 platinum tier | 26.5, sd 2.2, 22 to 29 | 24.0, sd 6.2, 7 to 29 | -2.5 | No |
-| 03 product code matching | 22.0, sd 5.1, 13 to 29 | 21.4, sd 6.5, 5 to 28 | -0.6 | No |
-| 04 zero-rated discount tax | 19.6, sd 3.0, 13 to 24 | 10.8, sd 0.8, 9 to 12 | -8.8 | Yes |
-| 05 late fee after due date | 6.8, sd 3.4, 5 to 14 | 7.8, sd 2.0, 5 to 11 | +1.0 | No |
+| 01 bulk discount | 30.2 ± 5.2, 20 to 39 | 18.3 ± 4.3, 11 to 24 | -11.9 | Yes |
+| 02 platinum tier | 26.5 ± 2.2, 22 to 29 | 24.0 ± 6.2, 7 to 29 | -2.5 | No |
+| 03 product code matching | 22.0 ± 5.1, 13 to 29 | 21.4 ± 6.5, 5 to 28 | -0.6 | No |
+| 04 zero-rated discount tax | 19.6 ± 3.0, 13 to 24 | 10.8 ± 0.8, 9 to 12 | -8.8 | Yes |
+| 05 late fee after due date | 6.8 ± 3.4, 5 to 14 | 7.8 ± 2.0, 5 to 11 | +1.0 | No |
 
 For cost, the gap is larger than the spread on tasks 3, 4 and 5, and in all three messy costs more. On tasks 1 and 2 it is not. For turns, the gap is larger than the spread on tasks 1 and 4, and in both messy takes fewer turns. In every row the min to max ranges of the two variants overlap, except turns on task 4.
 
