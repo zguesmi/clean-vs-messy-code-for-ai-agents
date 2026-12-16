@@ -1,6 +1,6 @@
 # 05: Real agent command
 
-**What to build:** Wire the real v1 agent into the agent-command seam. It runs Claude Code headless with Sonnet 5.5 and JSON output, in accept-edits permission mode, with tools limited to the test runner and Python, a 40-turn cap, and a 15-minute wall-clock timeout. Parse cost, turns, and duration from the JSON output into the CSV row. A Run that hits either cap counts as failed with capped=true. If a timeout kill leaves no JSON, cost, turns, and duration are left empty.
+**What to build:** Wire the real v1 agent into the agent-command seam. It runs Claude Code 2.1.332 headless with Sonnet 5.5 and JSON output, in accept-edits permission mode, with tools limited to the test runner and Python, a 40-turn cap, and a 15-minute wall-clock timeout. Parse cost, turns, and duration from the JSON output into the CSV row. A Run that hits either cap counts as failed with capped=true. If a timeout kill leaves no JSON, cost, turns, and duration are left empty.
 
 **Blocked by:** 01
 
