@@ -37,7 +37,7 @@ Checklist:
 - Module map: the 57 modules and the root `__init__.py` match the map in `spec.md`. No module was added or renamed.
 - R1, R2 and R3: R1 (tax per category) is computed once, in `tax/calculation.py`. R2 (used days) is in `subscriptions/proration.py` `days_used`, and `unused_days` and `unused_amount` build on it. R3 is `is_open` in `payments/balances.py`. Every other open check calls it, including allocation, direct debit and the debtor report. I searched for the arithmetic and found no second place.
 - Visible suite: 1,587 tests pass. They import only names from the package root.
-- Hidden Tests: I copied the variant to a temp folder with each `tasks/small/NN/hidden_tests` folder, as `harness/run.py` does. All five fail on the untouched variant: Task 01 (3 failed), 02 (4), 03 (10), 04 (3) and 05 (8).
+- Hidden Tests: I copied the variant to a temp folder with each `tasks/small/NN/hidden_tests` folder, as `runner/run.py` does. All five fail on the untouched variant: Task 01 (3 failed), 02 (4), 03 (10), 04 (3) and 05 (8).
 
 Code review: I ran the code-review skill on the changes since 9512f0c. I fixed these findings:
 

@@ -19,7 +19,7 @@ Diff size is files changed, lines added and lines removed, measured against the 
 
 ## Comments
 
-Built in `harness/run.py`:
+Built in `runner/run.py`:
 
 - The default agent command now uses `--output-format stream-json --verbose`. The harness reads every JSON line. Cost, turns, duration, the turn cap and token usage come from the last `result` event. Files read is the number of distinct paths passed to the Read tool in `assistant` events. A relative and an absolute path to the same file count once. Lines that are not JSON are skipped.
 - New CSV columns, in this order after `capped`: `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `files_read`, `files_changed`, `lines_added`, `lines_removed`. `input_tokens` is fresh input plus cache reads plus cache writes.

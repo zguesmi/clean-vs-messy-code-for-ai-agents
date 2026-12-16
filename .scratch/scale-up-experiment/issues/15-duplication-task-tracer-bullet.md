@@ -31,7 +31,7 @@ Checks, in `tests/test_large_tasks.py`:
 - The reference passes the Hidden Tests and the visible tests on both variants.
 - `reference_misses_one_copy` fails only the R1.4 test.
 - For each of the 4 Copies, a solution that changes the other 3 fails only that Copy's test.
-- Fake-agent smoke test: `python3 -m harness.run --fake-agent reference` and `--fake-agent do-nothing` with ` --tasks-dir tasks/large`. The reference passed on both variants and the do-nothing agent failed on both. The full test suite passes, 91 tests.
+- Fake-agent smoke test: `python3 -m runner.run --fake-agent reference` and `--fake-agent do-nothing` with ` --tasks-dir tasks/large`. The reference passed on both variants and the do-nothing agent failed on both. The full test suite passes, 91 tests.
 
 Decisions:
 
@@ -44,9 +44,9 @@ Decisions:
 7. The partial solutions for Copies R1.1 to R1.3 are built in the test by text replacement on the Messy reference. The test asserts that the text to replace exists, so a changed reference fails the test.
 8. No change to the large variants was needed.
 
-The round runner cannot run a fake-agent smoke test. It treats a row without `cost_usd` as a quota failure, removes it and exits with code 3. The fake agents print no cost. Use `harness.run` for fake-agent checks.
+The round runner cannot run a fake-agent smoke test. It treats a row without `cost_usd` as a quota failure, removes it and exits with code 3. The fake agents print no cost. Use `runner.run` for fake-agent checks.
 
-Real Runs, one per variant, with `python3 -m harness.rounds --reps 1 --tasks-dir tasks/large --tasks 06-tax-rounding --out results/large-app/tracer/results.csv --diffs-dir results/large-app/tracer/diffs`. Exit code 0.
+Real Runs, one per variant, with `python3 -m runner.rounds --reps 1 --tasks-dir tasks/large --tasks 06-tax-rounding --out results/large-app/tracer/results.csv --diffs-dir results/large-app/tracer/diffs`. Exit code 0.
 
 | Variant | Passed | cost_usd | Turns | Files read | Searches | Files changed | Lines added/removed |
 |---|---|---|---|---|---|---|---|

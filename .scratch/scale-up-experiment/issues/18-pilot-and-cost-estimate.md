@@ -17,7 +17,7 @@
 
 The pilot showed a Run with 55 Turns and capped=false (08-small-leftovers-count-as-paid, Messy, rep 1). The agent runs with `--max-turns 40` and ticket 16 found that one answer reports at most 41. The stream was thrown away, so the count could not be checked.
 
-The harness now saves the raw agent stdout of every Run next to its diff, as `<diffs_dir>/<task>/<variant>-rep<rep>.jsonl` (`stream_path` in `harness/run.py`). This includes fake agents and Runs killed at the timeout. `harness/rounds.py` removes the stream file together with the diff when it drops a failed Run on a quota stop. The CSV columns did not change.
+The harness now saves the raw agent stdout of every Run next to its diff, as `<diffs_dir>/<task>/<variant>-rep<rep>.jsonl` (`stream_path` in `runner/run.py`). This includes fake agents and Runs killed at the timeout. `runner/rounds.py` removes the stream file together with the diff when it drops a failed Run on a quota stop. The CSV columns did not change.
 
 The pilot Runs in `results/large-app/` have no streams. Rerun that Run to check the Turn count.
 
@@ -25,7 +25,7 @@ The pilot Runs in `results/large-app/` have no streams. Rerun that Run to check 
 
 Claude ran the pilot for the owner, who asked Claude to run the tickets through to ticket 19 on the subscription.
 
-The pilot ran 10 Runs with `python3 -m harness.rounds --reps 1 --tasks-dir tasks/large --out results/large-app/results.csv --diffs-dir results/large-app/diffs`.
+The pilot ran 10 Runs with `python3 -m runner.rounds --reps 1 --tasks-dir tasks/large --out results/large-app/results.csv --diffs-dir results/large-app/diffs`.
 
 | Task | Clean | Messy |
 |---|---|---|

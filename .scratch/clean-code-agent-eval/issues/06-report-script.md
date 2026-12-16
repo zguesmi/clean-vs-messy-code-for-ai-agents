@@ -13,7 +13,7 @@
 
 ## Comments
 
-Run it with `python3 -m harness.report`. It reads `results/results.csv` and writes `results/chart.png` and `results/per_task.md`. It also prints the table. The chart needs matplotlib, listed in `requirements-report.txt`.
+Run it with `python3 -m report`. It reads `results/results.csv` and writes `results/chart.png` and `results/per_task.md`. It also prints the table. The chart needs matplotlib, listed in `requirements-report.txt`.
 
 Verified on a CSV from the fake-agent smoke test: one `--fake-agent reference` pass and one `--fake-agent do-nothing` pass, 20 Runs in total. The table shows 50% (1/2) for every Task on both variants. The cost and turns panels show n/a with n=0, because fake agents record no cost or turns.
 
