@@ -56,7 +56,7 @@ Averages per run:
 | 09, 10: trap tasks | Turns | 16.5 | 13.0 | -21% |
 | 09, 10: trap tasks | Duration | 55.4 s | 32.6 s | -41% |
 
-The extra cost of messy comes from the duplication tasks. The two trap tasks disagree on cost: messy cost 16% less on task 09 and 14% more on task 10.
+The extra cost of messy appears on the duplication tasks. The two trap tasks disagree on cost: messy cost 16% less on task 09 and 14% more on task 10.
 
 ### Traps
 
@@ -78,6 +78,7 @@ The cost gap did not grow with app size. The turn gap reversed: on the small app
 ### Limits and measurement notes
 
 - All 100 runs passed, so pass rate does not separate the variants. The trap tasks did not trap Sonnet 5.5.
+- The messy variant has all 5 degradations at once. The extra cost appears on the duplication tasks, but this run does not separate the copies from the bad names, long functions and flat structure around them.
 - The tasks differ by design between the two variants. Task 07 on the messy variant needs 9 edits, against 1 shared function on the clean variant.
 - 74 of 100 diffs change files under `tests/`. These edits count in diff size and files changed. They do not affect pass or fail, because the runner restores the visible tests before grading.
 - `files_read` counts Read calls and file arguments of shell commands, from commit 8c8ce30. It is not comparable with the small-app run.
