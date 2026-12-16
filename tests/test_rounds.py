@@ -6,8 +6,8 @@ import sys
 import time
 from pathlib import Path
 
-from harness.rounds import HARNESS_FAILED_STATUS, QUOTA_STOP_STATUS, run_rounds
-from harness.run import DO_NOTHING_AGENT, TASKS_DIR, USAGE_LIMIT_AGENT, VARIANTS_DIR
+from runner.rounds import RUN_FAILED_STATUS, QUOTA_STOP_STATUS, run_rounds
+from runner.run import DO_NOTHING_AGENT, TASKS_DIR, USAGE_LIMIT_AGENT, VARIANTS_DIR
 
 TASK = "01-bulk-discount"
 INIT_EVENT = {"type": "system", "subtype": "init", "session_id": "s1"}
@@ -157,7 +157,7 @@ def test_the_command_line_exits_with_the_quota_status_on_the_usage_limit_fake_ag
     results = tmp_path / "out" / "results.csv"
 
     finished = subprocess.run(
-        [sys.executable, "-m", "harness.rounds", "--fake-agent", "usage-limit", "--reps", "1",
+        [sys.executable, "-m", "runner.rounds", "--fake-agent", "usage-limit", "--reps", "1",
          "--out", str(results), "--diffs-dir", str(tmp_path / "diffs"),
          "--variants-dir", str(VARIANTS_DIR), "--tasks-dir", str(TASKS_DIR),
          "--tasks", TASK, "--variants", "clean"],
@@ -169,7 +169,7 @@ def test_the_command_line_exits_with_the_quota_status_on_the_usage_limit_fake_ag
     assert not results.exists() or _read_rows(results) == []
 
 
-def test_rounds_stop_with_status_1_when_the_harness_itself_fails(tmp_path):
+def test_rounds_stop_with_status_1_when_the_run_process_fails(tmp_path):
     results = tmp_path / "results.csv"
 
     status = run_rounds(
@@ -177,7 +177,7 @@ def test_rounds_stop_with_status_1_when_the_harness_itself_fails(tmp_path):
         tasks=["no-such-task"], variants=["clean"], poll_seconds=0.1,
     )
 
-    assert status == HARNESS_FAILED_STATUS
+    assert status == RUN_FAILED_STATUS
 
 
 def test_a_finished_run_that_logged_a_rate_limit_retry_keeps_its_row_but_the_rounds_stop(tmp_path):
@@ -264,7 +264,7 @@ print({json.dumps(RESULT_EVENT)!r})
 
 
 def test_rounds_stop_on_a_capped_run_that_never_got_an_assistant_event(tmp_path, monkeypatch):
-    monkeypatch.setenv("HARNESS_AGENT_TIMEOUT_S", "1")
+    monkeypatch.setenv("RUNNER_AGENT_TIMEOUT_S", "1")
     results = tmp_path / "results.csv"
     hanging_agent = _agent_from_source(tmp_path, f"""
 import sys, time
@@ -284,7 +284,7 @@ time.sleep(120)
 
 
 def test_rounds_keep_a_capped_run_that_got_assistant_events(tmp_path, monkeypatch):
-    monkeypatch.setenv("HARNESS_AGENT_TIMEOUT_S", "1")
+    monkeypatch.setenv("RUNNER_AGENT_TIMEOUT_S", "1")
     results = tmp_path / "results.csv"
     slow_agent = _agent_from_source(tmp_path, f"""
 import sys, time

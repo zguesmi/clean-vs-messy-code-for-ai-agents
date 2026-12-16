@@ -7,7 +7,7 @@ reference solution, so both suites must pass.
 
 import pytest
 
-from harness.run import DO_NOTHING_AGENT, REFERENCE_AGENT, TASKS_DIR, all_tasks, all_variants, run_one
+from runner.run import DO_NOTHING_AGENT, REFERENCE_AGENT, TASKS_DIR, all_tasks, all_variants, run_one
 
 TASKS = [
     "01-bulk-discount",
@@ -20,7 +20,7 @@ VARIANTS = ["clean", "messy"]
 CASES = [(task, variant) for task in TASKS for variant in VARIANTS]
 
 
-def test_harness_finds_every_task_and_variant():
+def test_runner_finds_every_task_and_variant():
     assert all_tasks() == TASKS
     assert all_variants() == VARIANTS
 

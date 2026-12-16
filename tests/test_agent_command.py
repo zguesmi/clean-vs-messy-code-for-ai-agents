@@ -1,4 +1,4 @@
-"""Check how the harness reads the agent output, caps the agent and hides the Task and variant from it.
+"""Check how the runner reads the agent output, caps the agent and hides the Task and variant from it.
 
 The tests use stub agent scripts.
 
@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from harness.run import AGENT_COMMAND, REFERENCE_AGENT, VARIANTS_DIR, run_one
+from runner.run import AGENT_COMMAND, REFERENCE_AGENT, VARIANTS_DIR, run_one
 
 TASK = "01-bulk-discount"
 

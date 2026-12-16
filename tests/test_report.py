@@ -1,6 +1,6 @@
 import pytest
 
-from harness.report import (
+from report import (
     DEFAULT_RESULTS_PATH, load_runs, main, per_task_table, report_tables, spread_table, summarize,
 )
 
@@ -125,7 +125,7 @@ def test_summary_reads_the_published_results_from_before_the_new_columns():
 
     summary = summarize(runs)
 
-    # The harness appends to this file, so later experiments add rows.
+    # The runner appends to this file, so later experiments add rows.
     assert len(runs) >= 30
     assert summary["clean"].runs + summary["messy"].runs == len(runs)
 

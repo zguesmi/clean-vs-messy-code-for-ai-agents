@@ -2,7 +2,7 @@
 
 The Messy Variant in `variants/messy/` is the Clean Variant with five Degradations applied to its internals. The public API is the same: the package root exports the same names, with the same signatures and dataclass fields. The visible test suite is a byte-identical copy and passes on both variants.
 
-This file lives outside `variants/` because the harness copies the whole variant directory into the Run's working copy. The agent must not see it.
+This file lives outside `variants/` because the runner copies the whole variant directory into the Run's working copy. The agent must not see it.
 
 ## Flat structure
 

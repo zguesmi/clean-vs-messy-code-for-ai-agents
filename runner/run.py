@@ -1,6 +1,6 @@
 """Run every Task on every variant, a few reps each, and append one CSV row per Run.
 
-Usage: python3 -m harness.run [--agent-command CMD | --fake-agent NAME] [--tasks ...]
+Usage: python3 -m runner.run [--agent-command CMD | --fake-agent NAME] [--tasks ...]
        [--variants ...] [--reps N] [--out PATH] [--diffs-dir PATH]
        [--variants-dir PATH] [--tasks-dir PATH]
 """
@@ -28,10 +28,10 @@ DO_NOTHING_AGENT = [sys.executable, str(FAKE_AGENTS_DIR / "do_nothing.py")]
 USAGE_LIMIT_AGENT = [sys.executable, str(FAKE_AGENTS_DIR / "usage_limit.py")]
 FAKE_AGENTS = {"reference": REFERENCE_AGENT, "do-nothing": DO_NOTHING_AGENT, "usage-limit": USAGE_LIMIT_AGENT}
 
-# The agent command seam. The harness runs this command in the Run's working copy
+# The agent command seam. The runner runs this command in the Run's working copy
 # and sends the Task text on stdin. It tells the agent nothing else, so the agent
 # cannot learn which variant it works on. To try another agent, change only this
-# command. The harness reads the stream of JSON events that Claude Code prints,
+# command. The runner reads the stream of JSON events that Claude Code prints,
 # one per line. From the "result" events it reads total_cost_usd, num_turns,
 # duration_ms, subtype and usage. _merge_results joins a stream that has several
 # result events. From the "assistant" events it counts the distinct files it
@@ -64,8 +64,8 @@ AGENT_COMMAND = [
 
 # Wall-clock cap per Run. A Run that hits it is killed and recorded as capped.
 # The 40-turn cap is in AGENT_COMMAND, because the agent enforces it.
-# The environment variable HARNESS_AGENT_TIMEOUT_S replaces it, so tests can use a short cap.
-AGENT_TIMEOUT_S = float(os.environ.get("HARNESS_AGENT_TIMEOUT_S", 15 * 60))
+# The environment variable RUNNER_AGENT_TIMEOUT_S replaces it, so tests can use a short cap.
+AGENT_TIMEOUT_S = float(os.environ.get("RUNNER_AGENT_TIMEOUT_S", 15 * 60))
 
 # The "subtype" of the agent's JSON result when it stopped at its turn cap.
 TURN_CAP_SUBTYPE = "error_max_turns"
@@ -134,7 +134,7 @@ def run_one(
         variant_dir = variants_dir / variant
         shutil.copytree(variant_dir, workdir, ignore=_ignore_caches)
         agent_stats = _run_agent(agent_command, task, workdir, timeout_s, tasks_dir)
-        # Taken before the harness copies in tests, so the diff holds only the agent's changes.
+        # Taken before the runner copies in tests, so the diff holds only the agent's changes.
         diff = _diff_against(variant_dir, workdir)
         _replace_dir(variant_dir / VISIBLE_TESTS_DIR_NAME, workdir / VISIBLE_TESTS_DIR_NAME)
         _replace_dir(tasks_dir / task / HIDDEN_TESTS_DIR_NAME, workdir / HIDDEN_TESTS_DIR_NAME)
@@ -203,7 +203,7 @@ def _add_missing_columns(results_path: Path) -> None:
         return
     unknown = [column for column in header if column not in COLUMNS]
     if unknown:
-        sys.exit(f"{results_path} has columns the harness does not know: {unknown}")
+        sys.exit(f"{results_path} has columns the runner does not know: {unknown}")
     if any(None in row for row in rows):
         sys.exit(f"{results_path} has a row with more values than its header")
     # Write a new file, then swap it in, so a crash cannot leave the results half written.
@@ -293,7 +293,7 @@ def _text_lines(content: bytes | None) -> list[str]:
 def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: float, tasks_dir: Path) -> dict:
     """Run the agent on the Task and return its stats for the result row."""
     task_text = (tasks_dir / task / "task.md").read_text()
-    # The harness waits for the agent process, not for its output to close, so a
+    # The runner waits for the agent process, not for its output to close, so a
     # child process that keeps stdout open cannot block it. A new session puts
     # the agent and the processes it starts in one process group, so one kill
     # stops them all.
@@ -316,8 +316,8 @@ def _run_agent(agent_command: list[str], task: str, workdir: Path, timeout_s: fl
             stdout_file.seek(0)
             return {**_agent_stats({}, None, None), "capped": True, "stream": stdout_file.read()}
         except BaseException:
-            # Something stops the harness itself, for example the round runner.
-            # The agent runs in its own session, so the harness must kill it.
+            # Something stops the runner itself, for example the round runner.
+            # The agent runs in its own session, so the runner must kill it.
             kill_process_group(agent.pid)
             raise
         # Processes the agent left running must not change the working copy during grading.
@@ -337,7 +337,7 @@ def kill_process_group(group_id: int, signal_number: int = signal.SIGKILL) -> No
 
 
 def _agent_env(workdir: Path) -> dict[str, str]:
-    """The harness environment minus anything that names the Task or variant.
+    """The runner environment minus anything that names the Task or variant.
 
     Also drops the variables a parent Claude Code session sets, so an agent
     started from inside one runs as a fresh, unlinked session.
@@ -577,7 +577,7 @@ def exit_on_sigterm(_signal_number=None, _frame=None) -> None:
 
 
 def add_experiment_arguments(parser: argparse.ArgumentParser) -> None:
-    """The flags that harness.run and harness.rounds share: the agent, Tasks, variants and output paths."""
+    """The flags that runner.run and runner.rounds share: the agent, Tasks, variants and output paths."""
     agent = parser.add_mutually_exclusive_group()
     agent.add_argument("--agent-command", help="agent command line, with absolute paths; overrides AGENT_COMMAND")
     agent.add_argument("--fake-agent", choices=FAKE_AGENTS, help="use a fake agent instead of AGENT_COMMAND")
@@ -598,7 +598,7 @@ def agent_command_from(args: argparse.Namespace) -> list[str]:
 
 
 def main() -> None:
-    # On SIGTERM the harness kills a running agent before it exits.
+    # On SIGTERM the runner kills a running agent before it exits.
     signal.signal(signal.SIGTERM, exit_on_sigterm)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_experiment_arguments(parser)

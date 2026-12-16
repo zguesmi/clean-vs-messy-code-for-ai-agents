@@ -2,7 +2,7 @@
 
 It gets only what a real agent gets: the Task text on stdin and the working copy
 as its current directory. It finds the Task by its text and the variant by the
-working copy's file layout, so the harness never has to tell an agent the variant.
+working copy's file layout, so the runner never has to tell an agent the variant.
 It looks in tasks/ and tasks-large/, and in variants/ and variants-large/.
 """
 

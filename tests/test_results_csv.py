@@ -3,7 +3,7 @@ import shutil
 import subprocess
 import sys
 
-from harness.run import (
+from runner.run import (
     DO_NOTHING_AGENT, REFERENCE_AGENT, REPO_ROOT, TASKS_DIR, VARIANTS_DIR, run_experiment,
 )
 
@@ -153,7 +153,7 @@ def test_cli_flags_set_the_variants_and_tasks_dirs(tmp_path):
     results = tmp_path / "results.csv"
 
     subprocess.run(
-        [sys.executable, "-m", "harness.run", "--fake-agent", "reference", "--reps", "1",
+        [sys.executable, "-m", "runner.run", "--fake-agent", "reference", "--reps", "1",
          "--variants-dir", str(variants), "--tasks-dir", str(tasks), "--out", str(results)],
         check=True, cwd=REPO_ROOT, capture_output=True,
     )

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from harness.run import VARIANTS_DIR, VISIBLE_TESTS_DIR_NAME
+from runner.run import VARIANTS_DIR, VISIBLE_TESTS_DIR_NAME
 
 
 def _files(directory: Path) -> dict[str, bytes]:

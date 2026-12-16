@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 import pytest
 
-from harness.run import (
+from runner.run import (
     DO_NOTHING_AGENT,
     HIDDEN_TESTS_DIR_NAME,
     REFERENCE_AGENT,
@@ -119,7 +119,7 @@ TRAP_FAILURES = {
 }
 
 
-def test_harness_finds_every_large_task_and_variant():
+def test_runner_finds_every_large_task_and_variant():
     assert all_tasks(LARGE_TASKS_DIR) == TASKS
     assert all_variants(LARGE_VARIANTS_DIR) == VARIANTS
 

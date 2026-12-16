@@ -1,14 +1,14 @@
 """Run the experiment in rounds of one Run per Task and variant, until each has --reps Runs.
 
-Usage: python3 -m harness.rounds --reps N [--out PATH] [--diffs-dir PATH]
+Usage: python3 -m runner.rounds --reps N [--out PATH] [--diffs-dir PATH]
        [--variants-dir PATH] [--tasks-dir PATH] [--tasks ...] [--variants ...]
        [--agent-command CMD | --fake-agent NAME]
 
 Exit code 0 means every Task and variant has N Runs. Exit code 3 means a Run
 hit the subscription quota or a rate limit, or its saved stream shows a quota
-sign or has no assistant event. The runner then removed that Run's
+sign or has no assistant event. The round runner then removed that Run's
 row and diff, so the same command continues after the quota resets.
-Exit code 1 means the harness failed for another reason.
+Exit code 1 means the Run process failed for another reason.
 """
 
 import argparse
@@ -23,7 +23,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from harness.run import (
+from runner.run import (
     DEFAULT_RESULTS_PATH, DIFFS_DIR_NAME, TASKS_DIR, VARIANTS_DIR,
     add_experiment_arguments, agent_command_from, all_tasks, all_variants, diff_path, exit_on_sigterm,
     kill_process_group, stream_path,
@@ -32,17 +32,17 @@ from harness.run import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 POLL_SECONDS = 15
 QUOTA_STOP_STATUS = 3
-HARNESS_FAILED_STATUS = 1
+RUN_FAILED_STATUS = 1
 STOP_GRACE_SECONDS = 10
 
 # A log line that matches this pattern is a sign of the subscription quota or a
 # rate limit. The pattern leaves out "agent exited with code", because the
-# harness prints that line for any failing agent. The harness adds the tail of
+# Run process prints that line for any failing agent. The Run process adds the tail of
 # the agent output to that line, so a quota failure still matches the pattern.
 QUOTA_PATTERN = re.compile(r"usage limit|usage_limit|rate limit|rate_limit|quota|overloaded|limit reached", re.IGNORECASE)
 # The subset of QUOTA_PATTERN that means the quota is gone. On these signs the
-# runner stops a Run at once. On the other signs the agent may retry and
-# finish, so the runner lets the Run end and stops after it.
+# round runner stops a Run at once. On the other signs the agent may retry and
+# finish, so the round runner lets the Run end and stops after it.
 QUOTA_GONE_PATTERN = re.compile(r"usage limit|usage_limit|quota|limit reached", re.IGNORECASE)
 # The signs of the quota in a saved stream. The stream of a normal Run has
 # rate_limit_event lines with status "allowed", so QUOTA_PATTERN would match it.
@@ -67,11 +67,11 @@ def run_rounds(
 
     Each round gives one more Run to every Task and variant with fewer rows than
     the round number. So after a stop, every Task and variant has the same
-    number of Runs, give or take one. Each Run is its own harness process.
+    number of Runs, give or take one. Each Run is its own process, `runner.run`.
 
     Return 0 when done. Return QUOTA_STOP_STATUS on a sign of the quota, after
-    the removal of the failed Run's row and diff. Return HARNESS_FAILED_STATUS
-    when the harness fails for another reason, for example an unknown Task.
+    the removal of the failed Run's row and diff. Return RUN_FAILED_STATUS
+    when the Run process fails for another reason, for example an unknown Task.
     """
     diffs_dir = diffs_dir or results_path.parent / DIFFS_DIR_NAME
     pairs = [
@@ -84,7 +84,7 @@ def run_rounds(
             if _run_count(results_path, task, variant) >= round_number:
                 continue
             rows_before = len(_read_rows(results_path))
-            log_shows_quota, harness_status = _run_one_in_harness(
+            log_shows_quota, run_status = _run_one_in_process(
                 task, variant, agent_command, results_path, diffs_dir, variants_dir, tasks_dir, poll_seconds,
             )
             # With a quota sign in the log, a Run with no cost is removed even when capped:
@@ -104,17 +104,17 @@ def run_rounds(
                       f" Removed {len(failed)} row(s). Run the same command again after the quota resets.",
                       file=sys.stderr)
                 return QUOTA_STOP_STATUS
-            if harness_status != 0:
-                print(f"Stopped: the harness failed on {task} {variant} with exit code {harness_status}.",
+            if run_status != 0:
+                print(f"Stopped: the Run process failed on {task} {variant} with exit code {run_status}.",
                       file=sys.stderr)
-                return HARNESS_FAILED_STATUS
+                return RUN_FAILED_STATUS
     return 0
 
 
 def _is_failed_run(row: dict) -> bool:
     """True for a Run with no cost or with MAX_FAILED_TURNS turns or fewer, unless a cap stopped it.
 
-    A Run that the harness killed at the time cap has no cost either. It is a real result, so it stays.
+    A Run that `runner.run` killed at the time cap has no cost either. It is a real result, so it stays.
     """
     if row["capped"] == "true":
         return False
@@ -126,7 +126,7 @@ def _stream_is_bad(path: Path) -> bool:
     """True when the saved stream shows a quota sign, or has no assistant event.
 
     A stream with no assistant event never got a model answer, so the Run is
-    not a real result, even when the harness capped it. A real capped Run
+    not a real result, even when `runner.run` capped it. A real capped Run
     has assistant events and stays. A missing stream file is no evidence, so
     the Run stays.
 
@@ -191,25 +191,25 @@ def _read_rows(results_path: Path) -> list[dict]:
         return list(csv.DictReader(file))
 
 
-def _run_one_in_harness(
+def _run_one_in_process(
     task: str, variant: str, agent_command: list[str], results_path: Path, diffs_dir: Path,
     variants_dir: Path, tasks_dir: Path, poll_seconds: float,
 ) -> tuple[bool, int]:
-    """Run one Run in a harness process with its own process group.
+    """Run one Run in a Run process with its own process group.
 
-    Return whether the log shows a quota sign, and the harness exit code. The
-    runner reads the log every poll_seconds. When the log shows that the quota
-    is gone, the runner stops the harness, so the Run never records a row.
+    Return whether the log shows a quota sign, and the exit code of that process. The
+    round runner reads the log every poll_seconds. When the log shows that the quota
+    is gone, the round runner stops the Run process, so the Run never records a row.
     """
     command = [
-        sys.executable, "-m", "harness.run", "--reps", "1",
+        sys.executable, "-m", "runner.run", "--reps", "1",
         "--agent-command", shlex.join(agent_command),
         "--tasks", task, "--variants", variant,
         "--out", str(results_path), "--diffs-dir", str(diffs_dir),
         "--variants-dir", str(variants_dir), "--tasks-dir", str(tasks_dir),
     ]
     with tempfile.TemporaryDirectory() as tmp:
-        # The harness writes the log through its own file handle and the runner
+        # The Run process writes the log through its own file handle and the round runner
         # reads it through another, so a read never moves the write position.
         log_path = Path(tmp) / "run.log"
         with log_path.open("w") as log:
@@ -239,11 +239,11 @@ def _read_log(log_path: Path) -> str:
 
 
 def _stop(process: subprocess.Popen) -> None:
-    """Stop a harness process that still runs, and its agent.
+    """Stop a Run process that still runs, and its agent.
 
-    SIGTERM goes first, so the harness kills the agent's own process group.
-    If the harness does not exit in STOP_GRACE_SECONDS, SIGKILL goes to the
-    harness group. The agent can then outlive the harness.
+    SIGTERM goes first, so the Run process kills the agent's own process group.
+    If the Run process does not exit in STOP_GRACE_SECONDS, SIGKILL goes to the
+    process group of the Run. The agent can then outlive that process.
     """
     if process.poll() is not None:
         return
@@ -256,7 +256,7 @@ def _stop(process: subprocess.Popen) -> None:
 
 
 def main() -> None:
-    # On SIGTERM the runner stops the running harness before it exits.
+    # On SIGTERM the round runner stops the running Run process before it exits.
     signal.signal(signal.SIGTERM, exit_on_sigterm)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_experiment_arguments(parser)

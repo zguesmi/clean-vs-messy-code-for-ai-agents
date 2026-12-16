@@ -1,6 +1,6 @@
 """Read the results CSV and report Clean vs Messy: one chart and per-Task tables.
 
-Usage: python3 -m harness.report [--results PATH] [--chart PATH] [--table PATH]
+Usage: python3 -m report [--results PATH] [--chart PATH] [--table PATH]
 
 The chart needs matplotlib: python3 -m pip install --user -r requirements-report.txt
 """
@@ -12,7 +12,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent
 RESULTS_DIR = REPO_ROOT / "results"
 DEFAULT_RESULTS_PATH = RESULTS_DIR / "results.csv"
 DEFAULT_CHART_PATH = RESULTS_DIR / "chart.png"

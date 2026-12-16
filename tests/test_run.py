@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from harness.run import DO_NOTHING_AGENT, REFERENCE_AGENT, VARIANTS_DIR, run_one
+from runner.run import DO_NOTHING_AGENT, REFERENCE_AGENT, VARIANTS_DIR, run_one
 
 TASK = "01-bulk-discount"
 
