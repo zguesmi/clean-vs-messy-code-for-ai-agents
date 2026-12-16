@@ -9,7 +9,7 @@ import pytest
 
 from runner.run import DO_NOTHING_AGENT, REFERENCE_AGENT, REPO_ROOT, all_tasks, all_variants, run_one
 
-TASKS_DIR = REPO_ROOT / "tasks"
+TASKS_DIR = REPO_ROOT / "tasks" / "small"
 
 TASKS = [
     "01-bulk-discount",

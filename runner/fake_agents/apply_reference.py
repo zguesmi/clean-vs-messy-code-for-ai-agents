@@ -3,7 +3,7 @@
 It gets only what a real agent gets: the Task text on stdin and the working copy
 as its current directory. It finds the Task by its text and the variant by the
 working copy's file layout, so the runner never has to tell an agent the variant.
-It looks in tasks/ and tasks-large/, and in variants/. A variant folder is named
+It looks in tasks/small and tasks/large, and in variants/. A variant folder is named
 <size>-<clean or messy>-codebase. The Task keeps one reference folder per kind, clean or messy.
 """
 
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TASKS_DIRS = [REPO_ROOT / "tasks", REPO_ROOT / "tasks-large"]
+TASKS_DIRS = [REPO_ROOT / "tasks" / "small", REPO_ROOT / "tasks" / "large"]
 VARIANTS_DIR = REPO_ROOT / "variants"
 PACKAGE = "invoicing"
 

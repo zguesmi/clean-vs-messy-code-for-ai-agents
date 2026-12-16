@@ -10,7 +10,7 @@ from pathlib import Path
 from runner.rounds import RUN_FAILED_STATUS, QUOTA_STOP_STATUS, run_rounds as _run_rounds
 from runner.run import DO_NOTHING_AGENT, REPO_ROOT, USAGE_LIMIT_AGENT, VARIANTS_DIR
 
-SMALL_TASKS_DIR = REPO_ROOT / "tasks"
+SMALL_TASKS_DIR = REPO_ROOT / "tasks" / "small"
 run_rounds = partial(_run_rounds, tasks_dir=SMALL_TASKS_DIR)
 
 TASK = "01-bulk-discount"

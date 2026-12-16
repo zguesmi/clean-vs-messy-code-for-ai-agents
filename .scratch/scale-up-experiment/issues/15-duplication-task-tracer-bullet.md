@@ -15,7 +15,7 @@
 
 ## Comments
 
-2026-12-10. Built Task 06 in `tasks-large/06-tax-rounding/`. All checklist items pass. Status is resolved.
+2026-12-10. Built Task 06 in `tasks/large/06-tax-rounding/`. All checklist items pass. Status is resolved.
 
 What the Task folder holds:
 
@@ -31,7 +31,7 @@ Checks, in `tests/test_large_tasks.py`:
 - The reference passes the Hidden Tests and the visible tests on both variants.
 - `reference_misses_one_copy` fails only the R1.4 test.
 - For each of the 4 Copies, a solution that changes the other 3 fails only that Copy's test.
-- Fake-agent smoke test: `python3 -m harness.run --fake-agent reference` and `--fake-agent do-nothing` with ` --tasks-dir tasks-large`. The reference passed on both variants and the do-nothing agent failed on both. The full test suite passes, 91 tests.
+- Fake-agent smoke test: `python3 -m harness.run --fake-agent reference` and `--fake-agent do-nothing` with ` --tasks-dir tasks/large`. The reference passed on both variants and the do-nothing agent failed on both. The full test suite passes, 91 tests.
 
 Decisions:
 
@@ -39,14 +39,14 @@ Decisions:
 2. The R1.2 test credits 2 of 3 lines, as ticket 14 asked. A Run that changes only R1.1 then gets no `CreditNoteError`, so only the R1.2 test fails.
 3. The R1.4 test uses two subscriptions, one per tax category, because a plan has one tax category.
 4. The partial solution misses R1.4. The renewal preview is the Copy least like an invoice, so a real Run is most likely to miss it.
-5. The fake reference agent now looks for Tasks in `tasks/` and `tasks-large/`, and for variants in `variants/`. The four variants have different file layouts, so the layout still names one variant.
+5. The fake reference agent now looks for Tasks in `tasks/small` and `tasks/large`, and for variants in `variants/`. The four variants have different file layouts, so the layout still names one variant.
 6. Each new Task folder records its Degradation in `degradation.md`, as the spec asks.
 7. The partial solutions for Copies R1.1 to R1.3 are built in the test by text replacement on the Messy reference. The test asserts that the text to replace exists, so a changed reference fails the test.
 8. No change to the large variants was needed.
 
 The round runner cannot run a fake-agent smoke test. It treats a row without `cost_usd` as a quota failure, removes it and exits with code 3. The fake agents print no cost. Use `harness.run` for fake-agent checks.
 
-Real Runs, one per variant, with `python3 -m harness.rounds --reps 1 --tasks-dir tasks-large --tasks 06-tax-rounding --out results/large-app/tracer/results.csv --diffs-dir results/large-app/tracer/diffs`. Exit code 0.
+Real Runs, one per variant, with `python3 -m harness.rounds --reps 1 --tasks-dir tasks/large --tasks 06-tax-rounding --out results/large-app/tracer/results.csv --diffs-dir results/large-app/tracer/diffs`. Exit code 0.
 
 | Variant | Passed | cost_usd | Turns | Files read | Searches | Files changed | Lines added/removed |
 |---|---|---|---|---|---|---|---|
@@ -68,4 +68,4 @@ For ticket 16:
 - Use `tests/test_large_tasks.py` for the new Tasks. Add each Task to `TASKS` there.
 - The dead `calc_tax` attracted an edit in this Task too. Task 09 and 10 Traps will compete with it.
 
-Code review on 2026-12-10, changes since ddbe585. Fixed: a colon used as a connector in this comment, a long line and an unclear sentence in `apply_reference.py`, and an unclear count check in `tests/test_large_tasks.py`. Not changed: the reference files are whole copies of the variant files, because the harness copies whole files, as in `tasks/`. The untracked files in `results/` are not from this ticket.
+Code review on 2026-12-10, changes since ddbe585. Fixed: a colon used as a connector in this comment, a long line and an unclear sentence in `apply_reference.py`, and an unclear count check in `tests/test_large_tasks.py`. Not changed: the reference files are whole copies of the variant files, because the harness copies whole files, as in `tasks/small`. The untracked files in `results/` are not from this ticket.

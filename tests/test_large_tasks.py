@@ -25,7 +25,7 @@ from runner.run import (
 )
 
 LARGE_VARIANTS_DIR = REPO_ROOT / "variants"
-LARGE_TASKS_DIR = REPO_ROOT / "tasks-large"
+LARGE_TASKS_DIR = REPO_ROOT / "tasks" / "large"
 TASKS = [
     "06-tax-rounding",
     "07-change-day-counts-as-used",

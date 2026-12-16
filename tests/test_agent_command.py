@@ -14,7 +14,7 @@ from functools import partial
 
 from runner.run import AGENT_COMMAND, REFERENCE_AGENT, REPO_ROOT, VARIANTS_DIR, run_one as _run_one
 
-SMALL_TASKS_DIR = REPO_ROOT / "tasks"
+SMALL_TASKS_DIR = REPO_ROOT / "tasks" / "small"
 run_one = partial(_run_one, tasks_dir=SMALL_TASKS_DIR)
 
 TASK = "01-bulk-discount"

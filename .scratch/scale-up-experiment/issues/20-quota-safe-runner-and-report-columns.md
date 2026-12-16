@@ -34,7 +34,7 @@ The throwaway script did this:
 How to run the runner for the large app pilot, for example 1 Run per Task and variant:
 
 ```
-python3 -m harness.rounds --reps 1 --tasks-dir tasks-large --out results/large-app/results.csv --diffs-dir results/large-app/diffs
+python3 -m harness.rounds --reps 1 --tasks-dir tasks/large --out results/large-app/results.csv --diffs-dir results/large-app/diffs
 ```
 
 Run it again with the same flags and a higher `--reps` to add Runs. Exit code 0 means every Task and variant has the target Runs. Exit code 3 means a quota stop. Exit code 1 means the harness failed for another reason.

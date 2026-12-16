@@ -31,7 +31,7 @@ Checks, in `tests/test_large_tasks.py`, for every Task on both large variants:
 - Both untouched variants fail the Hidden Tests and pass the visible tests.
 - The references pass the Hidden Tests and the visible tests.
 - The failing solutions fail exactly the expected Hidden Tests.
-- Fake-agent smoke test with `python3 -m harness.run --fake-agent reference` and `--fake-agent do-nothing`, ` --tasks-dir tasks-large`, Tasks 07 to 10. The reference passed on both variants and the do-nothing agent failed on both. Exit code 0.
+- Fake-agent smoke test with `python3 -m harness.run --fake-agent reference` and `--fake-agent do-nothing`, ` --tasks-dir tasks/large`, Tasks 07 to 10. The reference passed on both variants and the do-nothing agent failed on both. Exit code 0.
 - The full test suite passes.
 
 Decisions:

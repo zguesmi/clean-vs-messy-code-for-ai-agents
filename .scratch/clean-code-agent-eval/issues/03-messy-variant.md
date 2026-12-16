@@ -17,6 +17,6 @@
 
 ## Comments
 
-Implemented in `variants/small-messy-codebase/`. The list of Degradations is in `docs/degradations.md`, outside the variant so the agent never sees it. The Task 1 reference for the Messy Variant is in `tasks/01-bulk-discount/reference/messy/`. `tests/test_harness.py` runs the fake-agent smoke tests on both variants, and `tests/test_variants.py` checks that both variants have the same visible tests.
+Implemented in `variants/small-messy-codebase/`. The list of Degradations is in `docs/degradations.md`, outside the variant so the agent never sees it. The Task 1 reference for the Messy Variant is in `tasks/small/01-bulk-discount/reference/messy/`. `tests/test_harness.py` runs the fake-agent smoke tests on both variants, and `tests/test_variants.py` checks that both variants have the same visible tests.
 
 Pending: a human reviews the Clean to Messy diff and approves it as realistic. That checkbox stays open until then.

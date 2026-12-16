@@ -25,7 +25,7 @@ The pilot Runs in `results/large-app/` have no streams. Rerun that Run to check 
 
 Claude ran the pilot for the owner, who asked Claude to run the tickets through to ticket 19 on the subscription.
 
-The pilot ran 10 Runs with `python3 -m harness.rounds --reps 1 --tasks-dir tasks-large --out results/large-app/results.csv --diffs-dir results/large-app/diffs`.
+The pilot ran 10 Runs with `python3 -m harness.rounds --reps 1 --tasks-dir tasks/large --out results/large-app/results.csv --diffs-dir results/large-app/diffs`.
 
 | Task | Clean | Messy |
 |---|---|---|

@@ -9,7 +9,7 @@ from runner.run import (
     DO_NOTHING_AGENT, REFERENCE_AGENT, REPO_ROOT, VARIANTS_DIR, run_experiment as _run_experiment,
 )
 
-SMALL_TASKS_DIR = REPO_ROOT / "tasks"
+SMALL_TASKS_DIR = REPO_ROOT / "tasks" / "small"
 run_experiment = partial(_run_experiment, tasks_dir=SMALL_TASKS_DIR)
 
 TASK = "01-bulk-discount"

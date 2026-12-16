@@ -15,7 +15,7 @@
 
 ## Comments
 
-Tasks 2 to 5 are in `tasks/`, with the same layout as Task 1:
+Tasks 2 to 5 are in `tasks/small/`, with the same layout as Task 1:
 
 - `02-platinum-tier`, feature. Adds a tier with 15% off and 90 days to pay. In the Messy Variant the tier rates are in `get_discount` and again in `Invoice._calc`, and the payment terms are in `Invoice.payment_terms_days` and again in `Invoice.due_date`.
 - `03-product-code-matching`, feature. SKU lookups ignore case, spaces and dashes. In the Messy Variant SKU normalization is written out in four places in `models.py`.
