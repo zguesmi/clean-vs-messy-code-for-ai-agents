@@ -11,7 +11,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-CLEAN, MESSY = "#257de0", "#d9483b"
+CLEAN, MESSY = "#6648df", "#f6aa33"
 INK, INK2 = "#191919", "#666666"
 FEATURES = [
     ("06-tax-rounding", "Round half cents of tax to the nearest even cent"),
