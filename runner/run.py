@@ -20,7 +20,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VARIANTS_DIR = REPO_ROOT / "variants"
-TASKS_DIR = REPO_ROOT / "tasks"
+TASKS_DIR = REPO_ROOT / "tasks-large"
+# Variant folders start with the size of the app they hold, and each Tasks folder
+# only fits one size. The default variants are the ones that fit --tasks-dir.
+VARIANT_PREFIX_BY_TASKS_DIR = {"tasks": "small-", "tasks-large": "large-"}
 FAKE_AGENTS_DIR = Path(__file__).resolve().parent / "fake_agents"
 
 REFERENCE_AGENT = [sys.executable, str(FAKE_AGENTS_DIR / "apply_reference.py")]
@@ -563,8 +566,10 @@ def all_tasks(tasks_dir: Path = TASKS_DIR) -> list[str]:
     return _subdirectories(tasks_dir)
 
 
-def all_variants(variants_dir: Path = VARIANTS_DIR) -> list[str]:
-    return _subdirectories(variants_dir)
+def all_variants(variants_dir: Path = VARIANTS_DIR, tasks_dir: Path = TASKS_DIR) -> list[str]:
+    """The variants that fit tasks_dir: tasks/ takes small-*, tasks-large/ takes large-*, any other folder takes all."""
+    prefix = VARIANT_PREFIX_BY_TASKS_DIR.get(tasks_dir.name, "")
+    return [name for name in _subdirectories(variants_dir) if name.startswith(prefix)]
 
 
 def _subdirectories(directory: Path) -> list[str]:
@@ -582,9 +587,10 @@ def add_experiment_arguments(parser: argparse.ArgumentParser) -> None:
     agent.add_argument("--agent-command", help="agent command line, with absolute paths; overrides AGENT_COMMAND")
     agent.add_argument("--fake-agent", choices=FAKE_AGENTS, help="use a fake agent instead of AGENT_COMMAND")
     parser.add_argument("--tasks", nargs="+", help="Task names; default: every folder in --tasks-dir")
-    parser.add_argument("--variants", nargs="+", help="variant names; default: every folder in --variants-dir")
+    parser.add_argument("--variants", nargs="+", help="variant names; default: the folders in --variants-dir that fit --tasks-dir"
+                        " (small-* for tasks/, large-* for tasks-large/)")
     parser.add_argument("--variants-dir", type=Path, default=VARIANTS_DIR, help="folder of variants; default: variants/")
-    parser.add_argument("--tasks-dir", type=Path, default=TASKS_DIR, help="folder of Tasks; default: tasks/")
+    parser.add_argument("--tasks-dir", type=Path, default=TASKS_DIR, help="folder of Tasks; default: tasks-large/")
     parser.add_argument("--out", type=Path, default=DEFAULT_RESULTS_PATH)
     parser.add_argument("--diffs-dir", type=Path, help='where to save each Run diff; default: a "diffs" folder next to --out')
 
@@ -605,7 +611,7 @@ def main() -> None:
     parser.add_argument("--reps", type=int, default=DEFAULT_REPS)
     args = parser.parse_args()
     run_experiment(
-        args.tasks or all_tasks(args.tasks_dir), args.variants or all_variants(args.variants_dir),
+        args.tasks or all_tasks(args.tasks_dir), args.variants or all_variants(args.variants_dir, args.tasks_dir),
         args.reps, agent_command_from(args), args.out, args.diffs_dir, args.variants_dir, args.tasks_dir,
     )
 

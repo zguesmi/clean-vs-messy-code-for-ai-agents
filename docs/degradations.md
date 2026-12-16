@@ -1,6 +1,6 @@
 # Degradations in the Messy Variant
 
-The Messy Variant in `variants/messy/` is the Clean Variant with five Degradations applied to its internals. The public API is the same: the package root exports the same names, with the same signatures and dataclass fields. The visible test suite is a byte-identical copy and passes on both variants.
+The Messy Variant in `variants/small-messy-codebase/` is the Clean Variant with five Degradations applied to its internals. The public API is the same: the package root exports the same names, with the same signatures and dataclass fields. The visible test suite is a byte-identical copy and passes on both variants.
 
 This file lives outside `variants/` because the runner copies the whole variant directory into the Run's working copy. The agent must not see it.
 
@@ -58,7 +58,7 @@ Dead code follows the current rules. It holds no stale rates or stale behavior.
 
 ## The large Messy Variant
 
-The large Messy Variant in `variants-large/messy/` is the large Clean Variant in `variants-large/clean/` with the same five Degradations. The package root has the same `__all__`, docstring, signatures and dataclass fields. The visible tests are a byte-identical copy of the Clean ones and pass.
+The large Messy Variant in `variants/large-messy-codebase/` is the large Clean Variant in `variants/large-clean-codebase/` with the same five Degradations. The package root has the same `__all__`, docstring, signatures and dataclass fields. The visible tests are a byte-identical copy of the Clean ones and pass.
 
 The application code has 13,544 lines in the `invoicing` package, counted with `wc -l` over every `.py` file. The Clean Variant has 13,512 lines.
 

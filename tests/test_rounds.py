@@ -4,10 +4,14 @@ import os
 import subprocess
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
-from runner.rounds import RUN_FAILED_STATUS, QUOTA_STOP_STATUS, run_rounds
-from runner.run import DO_NOTHING_AGENT, TASKS_DIR, USAGE_LIMIT_AGENT, VARIANTS_DIR
+from runner.rounds import RUN_FAILED_STATUS, QUOTA_STOP_STATUS, run_rounds as _run_rounds
+from runner.run import DO_NOTHING_AGENT, REPO_ROOT, USAGE_LIMIT_AGENT, VARIANTS_DIR
+
+SMALL_TASKS_DIR = REPO_ROOT / "tasks"
+run_rounds = partial(_run_rounds, tasks_dir=SMALL_TASKS_DIR)
 
 TASK = "01-bulk-discount"
 INIT_EVENT = {"type": "system", "subtype": "init", "session_id": "s1"}
@@ -42,15 +46,15 @@ def test_rounds_run_one_rep_per_pair_until_every_pair_has_the_target(tmp_path):
 
     status = run_rounds(
         reps=2, agent_command=_paid_agent(tmp_path), results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     assert status == 0
     rows = _read_rows(results)
     assert [(row["variant"], row["rep"]) for row in rows] == [
-        ("clean", "1"), ("messy", "1"), ("clean", "2"), ("messy", "2"),
+        ("small-clean-codebase", "1"), ("small-messy-codebase", "1"), ("small-clean-codebase", "2"), ("small-messy-codebase", "2"),
     ]
-    assert (tmp_path / "diffs" / TASK / "messy-rep2.diff").exists()
+    assert (tmp_path / "diffs" / TASK / "small-messy-codebase-rep2.diff").exists()
 
 
 def _agent_that_hits_the_quota_after(tmp_path: Path, good_runs: int) -> list[str]:
@@ -75,13 +79,13 @@ def test_rounds_stop_on_a_usage_limit_error_and_remove_the_failed_run(tmp_path):
 
     status = run_rounds(
         reps=2, agent_command=_agent_that_hits_the_quota_after(tmp_path, good_runs=1), results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     assert status == QUOTA_STOP_STATUS
-    assert [(row["variant"], row["rep"]) for row in _read_rows(results)] == [("clean", "1")]
+    assert [(row["variant"], row["rep"]) for row in _read_rows(results)] == [("small-clean-codebase", "1")]
     assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == [
-        "clean-rep1.diff", "clean-rep1.jsonl",
+        "small-clean-codebase-rep1.diff", "small-clean-codebase-rep1.jsonl",
     ]
 
 
@@ -99,7 +103,7 @@ time.sleep(120)
 
     status = run_rounds(
         reps=1, agent_command=retrying_agent, results_path=results,
-        tasks=[TASK], variants=["clean"], poll_seconds=0.2,
+        tasks=[TASK], variants=["small-clean-codebase"], poll_seconds=0.2,
     )
 
     assert status == QUOTA_STOP_STATUS
@@ -122,21 +126,21 @@ def test_a_restart_after_the_quota_resets_continues_from_the_results_file(tmp_pa
     results = tmp_path / "results.csv"
     first = run_rounds(
         reps=2, agent_command=_agent_that_hits_the_quota_after(tmp_path, good_runs=1), results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     second = run_rounds(
         reps=2, agent_command=_paid_agent(tmp_path), results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     assert (first, second) == (QUOTA_STOP_STATUS, 0)
     assert [(row["variant"], row["rep"]) for row in _read_rows(results)] == [
-        ("clean", "1"), ("messy", "1"), ("clean", "2"), ("messy", "2"),
+        ("small-clean-codebase", "1"), ("small-messy-codebase", "1"), ("small-clean-codebase", "2"), ("small-messy-codebase", "2"),
     ]
     assert sorted(path.name for path in (tmp_path / "diffs" / TASK).iterdir()) == [
-        "clean-rep1.diff", "clean-rep1.jsonl", "clean-rep2.diff", "clean-rep2.jsonl",
-        "messy-rep1.diff", "messy-rep1.jsonl", "messy-rep2.diff", "messy-rep2.jsonl",
+        "small-clean-codebase-rep1.diff", "small-clean-codebase-rep1.jsonl", "small-clean-codebase-rep2.diff", "small-clean-codebase-rep2.jsonl",
+        "small-messy-codebase-rep1.diff", "small-messy-codebase-rep1.jsonl", "small-messy-codebase-rep2.diff", "small-messy-codebase-rep2.jsonl",
     ]
 
 
@@ -145,7 +149,7 @@ def test_rounds_stop_on_a_run_with_no_cost_even_without_an_error_message(tmp_pat
 
     status = run_rounds(
         reps=1, agent_command=DO_NOTHING_AGENT, results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     assert status == QUOTA_STOP_STATUS
@@ -159,8 +163,8 @@ def test_the_command_line_exits_with_the_quota_status_on_the_usage_limit_fake_ag
     finished = subprocess.run(
         [sys.executable, "-m", "runner.rounds", "--fake-agent", "usage-limit", "--reps", "1",
          "--out", str(results), "--diffs-dir", str(tmp_path / "diffs"),
-         "--variants-dir", str(VARIANTS_DIR), "--tasks-dir", str(TASKS_DIR),
-         "--tasks", TASK, "--variants", "clean"],
+         "--variants-dir", str(VARIANTS_DIR), "--tasks-dir", str(SMALL_TASKS_DIR),
+         "--tasks", TASK, "--variants", "small-clean-codebase"],
         cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True,
     )
 
@@ -174,7 +178,7 @@ def test_rounds_stop_with_status_1_when_the_run_process_fails(tmp_path):
 
     status = run_rounds(
         reps=1, agent_command=_paid_agent(tmp_path), results_path=results,
-        tasks=["no-such-task"], variants=["clean"], poll_seconds=0.1,
+        tasks=["no-such-task"], variants=["small-clean-codebase"], poll_seconds=0.1,
     )
 
     assert status == RUN_FAILED_STATUS
@@ -192,12 +196,12 @@ print({json.dumps(RESULT_EVENT)!r})
 
     status = run_rounds(
         reps=1, agent_command=retried_agent, results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     assert status == QUOTA_STOP_STATUS
-    assert [(row["variant"], row["cost_usd"]) for row in _read_rows(results)] == [("clean", "0.12")]
-    assert (tmp_path / "diffs" / TASK / "clean-rep1.diff").exists()
+    assert [(row["variant"], row["cost_usd"]) for row in _read_rows(results)] == [("small-clean-codebase", "0.12")]
+    assert (tmp_path / "diffs" / TASK / "small-clean-codebase-rep1.diff").exists()
 
 
 def test_rounds_stop_on_a_run_whose_stream_shows_the_quota_even_with_a_cost_and_many_turns(tmp_path):
@@ -216,7 +220,7 @@ print({json.dumps(quota_event)!r})
 
     status = run_rounds(
         reps=1, agent_command=mid_run_quota_agent, results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     assert status == QUOTA_STOP_STATUS
@@ -237,7 +241,7 @@ print({json.dumps(RESULT_EVENT)!r})
 """)
 
     status = run_rounds(
-        reps=1, agent_command=agent, results_path=results, tasks=[TASK], variants=["clean"], poll_seconds=0.1,
+        reps=1, agent_command=agent, results_path=results, tasks=[TASK], variants=["small-clean-codebase"], poll_seconds=0.1,
     )
 
     assert status == 0
@@ -255,7 +259,7 @@ print({json.dumps(RESULT_EVENT)!r})
 
     status = run_rounds(
         reps=1, agent_command=init_only_agent, results_path=results,
-        tasks=[TASK], variants=["clean", "messy"], poll_seconds=0.1,
+        tasks=[TASK], variants=["small-clean-codebase", "small-messy-codebase"], poll_seconds=0.1,
     )
 
     assert status == QUOTA_STOP_STATUS
@@ -275,7 +279,7 @@ time.sleep(120)
 
     status = run_rounds(
         reps=1, agent_command=hanging_agent, results_path=results,
-        tasks=[TASK], variants=["clean"], poll_seconds=0.2,
+        tasks=[TASK], variants=["small-clean-codebase"], poll_seconds=0.2,
     )
 
     assert status == QUOTA_STOP_STATUS
@@ -296,7 +300,7 @@ time.sleep(120)
 
     status = run_rounds(
         reps=1, agent_command=slow_agent, results_path=results,
-        tasks=[TASK], variants=["clean"], poll_seconds=0.2,
+        tasks=[TASK], variants=["small-clean-codebase"], poll_seconds=0.2,
     )
 
     assert status == 0
@@ -317,7 +321,7 @@ print({json.dumps(RESULT_EVENT)!r})
 """)
 
     status = run_rounds(
-        reps=1, agent_command=agent, results_path=results, tasks=[TASK], variants=["clean"], poll_seconds=0.1,
+        reps=1, agent_command=agent, results_path=results, tasks=[TASK], variants=["small-clean-codebase"], poll_seconds=0.1,
     )
 
     assert status == 0

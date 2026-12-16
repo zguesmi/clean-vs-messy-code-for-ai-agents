@@ -10,7 +10,12 @@ import sys
 import time
 from pathlib import Path
 
-from runner.run import AGENT_COMMAND, REFERENCE_AGENT, VARIANTS_DIR, run_one
+from functools import partial
+
+from runner.run import AGENT_COMMAND, REFERENCE_AGENT, REPO_ROOT, VARIANTS_DIR, run_one as _run_one
+
+SMALL_TASKS_DIR = REPO_ROOT / "tasks"
+run_one = partial(_run_one, tasks_dir=SMALL_TASKS_DIR)
 
 TASK = "01-bulk-discount"
 
@@ -38,7 +43,7 @@ def test_cost_turns_and_duration_come_from_the_agent_json(tmp_path):
         "total_cost_usd": 0.1234, "num_turns": 7, "duration_ms": 65432,
     })
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert row["passed"] is True
     assert row["cost_usd"] == 0.1234
@@ -91,7 +96,7 @@ def test_tokens_and_files_read_come_from_the_agent_stream(tmp_path):
         }),
     ])
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert row["passed"] is True
     assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.2, 5, 9.0)
@@ -129,7 +134,7 @@ def test_files_read_counts_grep_on_a_file_and_bash_file_reads_and_searches_count
         json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.1, "num_turns": 2}),
     ])
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     # pricing, discounts, tax, totals, money, render, catalog, errors. Directories, missing and outside
     # paths do not count. The grep pattern "pricing.py" is not a file. rg is a search, not a file read.
@@ -143,7 +148,7 @@ def test_result_event_without_usage_leaves_tokens_empty(tmp_path):
         json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.1, "num_turns": 1}),
     ])
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert row["cost_usd"] == 0.1
     assert row["input_tokens"] is None
@@ -157,7 +162,7 @@ def test_a_single_json_object_without_a_type_still_gives_cost_and_turns(tmp_path
         json.dumps({"total_cost_usd": 0.3, "num_turns": 4, "duration_ms": 2000}),
     ])
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.3, 4, 2.0)
     assert row["files_read"] is None
@@ -181,7 +186,7 @@ pathlib.Path({str(seen)!r}).write_text(json.dumps({{"env": dict(os.environ), "cw
 """,
     )
 
-    for variant in ("clean", "messy"):
+    for variant in ("small-clean-codebase", "small-messy-codebase"):
         run_one(TASK, variant, rep=1, agent_command=env_dumping_agent)
         observed = json.loads(seen.read_text())
 
@@ -197,7 +202,7 @@ def test_run_that_hits_the_turn_cap_fails_with_capped_true_and_keeps_its_cost(tm
         "total_cost_usd": 0.5, "num_turns": 41, "duration_ms": 300000,
     })
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert row["hidden_passed"] is True
     assert row["visible_passed"] is True
@@ -227,7 +232,7 @@ def test_a_stream_with_two_results_adds_up_turns_tokens_and_time_and_keeps_the_l
         _result("success", 0.5, 20, 40000, 200, 20),
     ])
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert (row["cost_usd"], row["turns"], row["duration_s"]) == (0.5, 50, 100.0)
     assert (row["input_tokens"], row["output_tokens"]) == (300, 30)
@@ -240,7 +245,7 @@ def test_a_turn_cap_in_an_earlier_result_marks_the_run_capped(tmp_path):
         _result("success", 0.5, 3, 5000, 100, 10),
     ])
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert row["capped"] is True
     assert row["passed"] is False
@@ -254,7 +259,7 @@ def test_agent_runs_with_background_tasks_turned_off(tmp_path):
         tmp_path, f"import json, os, pathlib\npathlib.Path({str(seen)!r}).write_text(json.dumps(dict(os.environ)))\n"
     )
 
-    run_one(TASK, "clean", rep=1, agent_command=env_dumping_agent)
+    run_one(TASK, "small-clean-codebase", rep=1, agent_command=env_dumping_agent)
 
     assert json.loads(seen.read_text())["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
 
@@ -272,7 +277,7 @@ time.sleep(60)
     )
 
     started = time.monotonic()
-    row = run_one(TASK, "clean", rep=1, agent_command=hanging_agent, timeout_s=1)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=hanging_agent, timeout_s=1)
 
     assert time.monotonic() - started < 20
     assert row["hidden_passed"] is True
@@ -302,7 +307,7 @@ print(json.dumps({{"type": "result", "subtype": "success", "total_cost_usd": 0.0
     )
 
     started = time.monotonic()
-    row = run_one(TASK, "clean", rep=1, agent_command=agent, timeout_s=30)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent, timeout_s=30)
 
     assert time.monotonic() - started < 20
     assert row["passed"] is True

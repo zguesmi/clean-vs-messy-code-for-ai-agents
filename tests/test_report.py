@@ -279,3 +279,16 @@ def test_report_tables_say_when_every_files_read_value_uses_the_old_count(tmp_pa
     text = report_tables(load_runs(path))
 
     assert "All 1 Runs with files_read use the old count" in text
+
+
+@pytest.mark.parametrize("name, label, color_key", [
+    ("clean", "Clean", "clean"),
+    ("messy", "Messy", "messy"),
+    ("large-clean-codebase", "Clean", "clean"),
+    ("large-messy-codebase", "Messy", "messy"),
+])
+def test_old_and_new_variant_names_get_the_same_label_and_color(name, label, color_key):
+    from report import VARIANT_COLORS, _kind, _label
+
+    assert _label(name) == label
+    assert _kind(name) == color_key in VARIANT_COLORS

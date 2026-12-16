@@ -21,6 +21,8 @@ DEFAULT_TABLE_PATH = RESULTS_DIR / "per_task.md"
 # Bar colors: categorical slots 1 and 2 of the dataviz reference palette.
 # Text never uses these.
 VARIANT_COLORS = {"clean": "#257de0", "messy": "#f47230"}
+# Old results name the variants "clean" and "messy". New ones name them
+# "large-clean-codebase" and so on, so the kind is found inside the name.
 OTHER_VARIANT_COLOR = "#999999"
 TEXT_PRIMARY = "#191919"
 TEXT_SECONDARY = "#666666"
@@ -208,8 +210,14 @@ def _spread_cell(values: list[float], decimals: int) -> str:
     )
 
 
+def _kind(variant: str) -> str | None:
+    """"clean" or "messy" if the variant name contains it, else None."""
+    return next((kind for kind in VARIANT_COLORS if kind in variant), None)
+
+
 def _label(variant: str) -> str:
-    return variant.capitalize()
+    kind = _kind(variant)
+    return kind.capitalize() if kind else variant.capitalize()
 
 
 def write_chart(runs: list[dict], path: Path) -> None:
@@ -224,7 +232,7 @@ def write_chart(runs: list[dict], path: Path) -> None:
 
     summary = summarize(runs)
     variants = list(summary)
-    colors = {variant: VARIANT_COLORS.get(variant, OTHER_VARIANT_COLOR) for variant in variants}
+    colors = {variant: VARIANT_COLORS.get(_kind(variant), OTHER_VARIANT_COLOR) for variant in variants}
     task_count = len({run["task"] for run in runs})
     # Title, hint, value, n, smaller detail under n (None for no detail), value label,
     # fixed top of the value axis (None to fit the data).

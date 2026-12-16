@@ -1,7 +1,12 @@
 import sys
 from pathlib import Path
 
-from runner.run import DO_NOTHING_AGENT, REFERENCE_AGENT, VARIANTS_DIR, run_one
+from functools import partial
+
+from runner.run import DO_NOTHING_AGENT, REFERENCE_AGENT, REPO_ROOT, VARIANTS_DIR, run_one as _run_one
+
+SMALL_TASKS_DIR = REPO_ROOT / "tasks"
+run_one = partial(_run_one, tasks_dir=SMALL_TASKS_DIR)
 
 TASK = "01-bulk-discount"
 
@@ -25,7 +30,7 @@ path.write_text(source.replace("self.quantity <= 0", "False"))
 """,
     )
 
-    row = run_one(TASK, "clean", rep=1, agent_command=regressing_agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=regressing_agent)
 
     assert row["hidden_passed"] is True
     assert row["visible_passed"] is False
@@ -43,7 +48,7 @@ pathlib.Path({str(seen_files)!r}).write_text("\\n".join(names))
 """,
     )
 
-    run_one(TASK, "clean", rep=1, agent_command=listing_agent)
+    run_one(TASK, "small-clean-codebase", rep=1, agent_command=listing_agent)
 
     seen = seen_files.read_text().splitlines()
     assert "test_invoice.py" in seen
@@ -59,11 +64,11 @@ def _snapshot(directory: Path) -> dict[str, bytes]:
 
 
 def test_run_leaves_original_variant_untouched():
-    before = _snapshot(VARIANTS_DIR / "clean")
+    before = _snapshot(VARIANTS_DIR / "small-clean-codebase")
 
-    run_one(TASK, "clean", rep=1, agent_command=REFERENCE_AGENT)
+    run_one(TASK, "small-clean-codebase", rep=1, agent_command=REFERENCE_AGENT)
 
-    assert _snapshot(VARIANTS_DIR / "clean") == before
+    assert _snapshot(VARIANTS_DIR / "small-clean-codebase") == before
 
 
 def test_visible_tests_are_graded_from_the_original_variant(tmp_path):
@@ -77,7 +82,7 @@ pathlib.Path("invoicing/__init__.py").write_text("")
 """,
     )
 
-    row = run_one(TASK, "clean", rep=1, agent_command=test_deleting_agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=test_deleting_agent)
 
     assert row["visible_passed"] is False
 
@@ -92,7 +97,7 @@ pathlib.Path("hidden_tests/test_fake.py").write_text("def test_nothing():\\n    
 """,
     )
 
-    row = run_one(TASK, "clean", rep=1, agent_command=folder_making_agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=folder_making_agent)
 
     assert row["hidden_passed"] is False
 
@@ -113,7 +118,7 @@ pathlib.Path(".pytest_cache/junk").write_text("junk")
 """,
     )
 
-    row = run_one(TASK, "clean", rep=1, agent_command=one_line_agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=one_line_agent)
 
     assert (row["files_changed"], row["lines_added"], row["lines_removed"]) == (1, 1, 1)
     assert "invoicing/line_item.py" in row["diff"]
@@ -131,16 +136,16 @@ pathlib.Path("invoicing/notes.py").write_text("A = 1\\nB = 2\\n")
 pathlib.Path("invoicing/errors.py").unlink()
 """,
     )
-    removed_lines = len((VARIANTS_DIR / "clean" / "invoicing" / "errors.py").read_text().splitlines())
+    removed_lines = len((VARIANTS_DIR / "small-clean-codebase" / "invoicing" / "errors.py").read_text().splitlines())
 
-    row = run_one(TASK, "clean", rep=1, agent_command=file_agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=file_agent)
 
     assert (row["files_changed"], row["lines_added"], row["lines_removed"]) == (2, 2, removed_lines)
 
 
 def test_reference_agent_gives_a_diff_and_do_nothing_agent_gives_none():
-    reference_row = run_one(TASK, "clean", rep=1, agent_command=REFERENCE_AGENT)
-    idle_row = run_one(TASK, "clean", rep=1, agent_command=DO_NOTHING_AGENT)
+    reference_row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=REFERENCE_AGENT)
+    idle_row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=DO_NOTHING_AGENT)
 
     assert reference_row["files_changed"] > 0
     assert reference_row["lines_added"] > 0
@@ -158,7 +163,7 @@ pathlib.Path("invoicing/notes.py").write_text("A = '\\u2028x'\\r\\nB = 2", newli
 """,
     )
 
-    row = run_one(TASK, "clean", rep=1, agent_command=agent)
+    row = run_one(TASK, "small-clean-codebase", rep=1, agent_command=agent)
 
     assert (row["files_changed"], row["lines_added"], row["lines_removed"]) == (1, 2, 0)
     assert row["diff"].endswith("+B = 2\n\\ No newline at end of file\n")

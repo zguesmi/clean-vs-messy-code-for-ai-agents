@@ -7,7 +7,7 @@ On the large Subject App, the Messy Variant cost $0.310 per Run and the Clean Va
 ### Setup
 
 - Agent: Claude Code 2.1.341 with Sonnet 5.5, `--max-turns 40`, 15-minute timeout.
-- Subject App: `variants-large/clean/` has 13,512 lines and `variants-large/messy/` has 13,544, counted with `wc -l` over the `invoicing` package. `docs/degradations.md` lists the Degradations of the Messy Variant.
+- Subject App: `variants/large-clean-codebase/` has 13,512 lines and `variants/large-messy-codebase/` has 13,544, counted with `wc -l` over the `invoicing` package. `docs/degradations.md` lists the Degradations of the Messy Variant.
 - Tasks: `tasks-large/06` to `10`. Tasks 06, 07 and 08 each change a rule that the Messy Variant holds in 4 Copies. Task 09 has a dead function, `renewal_price`, as the obvious place to edit. Task 10 has a misleading name, `calc_reminder`.
 - 5 Tasks, 2 variants, 10 reps: 100 Runs. Raw data is in `results/large-app/results.csv`. Each Run's diff and agent stream are in `results/large-app/diffs/`. The chart is `results/large-app/chart.png` and the per-Task table is `results/large-app/per_task.md`.
 - The run stopped three times when the subscription quota ran out. The streams of 4 Runs held `usage_limit_reached` or no model answer. Those 4 were dropped and run again, so their rep number is 11.

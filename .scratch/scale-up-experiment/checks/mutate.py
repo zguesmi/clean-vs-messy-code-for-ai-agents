@@ -1,6 +1,6 @@
 """Change one Copy at a time and show which entry points change their result. Not part of the variant."""
 import os, re, shutil, subprocess, sys, tempfile
-SRC = '/home/zied/Personal/projects/ai-code-quality-evaluation/variants-large/messy/invoicing'
+SRC = '/home/zied/Personal/projects/ai-code-quality-evaluation/variants/large-messy-codebase/invoicing'
 PROBE = os.path.dirname(os.path.abspath(__file__)) + '/probe.py'
 Q = '.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)'
 E = '.quantize(Decimal("0.01"), rounding=__import__("decimal").ROUND_HALF_EVEN)'

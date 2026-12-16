@@ -24,7 +24,7 @@ from runner.run import (
     run_one,
 )
 
-LARGE_VARIANTS_DIR = REPO_ROOT / "variants-large"
+LARGE_VARIANTS_DIR = REPO_ROOT / "variants"
 LARGE_TASKS_DIR = REPO_ROOT / "tasks-large"
 TASKS = [
     "06-tax-rounding",
@@ -33,7 +33,7 @@ TASKS = [
     "09-loyal-subscriber-renewal",
     "10-higher-reminder-fees",
 ]
-VARIANTS = ["clean", "messy"]
+VARIANTS = ["large-clean-codebase", "large-messy-codebase"]
 CASES = [(task, variant) for task in TASKS for variant in VARIANTS]
 DIRS = {"variants_dir": LARGE_VARIANTS_DIR, "tasks_dir": LARGE_TASKS_DIR}
 
@@ -121,7 +121,7 @@ TRAP_FAILURES = {
 
 def test_runner_finds_every_large_task_and_variant():
     assert all_tasks(LARGE_TASKS_DIR) == TASKS
-    assert all_variants(LARGE_VARIANTS_DIR) == VARIANTS
+    assert all_variants(LARGE_VARIANTS_DIR, LARGE_TASKS_DIR) == VARIANTS
 
 
 @pytest.mark.parametrize("task", TASKS)
@@ -132,7 +132,7 @@ def test_task_has_wording_degradation_hidden_tests_and_a_reference_per_variant(t
     assert (task_dir / "degradation.md").read_text().strip()
     assert list((task_dir / HIDDEN_TESTS_DIR_NAME).glob("test_*.py"))
     for variant in VARIANTS:
-        assert list((task_dir / "reference" / variant).rglob("*.py"))
+        assert list((task_dir / "reference" / variant.split("-")[1]).rglob("*.py"))
 
 
 @pytest.mark.parametrize("task, variant", CASES)
@@ -156,7 +156,7 @@ def test_reference_solution_passes_hidden_and_visible_tests(task, variant):
 def _failed_hidden_tests(task: str, solution: Path, tmp_path: Path) -> set[str]:
     """Copy the Messy Variant, apply the solution files, run the Hidden Tests, return the failed test names."""
     workdir = tmp_path / "work"
-    shutil.copytree(LARGE_VARIANTS_DIR / "messy", workdir, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(LARGE_VARIANTS_DIR / "large-messy-codebase", workdir, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(solution, workdir, dirs_exist_ok=True)
     shutil.copytree(LARGE_TASKS_DIR / task / HIDDEN_TESTS_DIR_NAME, workdir / HIDDEN_TESTS_DIR_NAME)
     result = subprocess.run(

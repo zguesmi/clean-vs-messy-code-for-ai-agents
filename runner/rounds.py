@@ -77,7 +77,7 @@ def run_rounds(
     pairs = [
         (task, variant)
         for task in tasks or all_tasks(tasks_dir)
-        for variant in variants or all_variants(variants_dir)
+        for variant in variants or all_variants(variants_dir, tasks_dir)
     ]
     for round_number in range(1, reps + 1):
         for task, variant in pairs:

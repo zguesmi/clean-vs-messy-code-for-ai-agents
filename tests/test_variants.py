@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from runner.run import VARIANTS_DIR, VISIBLE_TESTS_DIR_NAME
 
 
@@ -11,8 +13,12 @@ def _files(directory: Path) -> dict[str, bytes]:
     }
 
 
-def test_every_variant_has_the_same_visible_tests():
-    suites = [_files(variant / VISIBLE_TESTS_DIR_NAME) for variant in sorted(VARIANTS_DIR.iterdir())]
+@pytest.mark.parametrize("prefix", ["small-", "large-"])
+def test_both_variants_of_an_app_have_the_same_visible_tests(prefix):
+    suites = [
+        _files(variant / VISIBLE_TESTS_DIR_NAME)
+        for variant in sorted(VARIANTS_DIR.iterdir()) if variant.name.startswith(prefix)
+    ]
 
-    assert len(suites) >= 2
-    assert all(suite == suites[0] for suite in suites)
+    assert len(suites) == 2
+    assert suites[0] == suites[1]

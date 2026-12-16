@@ -16,6 +16,6 @@
 ## Comments
 
 - The Subject App adds two areas beyond the spec's domain list: payment terms (due dates by tier, late fees) and plain-text rendering. They give ticket 03 more rules to duplicate and ticket 04 more places to plant bugs.
-- The public API is listed in `variants/clean/invoicing/__init__.py`. `tests/test_public_api.py` pins exported names, parameter names, and the `InvoiceTotals` and `TaxLine` fields, so the Messy Variant cannot drift from it unnoticed.
+- The public API is listed in `variants/small-clean-codebase/invoicing/__init__.py`. `tests/test_public_api.py` pins exported names, parameter names, and the `InvoiceTotals` and `TaxLine` fields, so the Messy Variant cannot drift from it unnoticed.
 - Task 1's reference solution is a full copy of `line_item.py` with the bulk discount added. Any later change to the variant's `line_item.py` must be repeated in the reference.
 - Task 1 gained a Hidden Test where the order of bulk discount, coupon, and tax changes the total.

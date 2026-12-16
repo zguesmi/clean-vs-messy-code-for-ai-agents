@@ -26,7 +26,7 @@ Stopped on 2026-12-03 before the quota ran out. All work so far is committed, in
 
 Result: all five checklist items pass. Status is resolved.
 
-Counts, taken with `find variants-large/clean/invoicing -name '*.py' | xargs cat | wc -l`, which counts blank lines and docstrings:
+Counts, taken with `find variants/large-clean-codebase/invoicing -name '*.py' | xargs cat | wc -l`, which counts blank lines and docstrings:
 
 - Application code: 13,522 lines. The target is 13,500 to 16,500. The margin above the floor is small.
 - Visible tests: 13,142 lines, 1,587 tests. The target was about 8,000. The tests are 64% above it, because every added feature got tests.
@@ -48,7 +48,7 @@ Code review: I ran the code-review skill on the changes since 9512f0c. I fixed t
 
 Decisions:
 
-1. The new root API is larger than the spec list, about 350 names. It is the public API for ticket 14. The Messy Variant must match every name and behaviour that visible tests use. Tickets 14 should copy `variants-large/clean/tests` and the root `__all__`.
+1. The new root API is larger than the spec list, about 350 names. It is the public API for ticket 14. The Messy Variant must match every name and behaviour that visible tests use. Tickets 14 should copy `variants/large-clean-codebase/tests` and the root `__all__`.
 2. Additions beyond the spec list: ledger features (refunds, write-offs, disputes, payment plans, period close, audit trail), subscription features (trial, seats, add-ons, coupons, term, scheduled changes, suspension), reports (period, customer, SKU, cash, tax return, forecast, dashboard) and renderers (Markdown, HTML, emails). Optional parameters were added to existing calls, for example `Subscription.pause(on, resume_on=None)` and `Order.confirm(*, outstanding, on)`. Current positional fields stay in place.
 3. `deferred_revenue` counts every active subscription from its start date, billed in advance, without needing a renewal invoice.
 4. `Customer`, `Product`, `LineItem` and `Coupon` gained optional trailing fields. The visible API test checks that the current parameters keep their place.

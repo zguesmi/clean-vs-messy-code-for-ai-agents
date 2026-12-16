@@ -3,7 +3,8 @@
 It gets only what a real agent gets: the Task text on stdin and the working copy
 as its current directory. It finds the Task by its text and the variant by the
 working copy's file layout, so the runner never has to tell an agent the variant.
-It looks in tasks/ and tasks-large/, and in variants/ and variants-large/.
+It looks in tasks/ and tasks-large/, and in variants/. A variant folder is named
+<size>-<clean or messy>-codebase. The Task keeps one reference folder per kind, clean or messy.
 """
 
 import shutil
@@ -12,14 +13,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TASKS_DIRS = [REPO_ROOT / "tasks", REPO_ROOT / "tasks-large"]
-VARIANTS_DIRS = [REPO_ROOT / "variants", REPO_ROOT / "variants-large"]
+VARIANTS_DIR = REPO_ROOT / "variants"
 PACKAGE = "invoicing"
 
 
 def main() -> None:
     task_dir = _task_with_text(sys.stdin.read())
     variant = _variant_with_layout(Path.cwd())
-    shutil.copytree(task_dir / "reference" / variant, Path.cwd(), dirs_exist_ok=True)
+    shutil.copytree(task_dir / "reference" / _kind(variant), Path.cwd(), dirs_exist_ok=True)
 
 
 def _task_with_text(task_text: str) -> Path:
@@ -32,11 +33,15 @@ def _task_with_text(task_text: str) -> Path:
 
 def _variant_with_layout(workdir: Path) -> str:
     layout = _python_files(workdir / PACKAGE)
-    variant_dirs = [variant_dir for variants_dir in VARIANTS_DIRS for variant_dir in sorted(variants_dir.iterdir())]
+    variant_dirs = sorted(VARIANTS_DIR.iterdir())
     matches = [variant_dir.name for variant_dir in variant_dirs if _python_files(variant_dir / PACKAGE) == layout]
     if len(matches) != 1:
         sys.exit(f"the working copy matches {len(matches)} variants, not 1")
     return matches[0]
+
+
+def _kind(variant: str) -> str:
+    return "clean" if "clean" in variant else "messy"
 
 
 def _python_files(package: Path) -> set[str]:
