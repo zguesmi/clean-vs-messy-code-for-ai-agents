@@ -1,6 +1,6 @@
 """Draw copied-rule tasks against the other tasks, cost and turns.
 
-Usage: python3 reports/large/copied_rules_chart.py results/large/results.csv reports/large/copied_rules.png
+Usage: python3 reports/large/copied_rules_vs_other_tasks_chart.py results/large/results.csv reports/large/copied-rules-vs-other-tasks.png
 """
 import csv
 import statistics

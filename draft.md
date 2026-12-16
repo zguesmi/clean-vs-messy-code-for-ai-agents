@@ -32,7 +32,7 @@ All 100 runs passed, so messy code did not make the agent fail. It made the agen
 
 The extra cost came from the copied rules.
 
-![Average cost and turns per run, requests that change a copied rule against the other requests](reports/large/copied_rules.png)
+![Average cost and turns per run, requests that change a copied rule against the other requests](reports/large/copied-rules-vs-other-tasks.png)
 
 On the 3 requests that change a rule with 4 copies in the messy variant:
 
@@ -46,15 +46,15 @@ The agent found all 4 copies every time.
 
 The same request costs a different amount each time, so a small gap can be luck. The next chart shows each request. The dot is the average of 10 runs. The band is one standard deviation on each side, which shows how far the runs typically fall from their average.
 
-![Cost and turns per run for each request, clean against messy](reports/large/conclusion.png)
+![Cost and turns per run for each request, clean against messy](reports/large/cost-and-turns-by-task.png)
 
-We treat a gap as more than luck only when it is larger than the standard deviation of both variants. This is a rule of thumb, not a significance test. On the 3 copied-rule requests, the gap in turns passes this check every time. The gap in cost passes on 2 of 3. On tax rounding, messy cost 6% more, which can be luck.
+I treat a gap as more than luck only when it is larger than the standard deviation of both variants. This is a rule of thumb, not a significance test. On the 3 copied-rule requests, the gap in turns passes this check every time. The gap in cost passes on 2 of 3. On tax rounding, messy cost 6% more, which can be luck.
 
-The other 2 requests do not touch a copied rule. Together they cost 8% less on the messy variant, but they disagree. One cost 14% more, a gap that can be luck. The other cost 16% less. We do not know why. So this experiment shows that copied rules cost more. It does not show that every kind of mess does.
+The other 2 requests do not touch a copied rule. Together they cost 8% less on the messy variant, but they disagree. One cost 14% more, a gap that can be luck. The other cost 16% less. I do not know why. So this experiment shows that copied rules cost more. It does not show that every kind of mess does.
 
 The unused code fooled the agent only partly. In 6 of 10 runs of one request it edited an unused function as well as the real one, but it never edited only the unused one.
 
-We also ran 100 runs with 5 other requests on a small copy of the app, about 900 lines. All passed. Messy cost 19% more there too, but it took 22% fewer turns.
+I also ran 100 runs with 5 other requests on a small copy of the app, about 900 lines. All passed. Messy cost 19% more there too, but it took 22% fewer turns.
 
 The results rest on one agent, one model and 10 runs per request and variant. `docs/findings.md` has the full tables and limits.
 
