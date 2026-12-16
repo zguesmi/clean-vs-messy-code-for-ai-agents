@@ -8,7 +8,7 @@
 
 - [x] 100 Runs complete, with the new metrics and saved diffs
 - [x] Results go to a separate CSV, so the first 30-row run stays as it is
-- [x] `reports/findings.md` states whether the Clean vs Messy difference in cost and turns is larger than the spread between reps
+- [x] `docs/findings.md` states whether the Clean vs Messy difference in cost and turns is larger than the spread between reps
 
 ## Comments
 
@@ -16,7 +16,7 @@ Run on 2026-12-03 with Claude Code 2.1.333 and Sonnet 5.5. 100 of 100 Runs passe
 
 Clean Runs averaged $0.156, 21.0 turns, 32.7 s, 113,045 input tokens, 8.3 files read and a 48.8-line diff. Messy Runs averaged $0.186, 16.5 turns, 39.0 s, 159,571 input tokens, 3.3 files read and a 57.1-line diff.
 
-For cost, the Clean vs Messy gap is larger than the larger standard deviation on Tasks 3, 4 and 5, where Messy costs more. It is not larger on Tasks 1 and 2. For turns, the gap is larger on Tasks 1 and 4, where Messy takes fewer turns. Details are in `reports/findings.md`.
+For cost, the Clean vs Messy gap is larger than the larger standard deviation on Tasks 3, 4 and 5, where Messy costs more. It is not larger on Tasks 1 and 2. For turns, the gap is larger on Tasks 1 and 4, where Messy takes fewer turns. Details are in `docs/findings.md`.
 
 Files:
 

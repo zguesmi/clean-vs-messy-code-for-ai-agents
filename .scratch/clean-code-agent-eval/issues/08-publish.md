@@ -1,6 +1,6 @@
 # 08: Publish
 
-**What to build:** Make the result shareable. Write a README explaining the setup (Subject App, Clean and Messy Variants, the five Degradations with examples, Tasks, Hidden Tests, Runs, pass criterion), the results table, the chart, limitations (not a rigorous benchmark), and reproduction steps. Then make the repo public so the LinkedIn post can link to it.
+**What to build:** Make the result shareable. Write a README explaining the setup (Subject App, Clean and Messy Variants, the five Degradations with examples, Tasks, Hidden Tests, Runs, pass criterion), the results table, the chart, limitations (not a rigorous benchmark), and reproduction steps. Then make the repo public so readers can open it.
 
 **Blocked by:** 06, 07
 

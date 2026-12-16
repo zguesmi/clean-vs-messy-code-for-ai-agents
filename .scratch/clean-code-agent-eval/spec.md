@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 ## Problem Statement
 
-I believe codebase cleanliness strongly affects how well coding agents perform, but I have no evidence of my own to back that claim. I want to share a credible, reproducible result on LinkedIn showing how much a messy codebase costs a coding agent in money and effort. The main measure is cost per Run. Turns and duration support it. Success rate only checks that the agent finished the same work on both variants. The goal is not to make the agent fail: a Task that passes on both variants is a valid data point for the cost comparison. Existing benchmarks are heavy, rigid, and not designed to isolate code quality as the only variable. I need the simplest possible experiment that still survives scrutiny from technical readers, starting with Claude and later extensible to open-weight models.
+I believe codebase cleanliness strongly affects how well coding agents perform, but I have no evidence of my own to back that claim. I want to share a credible, reproducible result publicly showing how much a messy codebase costs a coding agent in money and effort. The main measure is cost per Run. Turns and duration support it. Success rate only checks that the agent finished the same work on both variants. The goal is not to make the agent fail: a Task that passes on both variants is a valid data point for the cost comparison. Existing benchmarks are heavy, rigid, and not designed to isolate code quality as the only variable. I need the simplest possible experiment that still survives scrutiny from technical readers, starting with Claude and later extensible to open-weight models.
 
 ## Solution
 
@@ -12,7 +12,7 @@ Build one small invoicing library (the Subject App) in two behaviorally equivale
 
 ## User Stories
 
-1. As the experimenter, I want a single small Subject App in a domain everyone understands, so that LinkedIn readers grasp the setup instantly.
+1. As the experimenter, I want a single small Subject App in a domain everyone understands, so that readers grasp the setup instantly.
 2. As the experimenter, I want the Subject App written from scratch for this experiment, so that no model has seen it in training data.
 3. As the experimenter, I want the Subject App to be a pure-Python library with no UI, database, or web framework, so that setup is trivial and runs are fast.
 4. As the experimenter, I want the Subject App to cover customers, line items, pricing, discounts, tax, and invoice totals, so that it has enough business rules to be meaningfully degraded.
@@ -46,9 +46,9 @@ Build one small invoicing library (the Subject App) in two behaviorally equivale
 32. As the experimenter, I want the v1 agent to be Sonnet 5.5 via Claude Code headless mode, so that the headline reflects the most common daily-driver setup.
 33. As the experimenter, I want one chart comparing Clean vs Messy on success rate, average cost, and average turns, so that the post has a single compelling image.
 34. As the experimenter, I want a README with a results table and reproduction steps, so that readers can verify the claims.
-35. As a LinkedIn reader, I want to see exactly what "messy" means, so that I can judge whether the comparison is fair.
-36. As a LinkedIn reader, I want a public repo with variants, Tasks, Hidden Tests, harness, and raw CSV, so that I can reproduce or challenge the result.
-37. As a LinkedIn reader, I want to see per-Task results, not just aggregates, so that I can tell whether one Task dominates the outcome.
+35. As a reader, I want to see exactly what "messy" means, so that I can judge whether the comparison is fair.
+36. As a reader, I want a public repo with variants, Tasks, Hidden Tests, harness, and raw CSV, so that I can reproduce or challenge the result.
+37. As a reader, I want to see per-Task results, not just aggregates, so that I can tell whether one Task dominates the outcome.
 38. As a future experimenter, I want to rerun the whole experiment with a different agent by changing one command, so that comparing open-weight models later is cheap.
 
 ## Implementation Decisions

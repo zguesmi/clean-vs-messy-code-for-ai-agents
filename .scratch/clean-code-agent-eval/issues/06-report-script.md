@@ -1,6 +1,6 @@
 # 06: Report script
 
-**What to build:** A small script that reads the results CSV and produces one chart comparing the Clean Variant and the Messy Variant on success rate, average cost, and average turns, plus a per-Task markdown table (success rate per Task per variant) for the README. It should be one image suitable for a LinkedIn post.
+**What to build:** A small script that reads the results CSV and produces one chart comparing the Clean Variant and the Messy Variant on success rate, average cost, and average turns, plus a per-Task markdown table (success rate per Task per variant) for the README. It should be one image suitable for a post.
 
 **Blocked by:** 01
 

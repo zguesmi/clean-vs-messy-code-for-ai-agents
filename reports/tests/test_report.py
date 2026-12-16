@@ -79,7 +79,7 @@ def test_per_task_table_shows_success_rate_per_task_and_variant(tmp_path):
         "| --- | --- | --- |\n"
         "| 01-a | 100% (2/2) | 50% (1/2) |\n"
         "| 02-b | 0% (0/1) | 0% (0/1) |\n"
-        "| All Tasks | 67% (2/3) | 33% (1/3) |\n"
+        "| All tasks | 67% (2/3) | 33% (1/3) |\n"
     )
 
 
@@ -100,7 +100,7 @@ def test_report_writes_chart_and_table_even_with_no_cost_or_turns(tmp_path):
 def test_report_stops_when_the_results_have_no_runs(tmp_path):
     results = _write_csv(tmp_path, [])
 
-    with pytest.raises(SystemExit, match="No Runs"):
+    with pytest.raises(SystemExit, match="No runs"):
         main(["--results", str(results), "--chart", str(tmp_path / "c.png"), "--table", str(tmp_path / "t.md")])
 
 
@@ -184,7 +184,7 @@ def test_spread_table_shows_mean_range_and_sample_stdev_per_task_and_variant(tmp
         "| --- | --- | --- |\n"
         "| 01-a | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.500 (0.500 to 0.500, sd n/a, n=1) |\n"
         "| 02-b | n/a | 0.200 (0.200 to 0.200, sd n/a, n=1) |\n"
-        "| All Tasks | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.350 (0.200 to 0.500, sd 0.212, n=2) |\n"
+        "| All tasks | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.350 (0.200 to 0.500, sd 0.212, n=2) |\n"
     )
 
 
@@ -213,9 +213,9 @@ def test_report_table_file_holds_success_cost_and_turns_tables(tmp_path):
 
     text = table.read_text()
     assert "## Success rate\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 100% (2/2) | 0% (0/1) |" in text
-    assert "## Cost per Run in USD" in text
+    assert "## Cost per run in USD" in text
     assert "| 01-a | 0.200 (0.100 to 0.300, sd 0.141, n=2) | 0.500 (0.500 to 0.500, sd n/a, n=1) |" in text
-    assert "## Turns per Run" in text
+    assert "## Turns per run" in text
     assert "| 01-a | 15.0 (10.0 to 20.0, sd 7.1, n=2) | 40.0 (40.0 to 40.0, sd n/a, n=1) |" in text
 
 
@@ -251,9 +251,9 @@ def test_report_tables_show_searches_next_to_files_read(tmp_path):
 
     text = report_tables(load_runs(results))
 
-    assert "## Files read per Run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 6.0 (6.0 to 6.0" in text
-    assert "## Searches per Run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 3.0 (3.0 to 3.0" in text
-    assert text.index("## Files read per Run") < text.index("## Searches per Run")
+    assert "## Files read per run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 6.0 (6.0 to 6.0" in text
+    assert "## Searches per run\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 3.0 (3.0 to 3.0" in text
+    assert text.index("## Files read per run") < text.index("## Searches per run")
     assert "commit 8c8ce30" not in text
 
 
@@ -268,7 +268,7 @@ def test_report_tables_say_when_one_file_mixes_the_old_and_new_files_read_count(
 
     text = report_tables(load_runs(results))
 
-    assert "1 of the 2 Runs with files_read use the old count" in text
+    assert "1 of the 2 runs with files_read use the old count" in text
     assert "commit 8c8ce30" in text
 
 
@@ -278,7 +278,7 @@ def test_report_tables_say_when_every_files_read_value_uses_the_old_count(tmp_pa
 
     text = report_tables(load_runs(path))
 
-    assert "All 1 Runs with files_read use the old count" in text
+    assert "All 1 runs with files_read use the old count" in text
 
 
 @pytest.mark.parametrize("name, label, color_key", [

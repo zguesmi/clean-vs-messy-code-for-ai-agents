@@ -1,4 +1,4 @@
-"""Read the results CSV and report Clean vs Messy: one chart and per-Task tables.
+"""Read the results CSV and report Clean vs Messy: one chart and per-task tables.
 
 Usage: python3 -m reports.report [--results PATH] [--chart PATH] [--table PATH]
 
@@ -99,7 +99,7 @@ def _numbers(runs: list[dict], column: str) -> list[float]:
 
 
 def _diff_sizes(runs: list[dict]) -> list[float]:
-    """Lines added plus lines removed, for each Run that recorded both."""
+    """Lines added plus lines removed, for each run that recorded both."""
     return [
         float(run["lines_added"]) + float(run["lines_removed"])
         for run in runs
@@ -120,31 +120,31 @@ def _is_true(value: str) -> bool:
 
 
 def per_task_table(runs: list[dict]) -> str:
-    """A markdown table of success rate per Task per variant, with an all-Tasks row."""
+    """A markdown table of success rate per task per variant, with an all-tasks row."""
     return _task_table(runs, lambda variant_runs: _success_cell(_summarize_variant(variant_runs)))
 
 
 def spread_table(runs: list[dict], column: str, decimals: int) -> str:
-    """A markdown table of one number column per Task per variant, with an all-Tasks row.
+    """A markdown table of one number column per task per variant, with an all-tasks row.
 
     Each cell is the mean, then min to max, the sample standard deviation and the
-    number of Runs that recorded the column. Empty cells are left out.
+    number of runs that recorded the column. Empty cells are left out.
     """
     return _task_table(runs, lambda variant_runs: _spread_cell(_numbers(variant_runs, column), decimals))
 
 
 def report_tables(runs: list[dict]) -> str:
-    """The per-Task markdown report: success rate, then the spread of cost, turns, files read and searches."""
+    """The per-task markdown report: success rate, then the spread of cost, turns, files read and searches."""
     sections = [
         ("Success rate", per_task_table(runs)),
-        ("Cost per Run in USD", spread_table(runs, "cost_usd", decimals=3)),
-        ("Turns per Run", spread_table(runs, "turns", decimals=1)),
-        ("Files read per Run", spread_table(runs, "files_read", decimals=1)),
-        ("Searches per Run", spread_table(runs, "searches", decimals=1)),
+        ("Cost per run in USD", spread_table(runs, "cost_usd", decimals=3)),
+        ("Turns per run", spread_table(runs, "turns", decimals=1)),
+        ("Files read per run", spread_table(runs, "files_read", decimals=1)),
+        ("Searches per run", spread_table(runs, "searches", decimals=1)),
     ]
     note = (
         "Cost, turn, files read and search cells show the mean, then min to max, the sample standard"
-        " deviation and n, the number of Runs that recorded the value.\n"
+        " deviation and n, the number of runs that recorded the value.\n"
     )
     mixed_note = _mixed_files_read_note(runs)
     if mixed_note:
@@ -153,10 +153,10 @@ def report_tables(runs: list[dict]) -> str:
 
 
 def _mixed_files_read_note(runs: list[dict]) -> str | None:
-    """A warning when some or all Runs use the old files_read count.
+    """A warning when some or all runs use the old files_read count.
 
     Commit 8c8ce30 changed files_read from Read calls only to Read, Grep and Bash
-    reads, and added the searches column in the same commit. So a Run with
+    reads, and added the searches column in the same commit. So a run with
     files_read and no searches used the old count.
     """
     with_files_read = [run for run in runs if _has_value(run, "files_read")]
@@ -165,12 +165,12 @@ def _mixed_files_read_note(runs: list[dict]) -> str | None:
         return None
     if old == len(with_files_read):
         return (
-            f"Warning: All {old} Runs with files_read use the old count."
+            f"Warning: All {old} runs with files_read use the old count."
             " Runs before commit 8c8ce30 counted only Read calls, so their files_read is lower"
             " than in later results.\n"
         )
     return (
-        f"Warning: {old} of the {len(with_files_read)} Runs with files_read use the old count."
+        f"Warning: {old} of the {len(with_files_read)} runs with files_read use the old count."
         " Runs before commit 8c8ce30 counted only Read calls, so their files_read is lower."
         " Do not compare files_read across the two groups.\n"
     )
@@ -186,7 +186,7 @@ def _task_table(runs: list[dict], cell_of) -> str:
     for task in tasks:
         task_runs = [run for run in runs if run["task"] == task]
         lines.append(_table_row(task, task_runs, variants, cell_of))
-    lines.append(_table_row("All Tasks", runs, variants, cell_of))
+    lines.append(_table_row("All tasks", runs, variants, cell_of))
     return "\n".join(lines) + "\n"
 
 
@@ -241,15 +241,15 @@ def write_chart(runs: list[dict], path: Path) -> None:
         ("Success rate", "higher is better",
          lambda s: s.success_rate, lambda s: s.runs, lambda s: f"{s.capped} capped",
          lambda v: f"{v:.0%}", 1.0),
-        ("Average cost", "per Run, lower is better",
+        ("Average cost", "per run, lower is better",
          lambda s: s.avg_cost, lambda s: s.cost_count, None, lambda v: f"${v:.2f}", None),
-        ("Average turns", "per Run, lower is better",
+        ("Average turns", "per run, lower is better",
          lambda s: s.avg_turns, lambda s: s.turns_count, None, lambda v: f"{v:.1f}", None),
-        ("Input tokens", "per Run, lower is better",
+        ("Input tokens", "per run, lower is better",
          lambda s: s.avg_input_tokens, lambda s: s.input_tokens_count, None, _format_tokens, None),
-        ("Files read", "per Run",
+        ("Files read", "per run",
          lambda s: s.avg_files_read, lambda s: s.files_read_count, None, lambda v: f"{v:.1f}", None),
-        ("Diff size", "lines changed per Run",
+        ("Diff size", "lines changed per run",
          lambda s: s.avg_diff_size, lambda s: s.diff_size_count, None, lambda v: f"{v:.0f}", None),
     ]
 
@@ -267,7 +267,7 @@ def _draw_figure(plt, summary, variants, colors, task_count, panels):
     figure.text(0.04, 0.96, "Clean code vs messy code", fontsize=26, weight="bold")
     figure.text(
         0.04, 0.935,
-        f"Same coding agent, same {task_count} Tasks, two versions\nof one app with identical behavior",
+        f"Same coding agent, same {task_count} tasks, two versions\nof one app with identical behavior",
         fontsize=16, color=TEXT_SECONDARY, va="top",
     )
     for axis, (title, hint, value_of, count_of, detail_of, format_value, fixed_top) in zip(axes.flat, panels):
@@ -283,12 +283,13 @@ def _draw_figure(plt, summary, variants, colors, task_count, panels):
         axis.set_title(f"{title}\n", fontsize=17, weight="bold", loc="left")
         axis.text(0, 1.02, hint, transform=axis.transAxes, fontsize=13, color=TEXT_SECONDARY)
     figure.text(
-        0.04, 0.025,
-        "n = Runs counted. Capped = Runs stopped at the 40-turn or 15-minute cap.\n"
-        "A Run succeeds when the Hidden Tests and the visible tests pass and the agent\n"
-        "stays within its caps. Each average counts only the Runs that recorded it, so a\n"
-        "Run killed at the time cap drops out of cost, turns, tokens and files read.\n"
-        "Input tokens include cache reads and writes. Diff size is lines added plus removed.",
+        0.04, 0.012,
+        "n = runs counted. Capped = runs stopped at the 40-turn or 15-minute cap.\n"
+        "A run succeeds when the hidden tests and the visible tests pass and the agent\n"
+        "stays within its caps. Each average counts only the runs that recorded it, so a\n"
+        "run killed at the time cap drops out of cost, turns, tokens and files read.\n"
+        "Input tokens include cache reads and writes. Diff size is lines added plus removed.\n"
+        "Cost is an API price estimate.",
         fontsize=11, color=TEXT_SECONDARY,
     )
     return figure
@@ -329,14 +330,14 @@ def _draw_panel(axis, variants, values, counts, colors, format_value, fixed_top)
 
 
 def _warn_if_task_sets_differ(runs: list[dict]) -> None:
-    """The chart says every variant got the same Tasks. Warn when the CSV disagrees."""
+    """The chart says every variant got the same tasks. Warn when the CSV disagrees."""
     task_sets = {
         variant: {run["task"] for run in runs if run["variant"] == variant}
         for variant in _variants(runs)
     }
     if len({frozenset(tasks) for tasks in task_sets.values()}) > 1:
-        print("Warning: the variants do not have the same Tasks, so the chart compares"
-              " different work. See the per-Task table.", file=sys.stderr)
+        print("Warning: the variants do not have the same tasks, so the chart compares"
+              " different work. See the per-task table.", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -347,7 +348,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     runs = load_runs(args.results)
     if not runs:
-        sys.exit(f"No Runs in {args.results}")
+        sys.exit(f"No runs in {args.results}")
     _warn_if_task_sets_differ(runs)
     write_chart(runs, args.chart)
     table = report_tables(runs)

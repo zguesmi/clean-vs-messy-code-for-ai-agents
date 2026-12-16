@@ -13,7 +13,7 @@ TASKS = [
     ("08-small-leftovers-count-as-paid", "08 Small leftovers count as paid", "rule in 4 copies"),
     ("09-loyal-subscriber-renewal", "09 Loyal subscriber renewal", "dead-code trap"),
     ("10-higher-reminder-fees", "10 Higher reminder fees", "misleading-name trap"),
-    (None, "All Tasks", "50 Runs per variant"),
+    (None, "All tasks", "50 runs per variant"),
 ]
 
 def vals(task, variant, key):
@@ -24,8 +24,8 @@ plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
 fig, axes = plt.subplots(1, 2, figsize=(13, 6.6), sharey=True)
 fig.subplots_adjust(left=0.25, right=0.97, top=0.72, bottom=0.14, wspace=0.12)
 
-panels = [("cost_usd", "Cost per Run", "USD", lambda v: f"${v:.2f}"),
-          ("turns", "Turns per Run", "tool calls + 1", lambda v: f"{v:.0f}")]
+panels = [("cost_usd", "Cost per run", "USD", lambda v: f"${v:.2f}"),
+          ("turns", "Turns per run", "tool calls + 1", lambda v: f"{v:.0f}")]
 n = len(TASKS)
 for ax, (key, title, unit, fmt) in zip(axes, panels):
     for i, (task, label, kind) in enumerate(TASKS):
@@ -67,12 +67,12 @@ for y, (task, label, kind) in zip(ys, TASKS):
 
 fig.text(0.025, 0.93, "Messy code made the agent work harder. It never made it fail.",
          fontsize=19, fontweight="bold", color=INK)
-fig.text(0.025, 0.885, "Sonnet 5.5 in Claude Code, 5 Tasks on a 13,500-line app, 10 Runs per Task and variant. "
-         "All 100 Runs passed.", fontsize=12, color=INK2)
+fig.text(0.025, 0.885, "Sonnet 5.5 in Claude Code, 5 tasks on a 13,500-line app, 10 runs per task and variant. "
+         "All 100 runs passed.", fontsize=12, color=INK2)
 from matplotlib.lines import Line2D
-fig.legend(handles=[Line2D([], [], marker="o", ls="", ms=10, color=CLEAN, label="Clean Variant"),
-                    Line2D([], [], marker="o", ls="", ms=10, color=MESSY, label="Messy Variant")],
+fig.legend(handles=[Line2D([], [], marker="o", ls="", ms=10, color=CLEAN, label="Clean variant"),
+                    Line2D([], [], marker="o", ls="", ms=10, color=MESSY, label="Messy variant")],
            loc="upper left", bbox_to_anchor=(0.018, 0.865), ncol=2, frameon=False, fontsize=11.5)
-fig.text(0.025, 0.035, "Labels show Messy minus Clean as a share of Clean. Both variants pass the same visible tests. "
+fig.text(0.025, 0.035, "Labels show messy minus clean as a share of clean. Cost is an API price estimate. Both variants pass the same visible tests. "
          "Data: results/large/results.csv.", fontsize=9.5, color=INK2)
 fig.savefig(out, dpi=150, facecolor="white")

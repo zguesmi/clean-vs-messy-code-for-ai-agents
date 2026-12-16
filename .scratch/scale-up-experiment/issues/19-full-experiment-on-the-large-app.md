@@ -10,7 +10,7 @@
 - [x] Results CSV and saved diffs are committed
 - [x] For every failed duplication Run, the saved diff shows which copies the agent missed
 - [x] For every failed dead-code Run, the saved diff shows whether the agent edited the dead function
-- [x] `reports/findings.md` is updated with the large-app results
+- [x] `docs/findings.md` is updated with the large-app results
 
 ## Comments
 
@@ -25,4 +25,4 @@
 
 - 100 valid Runs, all passed, none capped. 4 Runs cut by the quota were dropped and run again as rep 11. The rule: a Run whose stream holds `usage_limit_reached`, or no assistant event, is not a result.
 - No duplication Run failed, so no Copy was missed. No dead-code Run failed. 6 of 10 Messy Runs of Task 09 edited the dead `renewal_price` as well as the live `_rp`.
-- `reports/findings.md` has the results. Messy cost 14% more per Run and took 51% more turns.
+- `docs/findings.md` has the results. Messy cost 14% more per Run and took 51% more turns.
