@@ -1,3 +1,0 @@
-task,variant,rep,passed,hidden_passed,visible_passed,cost_usd,turns,duration_s,capped,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,files_read,searches,files_changed,lines_added,lines_removed
-06-tax-rounding,clean,1,true,true,true,0.33931599999999995,28,63.494,false,388266,8585,333220,55026,9,9,3,42,8
-06-tax-rounding,messy,1,true,true,true,0.44048580000000004,50,104.054,false,691427,14596,633618,57773,8,16,6,102,12

@@ -20,12 +20,12 @@ For cost, the Clean vs Messy gap is larger than the larger standard deviation on
 
 Files:
 
-- `results/small-app-10-reps/results.csv`: 100 rows.
-- `results/small-app-10-reps/diffs/<task>/<variant>-rep<N>.diff`: 100 diffs, none empty.
-- `reports/small-app-10-reps/chart.png` and `reports/small-app-10-reps/per_task.md`, made with `python3 -m reports.report --results results/small-app-10-reps/results.csv --chart reports/small-app-10-reps/chart.png --table reports/small-app-10-reps/per_task.md`.
-- `results/results.csv` is unchanged.
+- `results/small/results.csv`: 100 rows.
+- `results/small/diffs/<task>/<variant>-rep<N>.diff`: 100 diffs, none empty.
+- `reports/small/chart.png` and `reports/small/per_task.md`, made with `python3 -m reports.report --results results/small/results.csv --chart reports/small/chart.png --table reports/small/per_task.md`.
+- `results/small/3-reps/results.csv` is unchanged.
 
-How it ran: 10 rounds of `python3 -m runner.run --reps 1 --out results/small-app-10-reps/results.csv --diffs-dir results/small-app-10-reps/diffs`, so a stop leaves every Task and variant with the same number of reps. The subscription quota ran out at 17:27 UTC, after 50 Runs. The 5 Runs of round 6 that hit the quota error were deleted from the CSV with their diffs. The run resumed at 21:51 UTC after the quota reset.
+How it ran: 10 rounds of `python3 -m runner.run --reps 1 --out results/small/results.csv --diffs-dir results/small/diffs`, so a stop leaves every Task and variant with the same number of reps. The subscription quota ran out at 17:27 UTC, after 50 Runs. The 5 Runs of round 6 that hit the quota error were deleted from the CSV with their diffs. The run resumed at 21:51 UTC after the quota reset.
 
 A real Run filled every column of the stream-json parser from ticket 09, so the parser needed no fix.
 

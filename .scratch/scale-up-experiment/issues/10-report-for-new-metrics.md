@@ -17,7 +17,7 @@ Built in `reports/report.py`:
 
 - The chart is now one 4:5 portrait PNG with six panels in two rows. The top row is unchanged: success rate, average cost and average turns. The bottom row adds average input tokens, average files read and average diff size, Clean vs Messy. Diff size is lines added plus lines removed. Each bar shows n under it. Each average leaves out empty cells, so a panel shows n/a with n=0 when no Run recorded the value.
 - The table file now has three sections. "Success rate" is the old per-Task table. "Cost per Run in USD" and "Turns per Run" show one cell per Task and variant, for example `0.070 (0.026 to 0.104, sd 0.019, n=15)`. That is the mean, then min to max, the sample standard deviation and n. With one Run the standard deviation is n/a. Each table has an "All Tasks" row.
-- Rows from before the new columns, such as the first 30 Runs in `results/results.csv`, count as empty for the new columns. They do not crash the report. On that file the three new panels show n/a.
+- Rows from before the new columns, such as the first 30 Runs in `results/small/3-reps/results.csv`, count as empty for the new columns. They do not crash the report. On that file the three new panels show n/a.
 
 How to run it:
 

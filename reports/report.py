@@ -15,9 +15,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = REPO_ROOT / "results"
 REPORTS_DIR = REPO_ROOT / "reports"
-DEFAULT_RESULTS_PATH = RESULTS_DIR / "results.csv"
-DEFAULT_CHART_PATH = REPORTS_DIR / "chart.png"
-DEFAULT_TABLE_PATH = REPORTS_DIR / "per_task.md"
+DEFAULT_RESULTS_PATH = RESULTS_DIR / "large" / "results.csv"
+DEFAULT_CHART_PATH = REPORTS_DIR / "large" / "chart.png"
+DEFAULT_TABLE_PATH = REPORTS_DIR / "large" / "per_task.md"
 
 # Bar colors: categorical slots 1 and 2 of the dataviz reference palette.
 # Text never uses these.

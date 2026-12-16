@@ -34,7 +34,7 @@ The throwaway script did this:
 How to run the runner for the large app pilot, for example 1 Run per Task and variant:
 
 ```
-python3 -m runner.rounds --reps 1 --tasks-dir tasks/large --out results/large-app/results.csv --diffs-dir results/large-app/diffs
+python3 -m runner.rounds --reps 1 --tasks-dir tasks/large --out results/large/results.csv --diffs-dir results/large/diffs
 ```
 
 Run it again with the same flags and a higher `--reps` to add Runs. Exit code 0 means every Task and variant has the target Runs. Exit code 3 means a quota stop. Exit code 1 means the harness failed for another reason.
@@ -59,11 +59,11 @@ Decisions:
 - The runner also takes `--tasks`, `--variants`, `--agent-command` and `--fake-agent`, like `runner.run`. The two commands share these flags through `add_experiment_arguments` in `runner/run.py`.
 - New fake agent `--fake-agent usage-limit`. It prints a 429 `usage_limit_reached` error and a one-turn result, and exits with code 1. The exact text of a real quota failure was not recorded, so the fake agent copies only the 429 and `usage_limit_reached` from the ticket 11 experiment. Check the log of the first real quota stop and add to `QUOTA_PATTERN` if a sign is missing.
 - The report adds two per-Task tables, "Files read per Run" and "Searches per Run", after the turns table. The chart is unchanged, because its 2 by 3 grid is full.
-- A Run with `files_read` and no `searches` used the old count, because commit 8c8ce30 changed `files_read` and added `searches` together. The report adds a warning when some Runs use the old count. It also adds a warning when all of them do, as in `results/small-app-10-reps/`.
+- A Run with `files_read` and no `searches` used the old count, because commit 8c8ce30 changed `files_read` and added `searches` together. The report adds a warning when some Runs use the old count. It also adds a warning when all of them do, as in `results/small/`.
 
 Tests: `runner/tests/test_rounds.py` has 8 tests, all with fake agents. `reports/tests/test_report.py` has 3 new tests.
 
-2026-12-10: Two bad Runs passed the runner in `results/large-app/results.csv`. A third and fourth bad Run had the same gap.
+2026-12-10: Two bad Runs passed the runner in `results/large/results.csv`. A third and fourth bad Run had the same gap.
 
 Why the checks missed them:
 
@@ -80,6 +80,6 @@ Fix, in `runner/rounds.py`:
 
 New env var `RUNNER_AGENT_TIMEOUT_S` in `runner/run.py` replaces the 15-minute cap. The tests use it to cap a fake agent after 1 second. It is unset in real experiments.
 
-Not fixed: the 3 quota rows and 1 init-only row already in `results/large-app/` need a manual removal before the next report.
+Not fixed: the 3 quota rows and 1 init-only row already in `results/large/` need a manual removal before the next report.
 
 Tests: `runner/tests/test_rounds.py` has 6 new tests. The existing fake agents now print an assistant event, as a real agent does.

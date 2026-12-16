@@ -74,5 +74,5 @@ fig.legend(handles=[Line2D([], [], marker="o", ls="", ms=10, color=CLEAN, label=
                     Line2D([], [], marker="o", ls="", ms=10, color=MESSY, label="Messy Variant")],
            loc="upper left", bbox_to_anchor=(0.018, 0.865), ncol=2, frameon=False, fontsize=11.5)
 fig.text(0.025, 0.035, "Labels show Messy minus Clean as a share of Clean. Both variants pass the same visible tests. "
-         "Data: results/large-app/results.csv.", fontsize=9.5, color=INK2)
+         "Data: results/large/results.csv.", fontsize=9.5, color=INK2)
 fig.savefig(out, dpi=150, facecolor="white")

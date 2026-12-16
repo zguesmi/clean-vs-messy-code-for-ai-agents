@@ -85,7 +85,7 @@ DROPPED_ENV_NAMES = {
 WORKDIR_NAME = "subject_app"
 VISIBLE_TESTS_DIR_NAME = "tests"
 HIDDEN_TESTS_DIR_NAME = "hidden_tests"
-DEFAULT_RESULTS_PATH = REPO_ROOT / "results" / "results.csv"
+DEFAULT_RESULTS_PATH = REPO_ROOT / "results" / "large" / "results.csv"
 DEFAULT_REPS = 3
 COLUMNS = [
     "task", "variant", "rep", "passed", "hidden_passed", "visible_passed",
