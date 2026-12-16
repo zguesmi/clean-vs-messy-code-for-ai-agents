@@ -29,7 +29,7 @@ Planted bugs, the same in both variants:
 
 The comments next to the Task 4 code describe what the code does, in both variants, so no comment is misleading. No comment or docstring in either variant points at a planted bug. The visible tests still pass on both variants. A one-off script, not kept in the repo, ran 3,000 random invoices through both variants after the bugs were planted and got the same 85,935 results. Before the bugs, the results were different, so the script reaches the planted code.
 
-The Task 1 reference for the Messy Variant is a whole copy of `invoice.py`, so it now carries both planted bugs. `tests/test_tasks.py` checks every Task on every variant with the fake agents: the Hidden Tests fail on the untouched variant, and the Hidden Tests and visible tests pass with the reference. It replaces the two Task 1 smoke tests in `tests/test_run.py`. The harness has `all_tasks` and `all_variants` for the default Task and variant lists.
+The Task 1 reference for the Messy Variant is a whole copy of `invoice.py`, so it now carries both planted bugs. `tasks/tests/test_tasks.py` checks every Task on every variant with the fake agents: the Hidden Tests fail on the untouched variant, and the Hidden Tests and visible tests pass with the reference. It replaces the two Task 1 smoke tests in `runner/tests/test_run.py`. The harness has `all_tasks` and `all_variants` for the default Task and variant lists.
 
 Decisions by the experimenter on 2026-11-30:
 

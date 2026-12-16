@@ -1,3 +1,0 @@
-# Needed only by report.py, which draws the results chart.
-# Install with: python3 -m pip install --user -r requirements-report.txt
-matplotlib>=3.8

@@ -26,7 +26,7 @@ The owner decided two things:
 
 ### Application code
 
-The target is 15,000 lines per variant, with a tolerance of 10%: 13,500 to 16,500 lines. The count is `wc -l` over every `.py` file of the `invoicing` package, with blank lines and docstrings, as in `results/findings.md`.
+The target is 15,000 lines per variant, with a tolerance of 10%: 13,500 to 16,500 lines. The count is `wc -l` over every `.py` file of the `invoicing` package, with blank lines and docstrings, as in `reports/findings.md`.
 
 The Messy Variant must also stay within 10% of the real line count of the Clean Variant. The first Messy Variant was 7% shorter than the Clean Variant. A larger gap would make size a second variable.
 

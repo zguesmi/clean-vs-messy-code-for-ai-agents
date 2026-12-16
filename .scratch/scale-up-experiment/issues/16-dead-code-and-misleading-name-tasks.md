@@ -26,7 +26,7 @@ What each Task folder holds: `task.md` with the spec wording and no file or func
 | 09 loyal subscriber renewal | 2. `renew` and `preview_renewal` over 4 renewals of a 100.00 plan must give 100, 100, 95, 95. | Edits only the dead `renewal_price`. Fails both tests. |
 | 10 higher reminder fees | 3, one per level, through `reminders_due`. Fees 0.00, 7.50 and 15.00. The level 1 test passes on the untouched variants and catches a Run that charges for the first reminder. | Edits only `REMINDER_FEES`. Fails the level 2 and level 3 tests. |
 
-Checks, in `tests/test_large_tasks.py`, for every Task on both large variants:
+Checks, in `tasks/tests/test_large_tasks.py`, for every Task on both large variants:
 
 - Both untouched variants fail the Hidden Tests and pass the visible tests.
 - The references pass the Hidden Tests and the visible tests.
@@ -42,7 +42,7 @@ Decisions:
 4. Task 10's failing solution edits `REMINDER_FEES`, not `calc_reminder`. `calc_reminder` returns the dunning level, so it cannot hold a fee without changing the level, and that breaks the visible tests. Ticket 14 named `REMINDER_FEES` and `reminder_fee` as the edit that fails. The Messy reference changes both the inline table in `reminders_due` and `REMINDER_FEES`, because `reminder_fee` serves the reminder history and `ReminderStep`.
 5. In Task 09, the renewal being billed is number `renewal_count + 1`. The discount is on the plan price only, rounded to cents. Add-ons and the setup fee keep their price.
 6. Task 08's threshold is "at least 1.00 is open". The Clean reference adds `SMALLEST_OPEN_AMOUNT` to `is_open`, which changes every caller. The Messy reference uses an inline `Decimal("1.00")` in each Copy, in the Messy style.
-7. `tests/test_large_tasks.py` now holds the Copy tables of all duplication Tasks and the Trap tables, so one test function covers each check for every Task.
+7. `tasks/tests/test_large_tasks.py` now holds the Copy tables of all duplication Tasks and the Trap tables, so one test function covers each check for every Task.
 
 Turn count of the ticket 15 Messy Run. It recorded 50 Turns with `--max-turns 40` and was not marked capped. Findings, from two small Haiku probes on Claude Code 2.1.341, not experiment Runs:
 
@@ -50,7 +50,7 @@ Turn count of the ticket 15 Messy Run. It recorded 50 Turns with `--max-turns 40
 - A Bash command that runs in the background makes the agent answer again when the command ends. That answer ends in its own `result` event and gets a fresh `--max-turns` budget. `total_cost_usd` counts the whole session. `num_turns`, `duration_ms` and `usage` count only the answer since the previous result.
 - The harness read only the last `result` event. For a Run with more than one, it recorded too few Turns, tokens and seconds, and it missed a cap in an earlier answer. The cost was right.
 
-Fix, with tests in `tests/test_agent_command.py`: the harness adds up `num_turns`, `duration_ms` and `usage` over all result events, keeps the last `total_cost_usd`, and marks the Run capped if any result has `error_max_turns`. The agent now runs with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. A probe showed that this removes the background option from Bash, so the 40-Turn cap holds for the whole Run. GLOSSARY.md now defines Turn.
+Fix, with tests in `runner/tests/test_agent_command.py`: the harness adds up `num_turns`, `duration_ms` and `usage` over all result events, keeps the last `total_cost_usd`, and marks the Run capped if any result has `error_max_turns`. The agent now runs with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. A probe showed that this removes the background option from Bash, so the 40-Turn cap holds for the whole Run. GLOSSARY.md now defines Turn.
 
 Not explained: a single result event can show at most 41, but the old harness recorded 50 from the last one. The raw event stream of that Run was not saved, so I could not check it. A Claude Code version change between Runs is possible but not verified. With the fix, a Run can no longer get a fresh budget, so the cap holds. Ticket 18 should check that no pilot Run has more than 41 Turns. If one does, save its stream and look at it.
 

@@ -1,6 +1,6 @@
 import pytest
 
-from report import (
+from reports.report import (
     DEFAULT_RESULTS_PATH, load_runs, main, per_task_table, report_tables, spread_table, summarize,
 )
 
@@ -288,7 +288,7 @@ def test_report_tables_say_when_every_files_read_value_uses_the_old_count(tmp_pa
     ("large-messy-codebase", "Messy", "messy"),
 ])
 def test_old_and_new_variant_names_get_the_same_label_and_color(name, label, color_key):
-    from report import VARIANT_COLORS, _kind, _label
+    from reports.report import VARIANT_COLORS, _kind, _label
 
     assert _label(name) == label
     assert _kind(name) == color_key in VARIANT_COLORS

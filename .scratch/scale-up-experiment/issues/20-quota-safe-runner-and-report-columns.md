@@ -29,7 +29,7 @@ The throwaway script did this:
 
 ## Comments
 
-2026-12-04: Built in `runner/rounds.py`, with report changes in `report.py`.
+2026-12-04: Built in `runner/rounds.py`, with report changes in `reports/report.py`.
 
 How to run the runner for the large app pilot, for example 1 Run per Task and variant:
 
@@ -61,7 +61,7 @@ Decisions:
 - The report adds two per-Task tables, "Files read per Run" and "Searches per Run", after the turns table. The chart is unchanged, because its 2 by 3 grid is full.
 - A Run with `files_read` and no `searches` used the old count, because commit 8c8ce30 changed `files_read` and added `searches` together. The report adds a warning when some Runs use the old count. It also adds a warning when all of them do, as in `results/small-app-10-reps/`.
 
-Tests: `tests/test_rounds.py` has 8 tests, all with fake agents. `tests/test_report.py` has 3 new tests.
+Tests: `runner/tests/test_rounds.py` has 8 tests, all with fake agents. `reports/tests/test_report.py` has 3 new tests.
 
 2026-12-10: Two bad Runs passed the runner in `results/large-app/results.csv`. A third and fourth bad Run had the same gap.
 
@@ -82,4 +82,4 @@ New env var `RUNNER_AGENT_TIMEOUT_S` in `runner/run.py` replaces the 15-minute c
 
 Not fixed: the 3 quota rows and 1 init-only row already in `results/large-app/` need a manual removal before the next report.
 
-Tests: `tests/test_rounds.py` has 6 new tests. The existing fake agents now print an assistant event, as a real agent does.
+Tests: `runner/tests/test_rounds.py` has 6 new tests. The existing fake agents now print an assistant event, as a real agent does.

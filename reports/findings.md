@@ -9,7 +9,7 @@ On the large Subject App, the Messy Variant cost $0.310 per Run and the Clean Va
 - Agent: Claude Code 2.1.341 with Sonnet 5.5, `--max-turns 40`, 15-minute timeout.
 - Subject App: `variants/large-clean-codebase/` has 13,512 lines and `variants/large-messy-codebase/` has 13,544, counted with `wc -l` over the `invoicing` package. `docs/degradations.md` lists the Degradations of the Messy Variant.
 - Tasks: `tasks/large/06` to `10`. Tasks 06, 07 and 08 each change a rule that the Messy Variant holds in 4 Copies. Task 09 has a dead function, `renewal_price`, as the obvious place to edit. Task 10 has a misleading name, `calc_reminder`.
-- 5 Tasks, 2 variants, 10 reps: 100 Runs. Raw data is in `results/large-app/results.csv`. Each Run's diff and agent stream are in `results/large-app/diffs/`. The chart is `results/large-app/chart.png` and the per-Task table is `results/large-app/per_task.md`.
+- 5 Tasks, 2 variants, 10 reps: 100 Runs. Raw data is in `results/large-app/results.csv`. Each Run's diff and agent stream are in `results/large-app/diffs/`. The chart is `reports/large-app/chart.png` and the per-Task table is `reports/large-app/per_task.md`.
 - The run stopped three times when the subscription quota ran out. The streams of 4 Runs held `usage_limit_reached` or no model answer. Those 4 were dropped and run again, so their rep number is 11.
 
 ### Results
@@ -83,7 +83,7 @@ On the same Subject App as the first run, the Messy Variant cost $0.186 per Run 
 
 - Agent: Claude Code 2.1.333 with Sonnet 5.5, 40-turn cap, 15-minute timeout.
 - Subject App, Tasks and variants are the same as in the 2026-11-30 run.
-- 5 Tasks, 2 variants, 10 reps: 100 Runs. Raw data is in `results/small-app-10-reps/results.csv`. Each Run's diff is in `results/small-app-10-reps/diffs/`. The chart is `results/small-app-10-reps/chart.png`. The per-Task table with min, max and standard deviation is `results/small-app-10-reps/per_task.md`.
+- 5 Tasks, 2 variants, 10 reps: 100 Runs. Raw data is in `results/small-app-10-reps/results.csv`. Each Run's diff is in `results/small-app-10-reps/diffs/`. The chart is `reports/small-app-10-reps/chart.png`. The per-Task table with min, max and standard deviation is `reports/small-app-10-reps/per_task.md`.
 - The run stopped once at 50 Runs because the subscription quota ran out. The 5 Runs that hit the quota error were deleted from the CSV and run again after the quota reset.
 
 ### Results
@@ -166,7 +166,7 @@ Average of the 3 Runs per Task:
 
 The Messy Variant cost more on Tasks 1, 2 and 5 and less on Tasks 3 and 4. The spread inside one Task and variant is larger than the gap between variants. For example, Task 2 on the Clean Variant took between 11 and 20 turns. With 3 reps, the 7% gap in average cost is within noise.
 
-The chart `results/per-task-avg.png` shows the averages per Task.
+The chart `reports/per-task-avg.png` shows the averages per Task.
 
 ### Likely cause
 

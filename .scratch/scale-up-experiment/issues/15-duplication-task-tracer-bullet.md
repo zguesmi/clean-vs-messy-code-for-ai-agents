@@ -25,7 +25,7 @@ What the Task folder holds:
 - `reference/clean`: `tax/calculation.py`, with a new `round_tax`. `reference/messy`: `invoice.py`, `orders.py` and `subscriptions.py`, one rounding call per Copy.
 - `reference_misses_one_copy/messy`: the Messy reference without the R1.4 change.
 
-Checks, in `tests/test_large_tasks.py`:
+Checks, in `tasks/tests/test_large_tasks.py`:
 
 - Both untouched variants fail all 4 Hidden Tests, and their visible tests pass.
 - The reference passes the Hidden Tests and the visible tests on both variants.
@@ -60,12 +60,12 @@ Copies the agent changed, from the saved diffs:
 - Both agents changed `net_from_gross`, which takes the tax out of a gross price. The Hidden Tests do not cover it. The Task text says "everywhere we calculate tax", so the change is reasonable.
 - Both agents added a test file, `tests/test_tax_rounding.py`. The harness replaces the visible tests before grading.
 
-The report runs on the tracer CSV. It wrote `results/large-app/tracer/per_task.md` and `chart.png`.
+The report runs on the tracer CSV. It wrote `reports/large-app/tracer/per_task.md` and `chart.png`.
 
 For ticket 16:
 
 - The Messy Run took 50 turns, above the 40-turn cap, and was not marked capped. `num_turns` may count something other than the turns `--max-turns` counts. Not verified. Check it before ticket 18 relies on the cap.
-- Use `tests/test_large_tasks.py` for the new Tasks. Add each Task to `TASKS` there.
+- Use `tasks/tests/test_large_tasks.py` for the new Tasks. Add each Task to `TASKS` there.
 - The dead `calc_tax` attracted an edit in this Task too. Task 09 and 10 Traps will compete with it.
 
-Code review on 2026-12-10, changes since ddbe585. Fixed: a colon used as a connector in this comment, a long line and an unclear sentence in `apply_reference.py`, and an unclear count check in `tests/test_large_tasks.py`. Not changed: the reference files are whole copies of the variant files, because the harness copies whole files, as in `tasks/small`. The untracked files in `results/` are not from this ticket.
+Code review on 2026-12-10, changes since ddbe585. Fixed: a colon used as a connector in this comment, a long line and an unclear sentence in `apply_reference.py`, and an unclear count check in `tasks/tests/test_large_tasks.py`. Not changed: the reference files are whole copies of the variant files, because the harness copies whole files, as in `tasks/small`. The untracked files in `results/` are not from this ticket.

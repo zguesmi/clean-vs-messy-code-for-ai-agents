@@ -1,8 +1,8 @@
 """Read the results CSV and report Clean vs Messy: one chart and per-Task tables.
 
-Usage: python3 -m report [--results PATH] [--chart PATH] [--table PATH]
+Usage: python3 -m reports.report [--results PATH] [--chart PATH] [--table PATH]
 
-The chart needs matplotlib: python3 -m pip install --user -r requirements-report.txt
+The chart needs matplotlib: python3 -m pip install --user -r reports/requirements.txt
 """
 
 import argparse
@@ -12,11 +12,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = REPO_ROOT / "results"
+REPORTS_DIR = REPO_ROOT / "reports"
 DEFAULT_RESULTS_PATH = RESULTS_DIR / "results.csv"
-DEFAULT_CHART_PATH = RESULTS_DIR / "chart.png"
-DEFAULT_TABLE_PATH = RESULTS_DIR / "per_task.md"
+DEFAULT_CHART_PATH = REPORTS_DIR / "chart.png"
+DEFAULT_TABLE_PATH = REPORTS_DIR / "per_task.md"
 
 # Bar colors: categorical slots 1 and 2 of the dataviz reference palette.
 # Text never uses these.
