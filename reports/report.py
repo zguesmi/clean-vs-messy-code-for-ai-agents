@@ -21,7 +21,7 @@ DEFAULT_TABLE_PATH = REPORTS_DIR / "large" / "per_task.md"
 
 # Bar colors, the same as in tokens_and_tool_calls_by_task_chart.py.
 # Text never uses these.
-VARIANT_COLORS = {"clean": "#6648df", "messy": "#f6aa33"}
+VARIANT_COLORS = {"clean": "#2fb573", "messy": "#c92bfb"}
 # Old results name the variants "clean" and "messy". New ones name them
 # "large-clean-codebase" and so on, so the kind is found inside the name.
 OTHER_VARIANT_COLOR = "#999999"

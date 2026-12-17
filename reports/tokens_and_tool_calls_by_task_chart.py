@@ -16,7 +16,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-CLEAN, MESSY = "#6648df", "#f6aa33"
+CLEAN, MESSY = "#2fb573", "#c92bfb"
 INK, INK2 = "#191919", "#666666"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # Each app has its size and its tasks, as (task, label) pairs.

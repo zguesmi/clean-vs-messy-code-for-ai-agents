@@ -1,5 +1,9 @@
 # The cost of messy code for AI agents, in numbers
 
+*Implementing the same feature can cost up to 73% more tokens on a messy codebase than on a clean one*
+
+![Average tokens and tool calls per run for each task, clean against messy](reports/large/tokens-and-tool-calls-by-task.png)
+
 I watched [Matt Pocock and Uncle Bob](https://youtu.be/zcLPGC-tvgk?t=632) discuss how bad code affects AI coding agents. I agree with them that the "clean code" rules we apply for humans still matter when an agent writes the code. But I didn't have any proof, so I ran an experiment.
 
 I gave Claude the same 5 coding tasks on two variants of one app, one clean and one messy. On messy code, a run uses 31% more tokens on average and makes 54% more tool calls. A tool call is one action by the agent, such as a file read, a search or an edit.
@@ -63,7 +67,7 @@ Every run passed on both variants, but messy code took more tool calls and more 
 
 Costs are estimates based on API prices. Cost grew less than tokens because of cached tokens.
 
-![Average tokens and tool calls per run for each task, clean against messy](reports/large/tokens-and-tool-calls-by-task.png)
+![Average results per run, clean against messy](reports/large/overall-averages.png)
 
 Here is what changed on messy code:
 
@@ -83,4 +87,4 @@ I tested one agent, one model and one app in two sizes, with 10 runs per task an
 
 Messy code didn't stop the agent. It made the agent work harder, with 54% more tool calls per run on the large app. Coding agents may be good enough to find their way around a messy codebase, but on average you pay more for each change. For me, that still makes clean code worth the effort.
 
-The code and results are in [zguesmi/clean-vs-messy-code-for-ai-agents](https://github.com/zguesmi/clean-vs-messy-code-for-ai-agents).
+The code and results are available on [GitHub](https://github.com/zguesmi/clean-vs-messy-code-for-ai-agents).
