@@ -2,9 +2,9 @@
 
 I watched [Matt Pocock and Uncle Bob](https://youtu.be/zcLPGC-tvgk?t=632) discuss how bad code affects AI coding agents. I agree with them that the "clean code" rules we apply for humans still matter when an agent writes the code. But I didn't have any proof, so I ran an experiment.
 
-I gave Claude the same 5 coding tasks on two variants of one app, one clean and one messy. On messy code, a run costs 14% more on average and makes 54% more tool calls. A tool call is one action by the agent, such as a file read, a search or an edit.
+I gave Claude the same 5 coding tasks on two variants of one app, one clean and one messy. On messy code, a run uses 31% more tokens on average and makes 54% more tool calls. A tool call is one action by the agent, such as a file read, a search or an edit.
 
-Coding all 5 tasks once takes about 1.55M tokens on clean code and 2.04M on messy code, which is 483k more (+31%).
+Coding all 5 tasks once takes about 1.55M tokens on clean code and 2.04M on messy code, which is 483k more.
 
 ## How I compared clean and messy code
 
@@ -53,13 +53,13 @@ if p > 0:
     res.append(TaxLine(c2, p, basis, (basis * p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
 ```
 
-## Messy code cost 14% more per run
+## Messy code used 31% more tokens per run
 
 Every run passed on both variants, but messy code took more tool calls and more tokens. These are the averages per run:
 
-- **Cost**: +14% - $0.272 on clean code, $0.310 on messy code.
-- **Tokens**: +31% - 310k on clean code, 407k on messy code.
 - **Tool calls**: +54% - 18.5 on clean code, 28.4 on messy code.
+- **Tokens**: +31% - 310k on clean code, 407k on messy code.
+- **Cost**: +14% - $0.272 on clean code, $0.310 on messy code.
 
 Costs are estimates based on API prices. Cost grew less than tokens because of cached tokens.
 
