@@ -1,4 +1,4 @@
-# Does messy code make an AI coding agent work harder?
+# The cost of messy code for AI agents, in numbers
 
 Claude Code with Sonnet 5.5 got the same 5 change requests on two variants of one invoicing app, one clean and one messy. Both variants behave the same and have about 13,500 lines. Each request ran 10 times on each variant.
 

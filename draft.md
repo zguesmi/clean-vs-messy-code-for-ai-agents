@@ -1,4 +1,4 @@
-# Does messy code make an AI coding agent work harder?
+# The cost of messy code for AI agents, in numbers
 
 I watched [Matt Pocock and Uncle Bob](https://youtu.be/zcLPGC-tvgk?t=632) discuss how bad code affects AI coding agents. I agree with them that the "clean code" rules we apply for humans still matter when an agent writes the code. But I didn't have any proof, so I ran an experiment.
 
