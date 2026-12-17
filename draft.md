@@ -1,6 +1,6 @@
 # The cost of messy code for AI agents, in numbers
 
-*Implementing the same feature can cost up to 73% more tokens on a messy codebase than on a clean one*
+*Evidence that an AI agent is less efficient on messy code than on clean code: it needs more tokens and tool calls for the same feature*
 
 ![Average tokens and tool calls per run for each task, clean against messy](reports/large/tokens-and-tool-calls-by-task.png)
 
