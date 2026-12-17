@@ -1,34 +1,32 @@
 # Does messy code make an AI coding agent work harder?
 
-I wanted to know if messy code makes an AI coding agent work harder. So I gave Claude Code the same change requests on two variants of one app, one clean and one messy, and measured the cost and the work of each run.
+I watched [Matt Pocock and Uncle Bob discuss](https://youtu.be/zcLPGC-tvgk?t=632) how bad code affects AI coding agents. I wanted numbers, so I ran an experiment. So does the same rules of "clean code" applied to humans still apply to AI agents?
 
-All 100 runs passed on both variants. On messy code, a run cost 14% more and took 51% more turns.
+I gave Claude Code the same change requests on two variants of one app, one clean and one messy. On messy code, a run cost 14% more and took 51% more turns.
 
-## Experiment
+## The experiment
 
-The messy variant is the same invoicing app as the clean variant, written badly on purpose. It has long functions, unclear names, repeated code and code that nothing uses.
+The app is a minimal invoicing app of about 13,500 lines of Python. Both variants have the same external API (export the same functions), pass the same tests and gave the same answers on 1,500 random cases. I made the messy one worse on purpose, in 5 ways:
 
-An AI coding agent, Claude Code 2.1.341 with the Sonnet 5.5 model, got the same 5 change requests on each variant. Each variant has about 13,500 lines. That is too much for the agent to read in full, so it must search. Each request ran 10 times on each variant, 100 runs in total. Every run started from a fresh copy of the app. The agent could read, search and edit files and run Python and pytest, nothing else. A run stopped after 40 model responses or 15 minutes. The agent did not see the local settings, memory or plugins of the machine. A run passed when the agent's change passed hidden tests that the agent never saw, and the existing tests still passed.
+- **Flat structure** with unstructured modules and large files.
+- **Long functions** that hold the logic of multiple smaller functions.
+- **Bad names** for variables and functions that are unclear or inacurate, such as `rnd`, `_c` and `d1`.
+- **Repeated code** that defines business rules in multiple places.
+- **Unused code** where functions look real, but are not called anywhere.
 
-## Degradations
+The experiment ran using Claude Sonnet 5.5 with the following rules:
+- Every run started from a fresh copy of the app.
+- Each feature request ran 10 times on each variant.
+- The agent could read, search and edit files and run Python and pytest.
+- A cap of 40 model responses or 15 minutes was defined for each run.
+- Claude Opus defined acceptance tests for each feature, some of them were unknown by the implementing agent.
+- An implementation is considered successful when the agent's change passed all tests (including hidden ones).
 
-The messy variant differs from the clean one in 5 ways. `docs/degradations.md` lists each change, place by place. The file sits outside the app, so the agent never sees it.
 
-- Flat structure. Clean has 13 folders of small files, one idea per file. Messy puts the same code in 7 large files.
-- Long functions. In the messy variant, one function often does the work of several. For example, `_credit_inv` has 117 lines.
-- Bad names. Names are short and unclear, such as `rnd`, `_c` and `d1`. Some names are wrong. `calc_reminder` returns the reminder level, not the fee.
-- Repeated code. Messy writes some business rules out in several places. Clean holds each rule in one function.
-- Unused code. Some functions look real, but nothing calls them. `renewal_price` is one. The real code is a private method with a short name.
-
-Some things stay the same in both variants: the public functions and their parameters, the existing tests, the error messages and the rounding. No comment in the messy variant is wrong. Only the code is bad.
-
-### The same code, clean and messy
-
-This is one of the 5 requests, word for word:
-
+Here is one of the requests:
 > Our tax adviser says tax must be rounded to the nearest cent with ties going to the even cent, so 0.285 becomes 0.28 and 0.275 becomes 0.28. Today we round ties up. Change this everywhere we calculate tax.
 
-This is the code for tax in the clean variant:
+In the clean variant, one shared function calculates the tax:
 
 ```python
 for category, taxable_amount in split_net(category_subtotals, net).items():
@@ -37,7 +35,7 @@ for category, taxable_amount in split_net(category_subtotals, net).items():
         lines.append(TaxLine(category, rate, taxable_amount, round_to_cents(taxable_amount * rate)))
 ```
 
-This is the same step in the messy variant, for orders. It sits deep inside a long method:
+In the messy variant, the same rule is in 4 long functions. This is one of them:
 
 ```python
 if c2 is TaxCategory.STANDARD:
@@ -50,38 +48,35 @@ if p > 0:
     res.append(TaxLine(c2, p, basis, (basis * p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)))
 ```
 
-## Guarantees
+## The results
 
-Both variants export the same functions, pass the same tests and gave the same answers on 1,500 random cases. `docs/method.md` describes the checks.
+| Average per run | Clean | Messy | Difference |
+|---|---|---|---|
+| Passed | 100% | 100% | none |
+| Cost | $0.272 | $0.310 | +14% |
+| Turns | 19.5 | 29.4 | +51% |
+| Input tokens | 304k | 399k | +31% |
 
-## Results
+Costs are estimates based on API prices. A turn is one tool call, plus 1 for the final answer.
 
-All 100 runs passed, so messy code did not make the agent fail. It made the agent work harder. On the messy variant a run cost $0.310 on average, against $0.272 on the clean one, 14% more. Costs are estimates based on API prices. It took 29.4 turns against 19.5, 51% more. A turn is one tool call, plus 1 for the final answer.
+![Average tokens and turns per run for each request, clean against messy](reports/large/tokens-and-turns-by-task.png)
 
-![Average results per run, clean against messy](reports/large/overall-averages.png)
+**The extra cost came from the requests that touch repeated code.** Three requests change a rule that the messy variant holds in 4 places. On those, messy code cost 22% more and took 88% more turns. The agent found every place in every run, but it had to do more work. On the other two requests together, messy code cost 8% less.
 
-The next chart shows the average tokens and turns for each request.
+**Messy code was cheaper on one request.** The renewal discount cost 16% less and took 41% fewer turns on messy code. I do not know why.
 
-![Average tokens and turns per run for each request on the large app, clean against messy](reports/large/tokens-and-turns-by-task.png)
+**The agent was fooled by unused functions.** In 6 of 10 messy runs of the renewal discount, the agent edited an unused function as well as the real one.
 
-Messy code took more turns on 4 of 5 requests and cost more on the same 4. On one request, the renewal discount, messy code cost 16% less and took 41% fewer turns. I do not know why.
+**In a smaller code base, the messy variant consumes more tokens but needs less turns**
+I ran 5 other requests on a small version of the app, about 900 lines. Messy code cost 19% more, but took 22% fewer turns.
 
-The same request costs a different amount each time, so a small gap can be luck. I treat a gap as more than luck only when it is larger than the standard deviation of both variants. This is a rule of thumb, not a significance test. The gap in turns passes this check on all 5 requests. The gap in cost passes on 3: messy cost more on 2 of them and less on the renewal discount.
+## The limits
 
-The unused code fooled the agent only partly. In 6 of 10 runs of one request it edited an unused function as well as the real one, but it never edited only the unused one.
+This is a one agent, one model and one app experiment, with 10 runs per request and variant. The messy variant has all 5 problems at once, so we cannot easily point to the impact of each one individually.
+The codebase size might be the biggest vector that makes things even worse.
 
-I also ran 100 runs with 5 other requests on a small copy of the app, about 900 lines. All passed. Messy cost 19% more there too, but it took 22% fewer turns.
+## Takeaways
 
-![Average tokens and turns per run for each request on the small app, clean against messy](reports/small/tokens-and-turns-by-task.png)
+Even though messy code did not completely block the agent, it considerably impacted its performance. Coding agents might be good enough to find their ways around messy codebases, but cost is a big factor that ....
 
-The messy variant has all 5 problems at once, so I cannot say how much each one adds. Part of the extra work is built in, because some requests must change more places in the messy code.
-
-The results rest on one agent, one model and 10 runs per request and variant. `docs/findings.md` has the full tables and limits.
-
-## Conclusion
-
-Messy code did not stop the agent. It made the average change cost more, by 14% on the large app and 19% on the small one. The effect is not the same for every change, and one request was cheaper on messy code.
-
-Passing tests did not show this difference, because every run passed. To see it in your own project, record the cost and the turns of each run.
-
-The code of both variants, the tasks, the raw data and the diff of every run are in [the repo](https://github.com/zguesmi/messy-code-llm-evaluation).
+The experiment repository is available at [zguesmi/messy-code-llm-evaluation](https://github.com/zguesmi/messy-code-llm-evaluation).
