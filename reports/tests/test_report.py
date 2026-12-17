@@ -26,13 +26,13 @@ def test_summary_gives_success_rate_and_averages_per_variant(tmp_path):
     assert (clean.runs, clean.passed) == (2, 1)
     assert clean.success_rate == 0.5
     assert clean.avg_cost == pytest.approx(0.20)
-    assert clean.avg_turns == pytest.approx(15)
-    assert (clean.cost_count, clean.turns_count) == (2, 2)
+    assert clean.avg_tool_calls == pytest.approx(14)
+    assert (clean.cost_count, clean.tool_calls_count) == (2, 2)
     assert (messy.runs, messy.passed, messy.success_rate) == (1, 0, 0.0)
     assert messy.avg_cost == pytest.approx(0.50)
 
 
-def test_summary_averages_only_recorded_cost_and_turns(tmp_path):
+def test_summary_averages_only_recorded_cost_and_tool_calls(tmp_path):
     path = _write_csv(tmp_path, [
         "01-a,clean,1,true,true,true,0.20,12,20.0,false",
         "01-a,clean,2,false,false,true,,,,true",
@@ -43,9 +43,9 @@ def test_summary_averages_only_recorded_cost_and_turns(tmp_path):
 
     clean, messy = summary["clean"], summary["messy"]
     assert (clean.avg_cost, clean.cost_count) == (pytest.approx(0.20), 1)
-    assert (clean.avg_turns, clean.turns_count) == (pytest.approx(12), 1)
+    assert (clean.avg_tool_calls, clean.tool_calls_count) == (pytest.approx(11), 1)
     assert (messy.avg_cost, messy.cost_count) == (None, 0)
-    assert (messy.avg_turns, messy.turns_count) == (None, 0)
+    assert (messy.avg_tool_calls, messy.tool_calls_count) == (None, 0)
 
 
 def test_summary_counts_capped_runs_per_variant(tmp_path):
@@ -83,7 +83,7 @@ def test_per_task_table_shows_success_rate_per_task_and_variant(tmp_path):
     )
 
 
-def test_report_writes_chart_and_table_even_with_no_cost_or_turns(tmp_path):
+def test_report_writes_chart_and_table_even_with_no_cost_or_tool_calls(tmp_path):
     pytest.importorskip("matplotlib")
     results = _write_csv(tmp_path, [
         "01-a,clean,1,true,true,true,,,,false",
@@ -188,19 +188,19 @@ def test_spread_table_shows_mean_range_and_sample_stdev_per_task_and_variant(tmp
     )
 
 
-def test_spread_table_of_turns_uses_one_decimal(tmp_path):
+def test_spread_table_of_tool_calls_uses_one_decimal(tmp_path):
     path = _write_csv(tmp_path, [
         "01-a,clean,1,true,true,true,0.10,10,20.0,false",
         "01-a,clean,2,true,true,true,0.30,13,20.0,false",
         "01-a,clean,3,true,true,true,0.30,16,20.0,false",
     ])
 
-    table = spread_table(load_runs(path), "turns", decimals=1)
+    table = spread_table(load_runs(path), "tool_calls", decimals=1)
 
-    assert "| 01-a | 13.0 ± 3.0 (10.0 to 16.0, n=3) |" in table
+    assert "| 01-a | 12.0 ± 3.0 (9.0 to 15.0, n=3) |" in table
 
 
-def test_report_table_file_holds_success_cost_and_turns_tables(tmp_path):
+def test_report_table_file_holds_success_cost_and_tool_calls_tables(tmp_path):
     pytest.importorskip("matplotlib")
     results = _write_csv(tmp_path, [
         "01-a,clean,1,true,true,true,0.10,10,20.0,false",
@@ -215,8 +215,8 @@ def test_report_table_file_holds_success_cost_and_turns_tables(tmp_path):
     assert "## Success rate\n\n| Task | Clean | Messy |\n| --- | --- | --- |\n| 01-a | 100% (2/2) | 0% (0/1) |" in text
     assert "## Cost per run in USD" in text
     assert "| 01-a | 0.200 ± 0.141 (0.100 to 0.300, n=2) | 0.500 ± n/a (0.500 to 0.500, n=1) |" in text
-    assert "## Turns per run" in text
-    assert "| 01-a | 15.0 ± 7.1 (10.0 to 20.0, n=2) | 40.0 ± n/a (40.0 to 40.0, n=1) |" in text
+    assert "## Tool calls per run" in text
+    assert "| 01-a | 14.0 ± 7.1 (9.0 to 19.0, n=2) | 39.0 ± n/a (39.0 to 39.0, n=1) |" in text
 
 
 def test_report_draws_the_chart_from_rows_with_the_new_columns(tmp_path):

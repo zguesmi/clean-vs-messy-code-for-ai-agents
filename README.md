@@ -2,13 +2,13 @@
 
 Claude Code with Sonnet 5.5 got the same 5 change requests on two variants of one invoicing app, one clean and one messy. Both variants behave the same and have about 13,500 lines. Each request ran 10 times on each variant.
 
-All 100 runs passed. On messy code, a run cost 14% more and took 51% more turns on average.
+All 100 runs passed. On messy code, a run cost 14% more and made 54% more tool calls on average.
 
-![Average tokens and turns per run for each request, clean against messy](reports/large/tokens-and-turns-by-task.png)
+![Average tokens and tool calls per run for each request, clean against messy](reports/large/tokens-and-tool-calls-by-task.png)
 
 ![Average results per run, clean against messy](reports/large/overall-averages.png)
 
-On a small copy of the app, about 900 lines, messy code cost 19% more but took 22% fewer turns. The charts are in `reports/small/`.
+On a small copy of the app, about 900 lines, messy code cost 19% more but made 23% fewer tool calls. The charts are in `reports/small/`.
 
 This is not a rigorous benchmark. It covers one agent, one model and one app. Messy code was cheaper on one of the 5 requests. Costs are API price estimates.
 

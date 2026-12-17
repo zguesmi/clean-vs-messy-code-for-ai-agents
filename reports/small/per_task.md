@@ -20,16 +20,16 @@
 | 05-late-fee-after-due-date | 0.075 ± 0.011 (0.064 to 0.092, n=10) | 0.109 ± 0.023 (0.075 to 0.162, n=10) |
 | All tasks | 0.156 ± 0.054 (0.064 to 0.285, n=50) | 0.186 ± 0.051 (0.075 to 0.278, n=50) |
 
-## Turns per run
+## Tool calls per run
 
 | Task | Clean | Messy |
 | --- | --- | --- |
-| 01-bulk-discount | 30.2 ± 5.2 (20.0 to 39.0, n=10) | 18.3 ± 4.3 (11.0 to 24.0, n=10) |
-| 02-platinum-tier | 26.5 ± 2.2 (22.0 to 29.0, n=10) | 24.0 ± 6.2 (7.0 to 29.0, n=10) |
-| 03-product-code-matching | 22.0 ± 5.1 (13.0 to 29.0, n=10) | 21.4 ± 6.5 (5.0 to 28.0, n=10) |
-| 04-zero-rated-discount-tax | 19.6 ± 3.0 (13.0 to 24.0, n=10) | 10.8 ± 0.8 (9.0 to 12.0, n=10) |
-| 05-late-fee-after-due-date | 6.8 ± 3.4 (5.0 to 14.0, n=10) | 7.8 ± 2.0 (5.0 to 11.0, n=10) |
-| All tasks | 21.0 ± 8.9 (5.0 to 39.0, n=50) | 16.5 ± 7.6 (5.0 to 29.0, n=50) |
+| 01-bulk-discount | 29.2 ± 5.2 (19.0 to 38.0, n=10) | 17.3 ± 4.3 (10.0 to 23.0, n=10) |
+| 02-platinum-tier | 25.5 ± 2.2 (21.0 to 28.0, n=10) | 23.0 ± 6.2 (6.0 to 28.0, n=10) |
+| 03-product-code-matching | 21.0 ± 5.1 (12.0 to 28.0, n=10) | 20.4 ± 6.5 (4.0 to 27.0, n=10) |
+| 04-zero-rated-discount-tax | 18.6 ± 3.0 (12.0 to 23.0, n=10) | 9.8 ± 0.8 (8.0 to 11.0, n=10) |
+| 05-late-fee-after-due-date | 5.8 ± 3.4 (4.0 to 13.0, n=10) | 6.8 ± 2.0 (4.0 to 10.0, n=10) |
+| All tasks | 20.0 ± 8.9 (4.0 to 38.0, n=50) | 15.5 ± 7.6 (4.0 to 28.0, n=50) |
 
 ## Files read per run
 
@@ -53,6 +53,6 @@
 | 05-late-fee-after-due-date | n/a | n/a |
 | All tasks | n/a | n/a |
 
-Cost, turn, files read and search cells show the mean ± the sample standard deviation, then min to max and n, the number of runs that recorded the value.
+Cost, tool call, files read and search cells show the mean ± the sample standard deviation, then min to max and n, the number of runs that recorded the value.
 
 Warning: All 100 runs with files_read use the old count. Runs before commit 8c8ce30 counted only Read calls, so their files_read is lower than in later results.

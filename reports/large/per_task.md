@@ -20,16 +20,16 @@
 | 10-higher-reminder-fees | 0.088 ± 0.019 (0.062 to 0.127, n=10) | 0.100 ± 0.011 (0.084 to 0.118, n=10) |
 | All tasks | 0.272 ± 0.122 (0.062 to 0.531, n=50) | 0.310 ± 0.166 (0.084 to 0.705, n=50) |
 
-## Turns per run
+## Tool calls per run
 
 | Task | Clean | Messy |
 | --- | --- | --- |
-| 06-tax-rounding | 18.7 ± 4.9 (11.0 to 26.0, n=10) | 40.1 ± 4.7 (33.0 to 47.0, n=10) |
-| 07-change-day-counts-as-used | 18.0 ± 4.3 (8.0 to 24.0, n=10) | 29.8 ± 6.4 (16.0 to 37.0, n=10) |
-| 08-small-leftovers-count-as-paid | 27.8 ± 8.1 (16.0 to 39.0, n=10) | 51.4 ± 3.9 (44.0 to 57.0, n=10) |
-| 09-loyal-subscriber-renewal | 22.8 ± 4.0 (18.0 to 29.0, n=10) | 13.5 ± 3.9 (6.0 to 20.0, n=10) |
-| 10-higher-reminder-fees | 10.1 ± 1.1 (9.0 to 12.0, n=10) | 12.4 ± 1.8 (10.0 to 15.0, n=10) |
-| All tasks | 19.5 ± 7.6 (8.0 to 39.0, n=50) | 29.4 ± 15.8 (6.0 to 57.0, n=50) |
+| 06-tax-rounding | 17.7 ± 4.9 (10.0 to 25.0, n=10) | 39.1 ± 4.7 (32.0 to 46.0, n=10) |
+| 07-change-day-counts-as-used | 17.0 ± 4.3 (7.0 to 23.0, n=10) | 28.8 ± 6.4 (15.0 to 36.0, n=10) |
+| 08-small-leftovers-count-as-paid | 26.8 ± 8.1 (15.0 to 38.0, n=10) | 50.4 ± 3.9 (43.0 to 56.0, n=10) |
+| 09-loyal-subscriber-renewal | 21.8 ± 4.0 (17.0 to 28.0, n=10) | 12.5 ± 3.9 (5.0 to 19.0, n=10) |
+| 10-higher-reminder-fees | 9.1 ± 1.1 (8.0 to 11.0, n=10) | 11.4 ± 1.8 (9.0 to 14.0, n=10) |
+| All tasks | 18.5 ± 7.6 (7.0 to 38.0, n=50) | 28.4 ± 15.8 (5.0 to 56.0, n=50) |
 
 ## Files read per run
 
@@ -53,4 +53,4 @@
 | 10-higher-reminder-fees | 5.5 ± 1.0 (4.0 to 7.0, n=10) | 5.8 ± 1.2 (4.0 to 7.0, n=10) |
 | All tasks | 6.0 ± 1.6 (3.0 to 9.0, n=50) | 8.1 ± 3.4 (3.0 to 16.0, n=50) |
 
-Cost, turn, files read and search cells show the mean ± the sample standard deviation, then min to max and n, the number of runs that recorded the value.
+Cost, tool call, files read and search cells show the mean ± the sample standard deviation, then min to max and n, the number of runs that recorded the value.

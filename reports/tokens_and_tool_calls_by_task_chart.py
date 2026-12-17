@@ -1,9 +1,9 @@
-"""Draw average tokens and turns per run for each feature, clean against messy.
+"""Draw average tokens and tool calls per run for each feature, clean against messy.
 
-Usage: python3 -m reports.tokens_and_turns_by_task_chart large
-       python3 -m reports.tokens_and_turns_by_task_chart small
+Usage: python3 -m reports.tokens_and_tool_calls_by_task_chart large
+       python3 -m reports.tokens_and_tool_calls_by_task_chart small
 
-Reads results/<app>/results.csv and writes reports/<app>/tokens-and-turns-by-task.png.
+Reads results/<app>/results.csv and writes reports/<app>/tokens-and-tool-calls-by-task.png.
 Needs matplotlib, listed in reports/requirements.txt.
 """
 import csv
@@ -40,7 +40,8 @@ APPS = {
 METRICS = [
     ("Tokens", -0.197, None, lambda run: int(run["input_tokens"]) + int(run["output_tokens"]),
      lambda value: f"{value / 1000:.0f}k"),
-    ("Turns", 0.197, "//", lambda run: int(run["turns"]), lambda value: f"{value:.0f}"),
+    # The turns column counts the tool calls plus 1 for the final answer.
+    ("Tool calls", 0.197, "//", lambda run: int(run["turns"]) - 1, lambda value: f"{value:.0f}"),
 ]
 WIDTH = 0.175
 
@@ -52,12 +53,12 @@ with open(REPO_ROOT / "results" / app / "results.csv", newline="") as file:
     runs = list(csv.DictReader(file))
 
 fig, ax = plt.subplots(figsize=(13.4, 8.7))
-fig.subplots_adjust(left=0.063, right=0.99, top=0.836, bottom=0.345)
+fig.subplots_adjust(left=0.063, right=0.99, top=0.89, bottom=0.37)
 for name, center, hatch, value_of, label_of in METRICS:
     means = {(task, variant): statistics.mean(
                  value_of(run) for run in runs if run["task"] == task and run["variant"] == variant)
              for task, _ in FEATURES for variant in ("clean", "messy")}
-    # Tokens and turns have different units, so each metric is scaled to its own tallest bar.
+    # Tokens and tool calls have different units, so each metric is scaled to its own tallest bar.
     tallest = max(means.values())
     for i, (task, _) in enumerate(FEATURES):
         for variant, color, side in (("clean", CLEAN, -1), ("messy", MESSY, 1)):
@@ -78,16 +79,14 @@ ax.set_xlim(-0.5, len(FEATURES) - 0.5)
 ax.set_ylim(0, 1.08)
 ax.axis("off")
 handles, labels = ax.get_legend_handles_labels()
-fig.legend(handles[:2], labels[:2], loc="upper left", bbox_to_anchor=(0.022, 0.903), ncol=2, frameon=False, fontsize=13)
-fig.text(0.03, 0.953, "How codebase quality affects AI coding agent efficiency",
+fig.legend(handles[:2], labels[:2], loc="upper left", bbox_to_anchor=(0.022, 0.205), ncol=1, frameon=False, fontsize=13)
+fig.text(0.03, 0.953, "Impact of codebase quality on AI coding agent efficiency",
          fontsize=18, fontweight="bold", color=INK)
-fig.text(0.03, 0.917, "Comparison of AI coding agent effort in clean vs messy codebases", fontsize=13, color=INK2)
+fig.text(0.03, 0.917, "Comparison of token consumption and tool calls in clean vs messy codebases", fontsize=13, color=INK2)
 fig.text(0.03, 0.025, "\n".join([
     "- Agent: Sonnet 5.5 in Claude Code.",
-    f"- Codebase: a billing app of {SIZE}.",
-    "- Runs: 10 runs of the same task per feature and codebase, 100 in total.",
-    "- Tokens = input (with cache) + output.",
-    "- Turns = tool calls + 1.",
-    "- Tokens and turns use separate scales.",
+    f"- Codebase: a basic billing app of {SIZE}.",
+    "- Runs: 10 runs of the same task per feature and codebase variant.",
+    "- Tokens and tool calls use separate scales.",
 ]), fontsize=10.5, linespacing=1.5, color=INK2)
-fig.savefig(REPO_ROOT / "reports" / app / "tokens-and-turns-by-task.png", dpi=150, facecolor="white")
+fig.savefig(REPO_ROOT / "reports" / app / "tokens-and-tool-calls-by-task.png", dpi=150, facecolor="white")

@@ -9,7 +9,7 @@ The subject app is an invoicing app. The project holds two copies of it, called 
 - The clean variant is well-structured code.
 - The messy variant is the same app with bad code added on purpose: flat structure, long functions, bad names, copied rules and dead code.
 
-The agent gets the same tasks on both variants, so a difference in cost or turns comes from the code quality or from random variation.
+The agent gets the same tasks on both variants, so a difference in cost or tool calls comes from the code quality or from random variation.
 
 The app exists in two sizes, so there are two pairs:
 
@@ -51,11 +51,11 @@ The agent is Claude Code with Sonnet 5.5. `AGENT_COMMAND` in `runner/run.py` hol
 
 After the agent stops, the runner restores the original visible tests and adds the hidden tests. A run passes when both test suites pass and the agent did not hit a cap.
 
-## Caps and turns
+## Caps and tool calls
 
 A run stops after 40 model responses (`--max-turns 40`) or 15 minutes.
 
-A turn is one tool call, plus 1 for the final answer. One model response can hold several tool calls, so a run can report more than 40 turns without hitting the cap. In the large-app run, 14 of 100 runs did. The highest count is 57.
+The `turns` column of `results.csv` is the number of tool calls plus 1 for the final answer. The reports subtract that 1 and show tool calls. One model response can hold several tool calls, so a run can report more than 40 tool calls without hitting the cap. In the large-app run, 14 of 100 runs did. The highest count is 56.
 
 ## Equivalence checks on the large app
 

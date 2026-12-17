@@ -19,7 +19,7 @@ DEFAULT_RESULTS_PATH = RESULTS_DIR / "large" / "results.csv"
 DEFAULT_CHART_PATH = REPORTS_DIR / "large" / "overall-averages.png"
 DEFAULT_TABLE_PATH = REPORTS_DIR / "large" / "per_task.md"
 
-# Bar colors, the same as in tokens_and_turns_by_task_chart.py.
+# Bar colors, the same as in tokens_and_tool_calls_by_task_chart.py.
 # Text never uses these.
 VARIANT_COLORS = {"clean": "#6648df", "messy": "#f6aa33"}
 # Old results name the variants "clean" and "messy". New ones name them
@@ -36,11 +36,12 @@ class VariantSummary:
     passed: int
     avg_cost: float | None
     cost_count: int
-    avg_turns: float | None
-    turns_count: int
+    avg_tool_calls: float | None
+    tool_calls_count: int
     capped: int
     avg_input_tokens: float | None
     input_tokens_count: int
+    avg_tokens: float | None
     avg_files_read: float | None
     files_read_count: int
     avg_diff_size: float | None
@@ -52,8 +53,15 @@ class VariantSummary:
 
 
 def load_runs(path: Path) -> list[dict]:
+    """The rows of the results CSV, each with a tool_calls value added.
+
+    The turns column counts the tool calls plus 1 for the final answer.
+    """
     with Path(path).open(newline="") as file:
-        return list(csv.DictReader(file))
+        runs = list(csv.DictReader(file))
+    for run in runs:
+        run["tool_calls"] = str(int(run["turns"]) - 1) if _has_value(run, "turns") else ""
+    return runs
 
 
 def summarize(runs: list[dict]) -> dict[str, VariantSummary]:
@@ -65,7 +73,7 @@ def summarize(runs: list[dict]) -> dict[str, VariantSummary]:
 
 def _summarize_variant(runs: list[dict]) -> VariantSummary:
     costs = _numbers(runs, "cost_usd")
-    turns = _numbers(runs, "turns")
+    tool_calls = _numbers(runs, "tool_calls")
     input_tokens = _numbers(runs, "input_tokens")
     files_read = _numbers(runs, "files_read")
     diff_sizes = _diff_sizes(runs)
@@ -74,11 +82,12 @@ def _summarize_variant(runs: list[dict]) -> VariantSummary:
         passed=sum(_is_true(run["passed"]) for run in runs),
         avg_cost=_mean(costs),
         cost_count=len(costs),
-        avg_turns=_mean(turns),
-        turns_count=len(turns),
+        avg_tool_calls=_mean(tool_calls),
+        tool_calls_count=len(tool_calls),
         capped=sum(_is_true(run["capped"]) for run in runs),
         avg_input_tokens=_mean(input_tokens),
         input_tokens_count=len(input_tokens),
+        avg_tokens=_mean(_total_tokens(runs)),
         avg_files_read=_mean(files_read),
         files_read_count=len(files_read),
         avg_diff_size=_mean(diff_sizes),
@@ -96,6 +105,15 @@ def _numbers(runs: list[dict], column: str) -> list[float]:
     Rows from before a column existed have no value for it, so they are skipped too.
     """
     return [float(run[column]) for run in runs if _has_value(run, column)]
+
+
+def _total_tokens(runs: list[dict]) -> list[float]:
+    """Input tokens, with cache, plus output tokens, for each run that recorded both."""
+    return [
+        float(run["input_tokens"]) + float(run["output_tokens"])
+        for run in runs
+        if _has_value(run, "input_tokens") and _has_value(run, "output_tokens")
+    ]
 
 
 def _diff_sizes(runs: list[dict]) -> list[float]:
@@ -134,16 +152,16 @@ def spread_table(runs: list[dict], column: str, decimals: int) -> str:
 
 
 def report_tables(runs: list[dict]) -> str:
-    """The per-task markdown report: success rate, then the spread of cost, turns, files read and searches."""
+    """The per-task markdown report: success rate, then the spread of cost, tool calls, files read and searches."""
     sections = [
         ("Success rate", per_task_table(runs)),
         ("Cost per run in USD", spread_table(runs, "cost_usd", decimals=3)),
-        ("Turns per run", spread_table(runs, "turns", decimals=1)),
+        ("Tool calls per run", spread_table(runs, "tool_calls", decimals=1)),
         ("Files read per run", spread_table(runs, "files_read", decimals=1)),
         ("Searches per run", spread_table(runs, "searches", decimals=1)),
     ]
     note = (
-        "Cost, turn, files read and search cells show the mean ± the sample standard deviation, then"
+        "Cost, tool call, files read and search cells show the mean ± the sample standard deviation, then"
         " min to max and n, the number of runs that recorded the value.\n"
     )
     mixed_note = _mixed_files_read_note(runs)
@@ -222,77 +240,67 @@ def _label(variant: str) -> str:
 
 
 def write_chart(runs: list[dict], path: Path) -> None:
-    """One 4:5 PNG with six panels in two rows.
+    """One PNG with a pair of bars per metric, in two rows of three.
 
-    The top row has success rate, average cost and average turns. The bottom row has
-    average input tokens, average files read and average diff size.
+    The metrics have different units, so each pair is scaled to its own tallest bar.
+    Success rate is scaled to 100%.
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     summary = summarize(runs)
-    variants = list(summary)
-    colors = {variant: VARIANT_COLORS.get(_kind(variant), OTHER_VARIANT_COLOR) for variant in variants}
-    task_count = len({run["task"] for run in runs})
-    # Title, hint, value, n, smaller detail under n (None for no detail), value label,
-    # fixed top of the value axis (None to fit the data).
-    panels = [
-        ("Success rate", "higher is better",
-         lambda s: s.success_rate, lambda s: s.runs, lambda s: f"{s.capped} capped",
-         lambda v: f"{v:.0%}", 1.0),
-        ("Average cost", "per run, lower is better",
-         lambda s: s.avg_cost, lambda s: s.cost_count, None, lambda v: f"${v:.2f}", None),
-        ("Average turns", "per run, lower is better",
-         lambda s: s.avg_turns, lambda s: s.turns_count, None, lambda v: f"{v:.1f}", None),
-        ("Input tokens", "per run, lower is better",
-         lambda s: s.avg_input_tokens, lambda s: s.input_tokens_count, None, _format_tokens, None),
-        ("Files read", "per run",
-         lambda s: s.avg_files_read, lambda s: s.files_read_count, None, lambda v: f"{v:.1f}", None),
-        ("Diff size", "lines changed per run",
-         lambda s: s.avg_diff_size, lambda s: s.diff_size_count, None, lambda v: f"{v:.0f}", None),
+    # Name, value, value label, fixed top of the scale (None to fit the data).
+    metrics = [
+        ("Tokens", lambda s: s.avg_tokens, _format_tokens, None),
+        ("Cost", lambda s: s.avg_cost, lambda v: f"${v:.2f}", None),
+        ("Tool calls", lambda s: s.avg_tool_calls, lambda v: f"{v:.1f}", None),
+        ("Diff size", lambda s: s.avg_diff_size, lambda v: f"{v:.0f} lines", None),
+        ("Files read", lambda s: s.avg_files_read, lambda v: f"{v:.1f}", None),
+        ("Success rate", lambda s: s.success_rate, lambda v: f"{v:.0%}", 1.0),
     ]
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with plt.rc_context({"font.family": "DejaVu Sans", "text.color": TEXT_PRIMARY}):
-        figure = _draw_figure(plt, summary, variants, colors, task_count, panels)
-        figure.savefig(path, facecolor="white")
+        figure = _draw_figure(plt, summary, metrics)
+        figure.savefig(path, dpi=150, facecolor="white")
     plt.close(figure)
 
 
-def _draw_figure(plt, summary, variants, colors, task_count, panels):
-    figure, axes = plt.subplots(2, 3, figsize=(9, 11.25), dpi=150)
-    figure.subplots_adjust(left=0.04, right=0.96, top=0.79, bottom=0.17, wspace=0.25, hspace=0.75)
-    figure.text(0.04, 0.96, "Clean code vs messy code", fontsize=26, weight="bold")
+def _draw_figure(plt, summary, metrics):
+    figure, axes = plt.subplots(2, 3, figsize=(10.5, 10))
+    figure.subplots_adjust(left=0.04, right=0.96, top=0.9, bottom=0.2, wspace=0.15, hspace=0.22)
+    for axis, metric in zip(axes.flat, metrics):
+        _draw_metric(axis, summary, *metric)
+    handles, labels = axes.flat[0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.028, 0.145),
+                  ncol=1, frameon=False, fontsize=13)
+    figure.text(0.04, 0.95, "Average metrics per run", fontsize=18, weight="bold")
     figure.text(
-        0.04, 0.935,
-        f"Same coding agent, same {task_count} tasks, two versions\nof one app with identical behavior",
-        fontsize=16, color=TEXT_SECONDARY, va="top",
-    )
-    for axis, (title, hint, value_of, count_of, detail_of, format_value, fixed_top) in zip(axes.flat, panels):
-        values = [value_of(summary[variant]) for variant in variants]
-        counts = [count_of(summary[variant]) for variant in variants]
-        _draw_panel(axis, variants, values, counts, colors, format_value, fixed_top)
-        if detail_of:
-            for position, variant in enumerate(variants):
-                # A fixed offset in points keeps the detail clear of the two-line tick label.
-                axis.annotate(detail_of(summary[variant]), xy=(position, 0), xycoords=axis.get_xaxis_transform(),
-                              xytext=(0, -48), textcoords="offset points",
-                              ha="center", va="top", fontsize=12, color=TEXT_SECONDARY)
-        axis.set_title(f"{title}\n", fontsize=17, weight="bold", loc="left")
-        axis.text(0, 1.02, hint, transform=axis.transAxes, fontsize=13, color=TEXT_SECONDARY)
-    figure.text(
-        0.04, 0.012,
-        "n = runs counted. Capped = runs stopped at 40 model responses or 15 minutes.\n"
-        "A run succeeds when the hidden tests and the visible tests pass and the agent\n"
-        "stays within its caps. Each average counts only the runs that recorded it, so a\n"
-        "run killed at the time cap drops out of cost, turns, tokens and files read.\n"
-        "Input tokens include cache reads and writes. Diff size is lines added plus removed.\n"
-        "Cost is an API price estimate.",
-        fontsize=11, color=TEXT_SECONDARY,
+        0.04, 0.025,
+        "- Each pair of bars has its own scale.\n"
+        "- Cost is an API price estimate.",
+        fontsize=10.5, linespacing=1.5, color=TEXT_SECONDARY,
     )
     return figure
+
+
+def _draw_metric(axis, summary, name, value_of, format_value, fixed_top) -> None:
+    """One pair of bars from zero, with the value on top and the metric name below."""
+    values = [value_of(variant_summary) for variant_summary in summary.values()]
+    top = fixed_top or max((value for value in values if value is not None), default=0) or 1
+    for position, (variant, value) in enumerate(zip(summary, values)):
+        height = 0 if value is None else value / top
+        color = VARIANT_COLORS.get(_kind(variant), OTHER_VARIANT_COLOR)
+        axis.bar(position, height, 0.94, color=color, label=f"{_label(variant)} codebase")
+        axis.text(position, height + 0.015, "n/a" if value is None else format_value(value),
+                  ha="center", va="bottom", fontsize=13)
+    axis.text((len(summary) - 1) / 2, -0.035, name, ha="center", va="top", fontsize=14, weight="bold")
+    axis.axhline(0, color=AXIS_LINE_COLOR, lw=1)
+    axis.set_xlim(-0.8, len(summary) - 0.2)
+    axis.set_ylim(0, 1.08)
+    axis.axis("off")
 
 
 def _format_tokens(value: float) -> str:
@@ -302,31 +310,6 @@ def _format_tokens(value: float) -> str:
     if round(value) >= 1000:
         return f"{value / 1000:.0f}k"
     return f"{value:.0f}"
-
-
-def _draw_panel(axis, variants, values, counts, colors, format_value, fixed_top) -> None:
-    """Bars from zero, one per variant, with the value on top and n under the name."""
-    positions = range(len(variants))
-    recorded = [value for value in values if value is not None]
-    top = fixed_top or max(recorded, default=0) or 1
-    axis.set_ylim(0, top * 1.3)
-    for position, variant, value in zip(positions, variants, values):
-        if value is None:
-            axis.text(position, top * 0.05, "n/a", ha="center", fontsize=18, color=TEXT_SECONDARY)
-            continue
-        axis.bar(position, value, width=0.6, color=colors[variant])
-        axis.text(position, value + top * 0.02, format_value(value), ha="center", va="bottom",
-                  fontsize=18, weight="bold")
-    axis.set_xticks(list(positions))
-    axis.set_xticklabels(
-        [f"{_label(variant)}\nn={count}" for variant, count in zip(variants, counts)], fontsize=15,
-    )
-    axis.set_xlim(-0.6, len(variants) - 0.4)
-    axis.tick_params(axis="x", length=0, colors=TEXT_PRIMARY)
-    axis.set_yticks([])
-    for side in ("top", "right", "left"):
-        axis.spines[side].set_visible(False)
-    axis.spines["bottom"].set_color(AXIS_LINE_COLOR)
 
 
 def _warn_if_task_sets_differ(runs: list[dict]) -> None:
