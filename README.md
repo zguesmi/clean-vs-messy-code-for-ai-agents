@@ -2,7 +2,7 @@
 
 An experiment that measures how code quality affects an AI coding agent. The agent gets the same tasks on a clean and a messy variant of one app, and the runner records tokens, tool calls, cost and test results.
 
-Read the article on [Medium](MEDIUM_URL).
+Read the full [article](docs/article.md).
 
 ## Setup
 
@@ -29,7 +29,7 @@ See [docs/findings.md](docs/findings.md) for more details.
 
 ## Usage
 
-Requires Python 3 and pytest.
+Requires Python 3.14 or later and pytest.
 
 Test the runner with a fake agent that applies the reference solutions. It makes no API call, and every run must pass:
 
@@ -54,4 +54,4 @@ Add `--tasks-dir tasks/small` to use the small app.
 | `runner/` | The code that runs the agent and checks its changes |
 | `results/` | The raw data and the diff of each run |
 | `reports/` | The charts, the tables and the scripts that make them |
-| `docs/` | The method, the findings and the list of degradations |
+| `docs/` | The full article, the method, the findings and the list of degradations |
