@@ -52,8 +52,8 @@ SIZE, TASKS = APPS[app]
 with open(REPO_ROOT / "results" / app / "results.csv", newline="") as file:
     runs = list(csv.DictReader(file))
 
-fig, ax = plt.subplots(figsize=(13.4, 8.7))
-fig.subplots_adjust(left=0.063, right=0.99, top=0.89, bottom=0.37)
+fig, ax = plt.subplots(figsize=(13.4, 7.42))
+fig.subplots_adjust(left=0.063, right=0.99, top=0.983, bottom=0.373)
 for name, center, hatch, value_of, label_of in METRICS:
     means = {(task, variant): statistics.mean(
                  value_of(run) for run in runs if run["task"] == task and run["variant"] == variant)
@@ -79,14 +79,16 @@ ax.set_xlim(-0.5, len(TASKS) - 0.5)
 ax.set_ylim(0, 1.08)
 ax.axis("off")
 handles, labels = ax.get_legend_handles_labels()
-fig.legend(handles[:2], labels[:2], loc="upper left", bbox_to_anchor=(0.022, 0.205), ncol=1, frameon=False, fontsize=13)
-fig.text(0.03, 0.953, "Impact of codebase quality on AI coding agent efficiency",
-         fontsize=18, fontweight="bold", color=INK)
-fig.text(0.03, 0.917, "Comparison of token consumption and tool calls in clean vs messy codebases", fontsize=13, color=INK2)
-fig.text(0.03, 0.025, "\n".join([
+fig.legend(handles[:2], labels[:2], loc="upper right", bbox_to_anchor=(0.99, 0.985), ncol=1, frameon=False, fontsize=13)
+# The title block on the left is centered on the height of the notes on the right.
+fig.text(0.332, 0.101, "Impact of codebase quality on AI coding agent efficiency",
+         ha="center", va="bottom", fontsize=18, fontweight="bold", color=INK)
+fig.text(0.332, 0.083, "Comparison of token consumption and tool calls in clean vs messy codebases",
+         ha="center", va="top", fontsize=13, color=INK2)
+fig.text(0.71, 0.031, "\n".join([
     "- Agent: Sonnet 5.5 in Claude Code.",
     f"- Codebase: a basic invoicing app of {SIZE}.",
     "- Runs: 10 runs per task and codebase variant.",
     "- Tokens and tool calls use separate scales.",
-]), fontsize=10.5, linespacing=1.5, color=INK2)
+]), va="bottom", fontsize=10.5, linespacing=1.7, color=INK2)
 fig.savefig(REPO_ROOT / "reports" / app / "tokens-and-tool-calls-by-task.png", dpi=150, facecolor="white")
