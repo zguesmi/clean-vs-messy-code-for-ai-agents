@@ -14,6 +14,8 @@ See [docs/method.md](docs/method.md) for the rules of a run and [docs/degradatio
 
 ## Results
 
+![Average tokens and tool calls per run for each task, clean against messy](reports/large/tokens-and-tool-calls-by-task.png)
+
 Average per run on the large app, with Sonnet 5.5 in Claude Code:
 
 | | Clean | Messy | Difference |
