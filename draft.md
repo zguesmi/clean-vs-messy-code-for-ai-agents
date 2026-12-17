@@ -2,7 +2,9 @@
 
 I watched [Matt Pocock and Uncle Bob](https://youtu.be/zcLPGC-tvgk?t=632) discuss how bad code affects AI coding agents. I agree with them that the "clean code" rules we apply for humans still matter when an agent writes the code. But I didn't have any proof, so I ran an experiment.
 
-I gave Claude the same 5 coding tasks on two variants of one app, one clean and one messy. On messy code, a run costs 14% more and makes 54% more tool calls. A tool call is one action by the agent, such as a file read, a search or an edit.
+I gave Claude the same 5 coding tasks on two variants of one app, one clean and one messy. On messy code, a run costs 14% more on average and makes 54% more tool calls. A tool call is one action by the agent, such as a file read, a search or an edit.
+
+Coding all 5 tasks once takes about 1.55M tokens on clean code and 2.04M on messy code, which is 483k more (+31%).
 
 ## How I compared clean and messy code
 
@@ -13,6 +15,8 @@ The codebase is a basic invoicing app of about 13,500 lines of Python. Both vari
 - **Ambiguous or inaccurate names**: variables and functions with names such as `rnd`, `_c` and `d1`.
 - **Repeated code**: the same business rule defined in multiple places.
 - **Unused functions**: code that looks real but is never called.
+
+I also ran the experiment on a small version of the app, about 900 lines, with its own clean and messy variants and 5 other tasks. The results below are for the large app unless I say otherwise.
 
 The agent was Sonnet 5.5 in Claude Code. I ran it under these rules:
 
@@ -51,16 +55,13 @@ if p > 0:
 
 ## Messy code cost 14% more per run
 
-Every run passed on both variants, but messy code took more tool calls and more tokens.
+Every run passed on both variants, but messy code took more tool calls and more tokens. These are the averages per run:
 
-| Average per run | Clean | Messy | Difference |
-|---|---|---|---|
-| Passed | 100% | 100% | none |
-| Cost | $0.272 | $0.310 | +14% |
-| Tool calls | 18.5 | 28.4 | +54% |
-| Tokens | 310k | 407k | +31% |
+- **Cost**: +14% - $0.272 on clean code, $0.310 on messy code.
+- **Tokens**: +31% - 310k on clean code, 407k on messy code.
+- **Tool calls**: +54% - 18.5 on clean code, 28.4 on messy code.
 
-Costs are estimates based on API prices.
+Costs are estimates based on API prices. Cost grew less than tokens because of cached tokens.
 
 ![Average tokens and tool calls per run for each task, clean against messy](reports/large/tokens-and-tool-calls-by-task.png)
 
@@ -72,12 +73,14 @@ The details behind the averages:
 - The agent edited unused functions. In 6 of 10 messy runs of the renewal discount task, it edited an unused function as well as the real one. All 10 messy runs of the tax task also edited the unused `calc_tax`.
 - One of the 5 tasks was cheaper on messy code. The renewal discount cost 16% less and took 43% fewer tool calls.
 
+On the small app, all runs passed too. Messy code cost 19% more, but the agent made 23% fewer tool calls. So messy code cost more at both sizes, but it led to more tool calls only on the large app. The two sets of tasks are different, so I can't say that size is the cause.
+
 ## What this experiment can't show
 
-I tested one agent, one model and one app, with 10 runs per task and variant. The messy variant has all 5 problems at once, so I can't tell how much each one contributes.
+I tested one agent, one model and one app in two sizes, with 10 runs per task and variant. The messy variant has all 5 problems at once, so I can't tell how much each one contributes.
 
 ## Clean code is still worth the effort
 
-Messy code didn't stop the agent. It made the agent work harder, with 54% more tool calls per run. Coding agents may be good enough to find their way around a messy codebase, but on average you pay more for each change. For me, that makes clean code still worth the effort.
+Messy code didn't stop the agent. It made the agent work harder, with 54% more tool calls per run on the large app. Coding agents may be good enough to find their way around a messy codebase, but on average you pay more for each change. For me, that makes clean code still worth the effort.
 
 The code and results are in [zguesmi/messy-code-llm-evaluation](https://github.com/zguesmi/messy-code-llm-evaluation).
