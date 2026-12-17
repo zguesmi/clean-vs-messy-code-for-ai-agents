@@ -1,4 +1,4 @@
-"""Draw average tokens and tool calls per run for each feature, clean against messy.
+"""Draw average tokens and tool calls per run for each task, clean against messy.
 
 Usage: python3 -m reports.tokens_and_tool_calls_by_task_chart large
        python3 -m reports.tokens_and_tool_calls_by_task_chart small
@@ -19,9 +19,9 @@ import matplotlib.pyplot as plt
 CLEAN, MESSY = "#6648df", "#f6aa33"
 INK, INK2 = "#191919", "#666666"
 REPO_ROOT = Path(__file__).resolve().parent.parent
-# Each app has its size and its features, as (task, label) pairs.
+# Each app has its size and its tasks, as (task, label) pairs.
 APPS = {
-    "large": ("13k lines", [
+    "large": ("13.5k lines", [
         ("06-tax-rounding", "Round half cents of tax to the nearest even cent"),
         ("07-change-day-counts-as-used", "Charge customers for the day they change, pause or cancel a subscription"),
         ("08-small-leftovers-count-as-paid", "Ignore unpaid amounts under 1.00"),
@@ -48,7 +48,7 @@ WIDTH = 0.175
 if len(sys.argv) != 2 or sys.argv[1] not in APPS:
     sys.exit(__doc__)
 app = sys.argv[1]
-SIZE, FEATURES = APPS[app]
+SIZE, TASKS = APPS[app]
 with open(REPO_ROOT / "results" / app / "results.csv", newline="") as file:
     runs = list(csv.DictReader(file))
 
@@ -57,10 +57,10 @@ fig.subplots_adjust(left=0.063, right=0.99, top=0.89, bottom=0.37)
 for name, center, hatch, value_of, label_of in METRICS:
     means = {(task, variant): statistics.mean(
                  value_of(run) for run in runs if run["task"] == task and run["variant"] == variant)
-             for task, _ in FEATURES for variant in ("clean", "messy")}
+             for task, _ in TASKS for variant in ("clean", "messy")}
     # Tokens and tool calls have different units, so each metric is scaled to its own tallest bar.
     tallest = max(means.values())
-    for i, (task, _) in enumerate(FEATURES):
+    for i, (task, _) in enumerate(TASKS):
         for variant, color, side in (("clean", CLEAN, -1), ("messy", MESSY, 1)):
             mean = means[task, variant]
             x = i + center + side * (WIDTH / 2 + 0.006)
@@ -68,14 +68,14 @@ for name, center, hatch, value_of, label_of in METRICS:
             ax.text(x, mean / tallest + 0.012, label_of(mean), ha="center", va="bottom", fontsize=10, color=INK)
             print(task, variant, name, round(mean, 1))
         ax.text(i + center, -0.02, name, ha="center", va="top", fontsize=11, color=INK2)
-for i, (_, label) in enumerate(FEATURES):
-    text = textwrap.fill(f"Feature: {label[0].lower()}{label[1:]}", 23)
-    ax.text(i, -0.085, text.replace("Feature:", r"$\bf{Feature}$:"), ha="center", va="top", fontsize=12,
+for i, (_, label) in enumerate(TASKS):
+    text = textwrap.fill(f"Task {i + 1}: {label[0].lower()}{label[1:]}", 23)
+    ax.text(i, -0.085, text.replace(f"Task {i + 1}:", rf"$\bf{{Task\ {i + 1}}}$:"), ha="center", va="top", fontsize=12,
             linespacing=1.35, color=INK)
 ax.text(-0.56, 0.5, "Average per run (lower is better)", ha="right", va="center", rotation=90, fontsize=12,
         fontweight="bold", color=INK)
 ax.axhline(0, color="#cccccc", lw=1)
-ax.set_xlim(-0.5, len(FEATURES) - 0.5)
+ax.set_xlim(-0.5, len(TASKS) - 0.5)
 ax.set_ylim(0, 1.08)
 ax.axis("off")
 handles, labels = ax.get_legend_handles_labels()
@@ -85,8 +85,8 @@ fig.text(0.03, 0.953, "Impact of codebase quality on AI coding agent efficiency"
 fig.text(0.03, 0.917, "Comparison of token consumption and tool calls in clean vs messy codebases", fontsize=13, color=INK2)
 fig.text(0.03, 0.025, "\n".join([
     "- Agent: Sonnet 5.5 in Claude Code.",
-    f"- Codebase: a basic billing app of {SIZE}.",
-    "- Runs: 10 runs of the same task per feature and codebase variant.",
+    f"- Codebase: a basic invoicing app of {SIZE}.",
+    "- Runs: 10 runs per task and codebase variant.",
     "- Tokens and tool calls use separate scales.",
 ]), fontsize=10.5, linespacing=1.5, color=INK2)
 fig.savefig(REPO_ROOT / "reports" / app / "tokens-and-tool-calls-by-task.png", dpi=150, facecolor="white")
