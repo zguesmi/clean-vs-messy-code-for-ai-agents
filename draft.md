@@ -10,7 +10,7 @@ I gave Claude the same 5 coding tasks on two variants of one app, one clean and 
 
 Coding all 5 tasks once takes about 1.55M tokens on clean code and 2.04M on messy code, about 480k more.
 
-## How I compared clean and messy code
+## How the experiment works
 
 The codebase is a basic invoicing app of about 13,500 lines of Python. Both variants export the same functions, pass the same tests and give the same answers on 1,500 random cases. I made the messy one worse on purpose, in 5 ways:
 
