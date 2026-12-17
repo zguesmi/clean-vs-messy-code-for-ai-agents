@@ -83,8 +83,8 @@ On the small app, all runs passed too. Messy code cost 19% more, but the agent m
 
 I tested one agent, one model and one app in two sizes, with 10 runs per task and variant. The messy variant has all 5 problems at once, so I can't tell how much each one contributes.
 
-## Clean code is still worth the effort
+## Clean code still matters
 
-Messy code didn't stop the agent. It made the agent work harder, with 54% more tool calls per run on the large app. Coding agents may be good enough to find their way around a messy codebase, but on average each change costs more. For me, that still makes clean code worth the effort.
+Messy code didn't stop the agent but it made it work harder. Coding agents may be good enough to find their way around a messy codebase, but on average each change costs more. That still makes clean code worth the effort.
 
 The code and results are available on [GitHub](https://github.com/zguesmi/clean-vs-messy-code-for-ai-agents).
